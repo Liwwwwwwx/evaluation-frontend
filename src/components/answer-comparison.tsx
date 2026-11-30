@@ -50,7 +50,7 @@ export function AnswerComparison({ runId, product, canStart }: { runId: string; 
   }
   const rows = result?.rows || [];
   const label = (row: Entry) => row.key === "product" ? product : row.label;
-  if (!canStart && (!result || result.status === "idle")) return null;
+  if (!canStart && !error && (!result || result.status === "idle")) return null;
   return <section className="run-service-section" aria-label="同题回答对比">
     <h3>同题回答对比</h3>
     {canStart && (!result || ["idle", "failed"].includes(result.status)) && <Button type="button" variant="secondary" disabled={!result || sending} onClick={() => void start()}>{result?.status === "failed" ? "继续对比" : "对比千问和 DeepSeek"}</Button>}
@@ -63,11 +63,13 @@ export function AnswerComparison({ runId, product, canStart }: { runId: string; 
       <div className="run-table-wrap"><table><thead><tr><th>回答来源</th>{keys.map(k => <th key={k}>{judges[k]} 评分</th>)}</tr></thead><tbody>
         {rows.map(row => <tr key={row.key}><th>{label(row)}</th>{keys.map(k => {
           const j = row.judges?.[k];
-          return <td key={k}>{typeof j?.score === "number" ? `${j.score} / 100${j.needsReview ? " · 需复核" : ""}` : j?.error || row.error || "待评分"}</td>;
+          return <td key={k}>{typeof j?.score === "number" ? `${j.score} / 100${j.needsReview ? " · 需复核" : ""}` : j?.error || row.error || (result?.status === "done" ? "无有效评分" : "待评分")}</td>;
         })}</tr>)}
       </tbody></table></div>
       {result?.status === "done" && keys.map(k => {
-        const highest = Math.max(...rows.map(row => row.judges?.[k]?.score ?? -1));
+        const scores = rows.map(row => row.judges?.[k]?.score).filter((score): score is number => typeof score === "number" && Number.isFinite(score));
+        if (!scores.length) return <p key={k}>{judges[k]} 本次没有有效评分。</p>;
+        const highest = Math.max(...scores);
         const leaders = rows.filter(row => row.judges?.[k]?.score === highest).map(label);
         return <p key={k}>{judges[k]} 给{leaders.join("、")}{leaders.length > 1 ? "并列最高分" : "最高分"}（{highest} / 100）。</p>;
       })}
