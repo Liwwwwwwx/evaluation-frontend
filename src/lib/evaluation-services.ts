@@ -3,6 +3,7 @@ export type EvaluationService = { key: string; label: string; enabled: boolean }
 // 新建测评只使用独立后端支持的服务；历史记录仍保留各自的服务名称。
 export const evaluationServiceCatalog: EvaluationService[] = [
   { key: "mission-material", label: "Mission 主服务", enabled: false },
+  { key: "advanced_research", label: "Mission 高级研究", enabled: false },
   { key: "alpha-rsi", label: "材料配比 RSI", enabled: false },
   { key: "alpha-combined-rsi", label: "配比+制备 RSI", enabled: false },
   { key: "literature", label: "文献检索", enabled: false },

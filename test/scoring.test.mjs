@@ -117,3 +117,21 @@ test('规则表单校验和完整文档保留实际配置，不生成另一套�
  const changed=structuredClone(value);changed.config.efficiencyRules[0].criticalSeconds=30;assert.ok(validateRuleForm(changed));
  changed.config.efficiencyRules[0].criticalSeconds=180;changed.config.efficiencyRules.push({...changed.config.efficiencyRules[0]});assert.ok(validateRuleForm(changed));
 });
+
+test('一致性复核在评委卡显示对应要求，并保留已满足状态和原分', () => {
+  const q = {...quality, total:69, evaluationIssues:[{path:'requirements.R1',code:'MET_WITH_UNSUPPORTED_CONCLUSION'}],
+    taskCompletion:{status:'completed',requirements:[{id:'R1',requirement:'判断路由是否错误',status:'met'}]}};
+  const html = render({deepSeekScore:{status:'ready',quality:q}},{scoring:{version:'evaluation-v1'}});
+  assert.match(html,/需要复核/);
+  assert.match(html,/R1「判断路由是否错误」标为“已满足”/);
+  assert.match(html,/69<\/strong>/);
+});
+
+test('三评明细展示每轮得分，非中位数轮的复核原因可见', () => {
+  const item = {status:'ready',quality:{...quality,total:65},medianRound:3,
+    rounds:[75,61,65].map(total=>({status:'ready',quality:{...quality,total}})),
+    reviewReasons:[{code:'MET_WITH_UNSUPPORTED_CONCLUSION',path:'requirements.R1',rounds:[1]},
+      {code:'ROUND_STATUS_DISAGREEMENT',path:'requirements.R2',rounds:[1,2,3]}]};
+  const html = render({deepSeekScore:item},{scoring:{version:'evaluation-v1'}});
+  for (const value of ['75 / 61 / 65','三轮中位数','取自第 3 轮','需要复核 · R1 · 第 1 轮','R2 · 第 1、2、3 轮','同一项的逐轮状态不一致']) assert.ok(html.includes(value),value);
+});

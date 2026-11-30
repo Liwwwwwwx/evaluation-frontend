@@ -88,7 +88,7 @@ export function ServiceSettings() {
           })}
         </div>
         <div className={styles.footer}>
-          <p>留空时使用后端默认地址。新地址请填写完整公网 IPv4 和接口路径。</p>
+          <p>留空使用后端默认地址。自定义地址请填写完整公网 IPv4 和接口路径，高级研究也可填写 Alpha 的 Mission 网关地址。</p>
           <Button type="submit" variant="primary" disabled={!settings.storageReady || saving || !changes.length} loading={saving}>保存配置</Button>
         </div>
       </form>}

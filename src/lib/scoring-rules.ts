@@ -22,7 +22,7 @@ export function validateRuleForm(value: RuleFormValue) {
   if (c.efficiencyRules.length > 20) return "最多配置20项阶段阈值。";
   const seen = new Set<string>();
   for (const r of c.efficiencyRules) {
-    if (!/^(?:\*|[a-z][a-z0-9-]{0,59})$/.test(r.serviceKey) || !/^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(r.phaseKey) || !r.label.trim() || r.label.trim().length > 80) return "请填写有效的阶段名称、服务标识和阶段标识。";
+    if (!/^(?:\*|[a-z][a-z0-9_-]{0,59})$/.test(r.serviceKey) || !/^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(r.phaseKey) || !r.label.trim() || r.label.trim().length > 80) return "请填写有效的阶段名称、服务标识和阶段标识。";
     const key = `${r.serviceKey}/${r.phaseKey}`; if (seen.has(key)) return "同一服务和阶段的阈值不能重复。"; seen.add(key);
     if (!Number.isInteger(r.warningSeconds) || !Number.isInteger(r.criticalSeconds) || r.warningSeconds < 1 || r.criticalSeconds <= r.warningSeconds || r.criticalSeconds > 86400) return "阶段阈值需满足：提醒大于0，严重大于提醒且不超过86400秒。";
   }
