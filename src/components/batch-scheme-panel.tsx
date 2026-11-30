@@ -14,8 +14,8 @@ type Pending = { key: string; config: Config; schemeId: string | null; schemeVer
 type Mode = "launch" | "edit";
 const BASE = "/api/evaluation/unified/batch-schemes";
 const PENDING = "evaluation-manual-batch-pending";
-const SERVICES: [string, string][] = [["mission-material", "Mission 主服务"], ["literature", "文献检索"], ["literature-aircraft", "航空文献"], ["alpha-rsi", "材料配比 RSI"], ["alpha-combined-rsi", "配比+制备 RSI"], ["new-material", "新材料"], ["new-material-rsi", "新材料 RSI"]];
-const DEFAULT_CAPS: Record<string, number> = { "mission-material": 5, literature: 5, "literature-aircraft": 1, "new-material": 5, "new-material-rsi": 5, "alpha-rsi": 5, "alpha-combined-rsi": 5 };
+const SERVICES: [string, string][] = [["mission-material", "Mission 主服务"], ["advanced_research", "Mission 高级研究"], ["literature", "文献检索"], ["literature-aircraft", "航空文献"], ["alpha-rsi", "材料配比 RSI"], ["alpha-combined-rsi", "配比+制备 RSI"], ["new-material", "新材料"], ["new-material-rsi", "新材料 RSI"]];
+const DEFAULT_CAPS: Record<string, number> = { "mission-material": 5, advanced_research: 5, literature: 5, "literature-aircraft": 1, "new-material": 5, "new-material-rsi": 5, "alpha-rsi": 5, "alpha-combined-rsi": 5 };
 
 function capsOf(catalog: Catalog | null) { return { ...DEFAULT_CAPS, ...(catalog?.concurrencyCaps || {}) }; }
 function numberInput(value: string): NumberInput { return value === "" ? "" : Number(value); }
@@ -26,7 +26,7 @@ function normalizeConfig(input: Config, defaults: Config): Config {
   const raw = input as { services?: Record<string, unknown>; rsiManufacturingCount?: NumberInput; includeNewMaterial?: boolean; concurrency?: Record<string, NumberInput> };
   const services: Record<string, NumberInput> = {};
   for (const [key] of SERVICES) {
-    if (key === "new-material-rsi" && !Object.hasOwn(defaults.services, key)) continue;
+    if (["new-material-rsi", "advanced_research"].includes(key) && !Object.hasOwn(defaults.services, key)) continue;
     const value = raw.services?.[key];
     services[key] = key === "new-material" && !raw.includeNewMaterial ? 0 : value && typeof value === "object"
       ? countOf((value as { aviation?: NumberInput }).aviation) + countOf((value as { synthesis?: NumberInput }).synthesis)
@@ -190,7 +190,7 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
   const canEditSelected = !selectedScheme || selectedScheme.createdBy === catalog?.userId;
   const summary = config && !incompleteServices ? `预计生成 ${generated} 道题 · ${total} 次运行（每批最多 320 次）` : "";
   const launch = mode === "launch";
-  const isAvailable = (key: string) => catalog?.enabledServices?.includes(key) ?? !["new-material", "new-material-rsi"].includes(key);
+  const isAvailable = (key: string) => catalog?.enabledServices?.includes(key) ?? !["new-material", "new-material-rsi", "advanced_research"].includes(key);
   const unavailable = config ? SERVICES.filter(([key]) => enabledService(config, key) && !isAvailable(key)).map(([, label]) => label) : [];
 
   return <Dialog

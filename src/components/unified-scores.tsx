@@ -146,6 +146,38 @@ function attachmentCoverageLabel(value: unknown) {
   return `附件文本已纳入 ${included} / ${states.length} 份${details.length ? ` · ${details.join(" · ")}` : ""}`;
 }
 
+function JudgeRounds({ item }: { item: RecordValue }) {
+  if (!Array.isArray(item.rounds) || !item.rounds.length) return null;
+  const rounds = item.rounds.map(object);
+  const reasons = Array.isArray(item.reviewReasons) ? item.reviewReasons.map(object) : [];
+  return <>
+    {typeof item.medianRound === "number" && <p className="run-score-note">三轮中位数 · 维度分和总评取自第 {item.medianRound} 轮</p>}
+    {reasons.filter(Boolean).map((reason, index) => {
+      const id = text(reason?.path).replace(/^requirements\./, "");
+      const numbers = Array.isArray(reason?.rounds) ? reason.rounds.join("、") : "";
+      const finding = reason?.code === "MET_WITH_UNSUPPORTED_CONCLUSION" ? "评语指出结论缺少依据，该项仍标为已满足"
+        : reason?.code === "ROUND_STATUS_DISAGREEMENT" ? "同一项的逐轮状态不一致" : "评委输出未通过校验";
+      return <p className="score-qualification" key={index}>需要复核 · {id} · 第 {numbers} 轮 · {finding}</p>;
+    })}
+    <details className="score-criteria"><summary>每轮评分 · {rounds.map(r => object(r?.quality)?.total ?? (states[text(r?.status)] || "待评分")).join(" / ")}</summary>
+      {rounds.map((round, i) => {
+        const q = object(round?.quality);
+        const requirements = object(q?.taskCompletion)?.requirements;
+        return <section key={i} className="score-criteria-content"><strong>第 {i + 1} 轮 · {typeof q?.total === "number" ? q.total + " 分" : states[text(round?.status)]}</strong>
+          {text(round?.error) && <p>{text(round?.error)}</p>}
+          {Object.entries(object(q?.dimensions) || {}).map(([key, value]) => {
+            const d = object(value);
+            return d?.applicable === true && typeof d.score === "number" ? <p key={key}>{text(d.label)} {d.score} 分 · {text(d.note)}</p> : null;
+          })}
+          {text(q?.comment) && <p>{text(q?.comment)}</p>}
+          {stringList(q?.gaps).length > 0 && <FindingList label="扣分原因" items={stringList(q?.gaps)} />}
+          {Array.isArray(requirements) && <ul>{requirements.map(object).map(r => <li key={text(r?.id)}>{text(r?.id)} {text(r?.requirement)} · {requirementStates[text(r?.status)] || "状态未知"} {text(r?.note)}</li>)}</ul>}
+        </section>;
+      })}
+    </details>
+  </>;
+}
+
 function JudgeCard({ value, name }: { value: unknown; name: string }) {
   const item = object(value); const quality = object(item?.quality); const ready = item?.status === "ready" && quality?.version === "evaluation-v1";
   const total = quality?.total; const score = typeof total === "number" && Number.isFinite(total) && total >= 0 && total <= 100 ? total : null;
@@ -159,6 +191,14 @@ function JudgeCard({ value, name }: { value: unknown; name: string }) {
   const attachmentCoverage = attachmentCoverageLabel(source?.attachmentCoverage);
   const state = states[text(item?.status)] || "无评分";
   const unclear = qualification?.status === "unclear";
+  const reviewItems = (Array.isArray(quality?.evaluationIssues) ? quality.evaluationIssues : [])
+    .map(object).filter(issue => issue?.code === "MET_WITH_UNSUPPORTED_CONCLUSION")
+    .map(issue => {
+      const id = text(issue?.path).replace(/^requirements\./, "");
+      const requirement = Array.isArray(task?.requirements) ? task.requirements.map(object).find(r => r?.id === id) : null;
+      const label = text(requirement?.requirement);
+      return `${id}${label ? `「${label}」` : ""}标为“已满足”，评语指出结论缺少依据。${text(issue?.detail)}`;
+    });
   const uncertainty = ready && unclear ? unclearReasons(quality, task, qualification) : [];
   const failures: string[] = [];
   if (qualification?.status === "not_qualified") {
@@ -173,6 +213,7 @@ function JudgeCard({ value, name }: { value: unknown; name: string }) {
   return <article className="score-card">
     <div className="score-card-head"><strong className="score-card-name">{name}</strong><span className="score-card-state">{ready && score !== null ? (truncated ? "参考分" : "评分完成") : state}</span></div>
     {ready && score !== null && <div className="score-number"><strong>{score}</strong><span> / 100</span></div>}
+    {item && <JudgeRounds item={item} />}
     {ready && score === null && <p className="run-score-note">评分结果缺少有效的总分。</p>}
     {ready && task && <p className="score-card-task">任务完成度 · {taskStates[text(task.status)] || "无法确认"}</p>}
     {ready && qualification && <p className="score-card-task">内容判定 · {qualificationStates[text(qualification.status)] || "无法判断"}{typeof qualification.passScore === "number" && Number.isFinite(qualification.passScore) ? ` · 合格线 ${Number(qualification.passScore)} 分` : ""}</p>}
@@ -181,6 +222,7 @@ function JudgeCard({ value, name }: { value: unknown; name: string }) {
     {ready && qualification?.status === "not_qualified" && <div className="score-qualification"><strong>未达标原因</strong>{failures.length ? <ul>{failures.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>当前记录未保存可明确展示的触发原因，请核对本次评判标准与评委结果。</p>}</div>}
     {ready && unclear && <div className="score-qualification"><strong>无法判断的原因</strong>{uncertainty.length ? <ul>{uncertainty.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>当前记录未保存具体原因。</p>}</div>}
     {ready && dimensions && <div className="score-visual">{Object.entries(dimensions).map(([key, v]) => { const d = object(v); if (!d) return null; const applicable = d.applicable !== false; const dimScore = typeof d.score === "number" && Number.isFinite(d.score) ? d.score : null; const weight = typeof d.weight === "number" && Number.isFinite(d.weight) ? Math.round(Number(d.weight) * 100) : null; return <div className="score-visual-row" key={key}><span className="score-visual-label">{text(d.label) || key}{weight !== null ? ` · ${weight}%` : ""}</span><span className="score-visual-value">{!applicable ? "不适用" : dimScore !== null ? `${dimScore} / 100` : "缺少评分"}</span>{applicable && dimScore !== null && <span className="score-visual-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, dimScore))}%` }} /></span>}{applicable && text(d.note) && <span className="score-visual-note">{text(d.note)}</span>}</div>; })}</div>}
+    {ready && !Array.isArray(item?.rounds) && reviewItems.length > 0 && <FindingList label="需要复核" items={reviewItems} />}
     {ready && gaps.length > 0 && <FindingList label="扣分原因" items={gaps} />}
     {ready && suggestions.length > 0 && <FindingList label="改进建议" items={suggestions} />}
     {ready && text(quality?.comment) && <p className="score-comment"><strong>总评：</strong>{text(quality?.comment)}</p>}

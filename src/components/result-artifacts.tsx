@@ -88,6 +88,7 @@ function previewType(file: Record<string, unknown> | null) {
 export function ResultArtifacts({ files, runId }: { files: unknown[]; runId: string }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set());
   const valid = files.map((value, index) => ({ file: record(value), index })).filter(item => safeHttpUrl(item.file?.url));
   if (!valid.length) return null;
   const active = activeIndex === null ? null : valid.find((item) => item.index === activeIndex) || null;
@@ -109,7 +110,7 @@ export function ResultArtifacts({ files, runId }: { files: unknown[]; runId: str
         return <li key={`${index}-${original}`}>
           <button type="button" className="result-artifact-card" onClick={() => setActiveIndex(index)} aria-label={`预览 ${title}`}>
             <span className={`result-artifact-thumb${image ? " is-image" : ""}`} aria-hidden="true">
-              {image ? <img src={`${src}?previewAttempt=0`} alt="" loading="lazy" /> : <span className="result-artifact-ext">{extension.toUpperCase() || "文件"}</span>}
+              {image && !failedThumbs.has(src) ? <img src={`${src}?previewAttempt=0`} alt="" loading="lazy" onError={() => setFailedThumbs(prev => new Set(prev).add(src))} /> : <span className="result-artifact-ext">{extension.toUpperCase() || "文件"}</span>}
             </span>
             <span className="result-artifact-body"><strong title={title}>{title}</strong><span>{extension.toUpperCase() || "文件"}{meta ? ` · ${meta}` : ""} · 点击预览</span></span>
             <span className="result-artifact-open" aria-hidden="true">预览</span>

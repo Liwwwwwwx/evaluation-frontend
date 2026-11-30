@@ -136,6 +136,7 @@ export type BatchComparison = {
 
 export const SERVICE_LABELS: Record<string, string> = {
   "mission-material": "Mission 主服务",
+  advanced_research: "Mission 高级研究",
   literature: "文献检索",
   "literature-aircraft": "航空文献",
   alloy: "合金材料",

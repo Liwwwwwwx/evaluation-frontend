@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ConversationAnswer } from "@/components/conversation-answer";
 import { RunServiceDetails } from "@/components/run-service-details";
 import { RescoreButton } from "@/components/rescore-button";
+import { AnswerComparison } from "./answer-comparison";
 import { UnifiedScores } from "@/components/unified-scores";
 import { RunMarkdownExport } from "@/components/run-markdown-export";
 import { RunShareButton } from "@/components/run-share-button";
@@ -23,7 +24,7 @@ import { isRunOutputActive, useFollowRunOutput } from "@/lib/use-follow-run-outp
 import { isUncertainRun, runStatusLabel } from "@/lib/run-status";
 
 type Run = UnifiedRunSnapshot;
-const names: Record<string, string> = { "mission-material": "Mission 主服务", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI", alloy: "合金材料", literature: "文献检索", "literature-aircraft": "航空文献", synthesis: "合成制备", "new-material": "新材料", "new-material-rsi": "新材料 RSI" };
+const names: Record<string, string> = { "mission-material": "Mission 主服务", advanced_research: "Mission 高级研究", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI", alloy: "合金材料", literature: "文献检索", "literature-aircraft": "航空文献", synthesis: "合成制备", "new-material": "新材料", "new-material-rsi": "新材料 RSI" };
 
 export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返回运行记录", selfHref }: { runId: string; backHref?: string; backLabel?: string; selfHref?: string }) {
   const router = useRouter();
@@ -55,6 +56,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
           <div className="run-answer-head"><strong>{names[run.serviceKey] || run.serviceKey}</strong><span>回答</span>{!cleared && <RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.run, following)} />}</div>
           {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer content={run.answer} run={run.run} streaming={!uncertain && (run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
           <RunServiceDetails run={run.run} runId={run.runId} canReply={run.canReply} snapshotOnly={run.recoveryState === "snapshot_only"} onRefresh={() => setRetry(value => value + 1)} />
+          {run.comparisonAvailable && !cleared && <AnswerComparison key={run.runId} runId={run.runId} product={names[run.serviceKey] || run.serviceKey} canStart={!!run.canCompareAnswers} />}
           {run.answerTruncated && <p className="run-score-note">保存的回答已截断。</p>}
           {error && <div role="alert"><p className="eval-error">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>重试读取运行</button></div>}
         </section>
