@@ -59,6 +59,8 @@ export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly =
   const recordedRequests = inputRequests.filter((item, index) => inputRequests.findIndex(other => other?.request_id === item?.request_id) === index);
   const reviewRequests = reviews.map(object).filter(item => item?.source === "service" && item.action === "requested" && !item.request).map(item => ({ message: text(object(item?.data)?.title), data: item?.data }));
   const missionRequests = reviews.map(object).map(item => object(item?.request)).filter(item => item && (item.type === "user_input_request" || item.type === "display.followup_request") && item.kind !== "approval");
+  const confirmation = object(details.rsiConfirmation);
+  const verificationLabels: Record<string, string> = { passed: "验证通过", failed: "验证失败", unverified: "未验证" };
   const nativeStatus = text(result?.status);
   const resultStates: Record<string, string> = { completed: "已完成", partially_completed: "部分完成", pending_validation: "待验证", waiting_for_input: "等待补充信息", failed: "失败", done: "已结束", success: "成功", ok: "成功" };
   return <div className="run-service-details">
@@ -79,7 +81,9 @@ export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly =
     {missionRequests.map((item, index) => <FollowupNotice key={`mission-${index}`} {...followup({ ...item, data: { ...object(item?.data), questions: item?.questions || object(item?.data)?.questions } })} />)}
     {nativeStatus === "waiting_for_input" && !retryInputError && (!retry || (retry.state === "failed" && !!retry.taskId)) && <><FollowupNotice {...followup(result)} heading={retry ? "重试后服务仍要求补充" : "服务追问"} />{!retry && <p className="run-score-note">原连接已结束，无法直接回复；有权限时可重新测评，系统会在收到具体追问后尝试自动补充。</p>}</>}
     {pending && <section className="run-service-section" aria-label="运行条件确认"><h3>{text(pending.title) || "请确认运行条件"}</h3><p className="run-score-note">服务正在等待答复，尚未自动接受建议条件。</p><details><summary>查看服务提出的条件</summary><pre>{JSON.stringify(pending.data, null, 2)}</pre></details>{canReply && !snapshotOnly ? <ReviewForm key={text(pending.requestId)} review={pending} runId={runId} onRefresh={onRefresh} /> : <p className="run-score-note">仅发起人可在原运行进程中答复；当前显示的记录无法提交确认。</p>}</section>}
-    {nativeStatus && <p className="run-score-note">服务结果：{resultStates[nativeStatus] || nativeStatus}。这是服务自报状态。</p>}
+    {confirmation?.state === "pending" && <p className="run-score-note" role="status">结果待确认。15 分钟时服务仍有排队或计算进度，平台会按原任务 ID 继续查询。</p>}
+    {confirmation?.state === "confirmed" && <p className="run-score-note" role="status">已取回原任务结果。材料服务的验证结论为<strong>{verificationLabels[text(confirmation.verification)]}</strong>。</p>}
+    {!confirmation && nativeStatus && <p className="run-score-note">服务结果：{resultStates[nativeStatus] || nativeStatus}。这是服务自报状态。</p>}
     <StructuredOutcomes details={details} runId={runId} />
   </div>;
 }
