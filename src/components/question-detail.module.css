@@ -13,8 +13,6 @@
 .header h1 { margin: 0; min-width: 0; font-size: 28px; line-height: 36px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header p { margin: 6px 0 0; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .titleRow { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
-.headerMeta { flex: none; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; white-space: nowrap; }
-.headerMeta::before { content: "·"; margin: 0 8px 0 2px; }
 .actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .alerts { display: grid; gap: 8px; margin-top: 12px; }
 
