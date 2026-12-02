@@ -19,7 +19,7 @@
 .row { min-width: 0; padding: 16px 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .row + .row { border-top: 1px solid var(--color-border); }
 .cardGrid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 16px; margin: 0; padding: 0; }
-.questionCard { display: grid; gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg-subtle); }
+.questionCard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg-subtle); }
 .questionCardHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
 .questionCardTitle { display: grid; gap: 4px; min-width: 0; }
 .conclusion { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-info) 14%, transparent); color: var(--color-info); font-size: 12px; line-height: 22px; white-space: nowrap; }
@@ -29,18 +29,29 @@
 .conclusion[data-status="below"], .conclusion[data-status="unscored"], .conclusion[data-status="needs_standard"] { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
 .conclusion[data-status="failed"] { background: color-mix(in srgb, var(--color-danger) 14%, transparent); color: var(--color-danger); }
 .conclusion[data-status="cancelled"] { background: var(--color-bg-selected); color: var(--color-fg-muted); }
-.judgeGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.judgeCard { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); }
+.judgeGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; min-width: 0; }
+.judgeCard { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); }
 .judgeName { color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
 .judgeScore { font-size: 20px; line-height: 28px; font-variant-numeric: tabular-nums; }
 .judgeMeta { color: var(--color-fg-muted); font-size: 11.5px; line-height: 16px; }
 .cardReason { margin: 0; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .causeLabel { color: var(--color-warning); font-weight: 600; }
-.historyBlock { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--color-border); }
-.historyHead { display: flex; align-items: center; justify-content: space-between; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+.historyBlock { display: grid; gap: 6px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--color-border); }
+.historyHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+.historyHeadRight { display: flex; align-items: center; gap: 8px; }
+.historyAll { color: var(--color-accent); font-size: 11.5px; }
+.historyAll:hover { text-decoration: underline; }
+.cardMenu { position: relative; flex: none; }
+.cardMenuButton { position: relative; min-width: 32px; height: 32px; display: grid; place-items: center; padding: 0 8px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-fg-muted); font-weight: 600; letter-spacing: 1px; }
+.cardMenuButton::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; }
+.cardMenuButton:hover, .cardMenuButton[aria-expanded="true"] { background: var(--color-bg-hover); color: var(--color-fg); }
+.cardMenuList { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; min-width: 150px; display: grid; gap: 2px; padding: 4px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg-elevated); box-shadow: var(--elev-2); }
+.cardMenuItem { display: flex; align-items: center; min-height: 34px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--color-fg); font-size: 13px; line-height: 20px; text-align: left; white-space: nowrap; }
+.cardMenuItem:hover:not(:disabled) { background: var(--color-bg-hover); }
+.cardMenuDanger { color: var(--color-danger) !important; }
 .retryTag { color: var(--color-warning); font-size: 11.5px; }
 .historyList { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; }
-.historyItem { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; color: var(--color-fg-muted); font-size: 11.5px; line-height: 16px; }
+.historyItem { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border-radius: 6px; color: var(--color-fg-muted); font-size: 11.5px; line-height: 16px; }
 .historyItem[data-current="true"] { background: var(--color-bg-selected); color: var(--color-fg); }
 .historyDot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-fg-subtle); }
 .historyDot[data-tone="success"] { background: var(--color-success); }
@@ -48,14 +59,16 @@
 .historyDot[data-tone="danger"] { background: var(--color-danger); }
 .historyDot[data-tone="info"] { background: var(--color-info); }
 .historyTime { flex: 0 0 66px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.historyScore { flex: 1 1 120px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.historyStatus { flex: none; }
+.historyScore { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.historyStatus { flex: none; white-space: nowrap; }
 .historyStatus[data-tone="success"] { color: var(--color-success); }
 .historyStatus[data-tone="warning"] { color: var(--color-warning); }
 .historyStatus[data-tone="danger"] { color: var(--color-danger); }
 .historyStatus[data-tone="info"] { color: var(--color-info); }
 .historyStatus[data-tone="muted"] { color: var(--color-fg-subtle); }
-.questionCardFoot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.questionCardFoot { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; }
+.questionCardFoot > .cardMeta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardMenuNode { display: block; }
 .rowInfo { flex: 1 1 270px; min-width: 0; display: grid; gap: 4px; }
 .rowInfo .muted { overflow-wrap: anywhere; }
 .questionPreview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 0; font-size: 14px; line-height: 21px; color: var(--color-fg-muted); }

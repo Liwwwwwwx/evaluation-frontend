@@ -10,6 +10,7 @@ export default async function QuestionBankPage({ searchParams }: { searchParams:
   const domain = readQuery(query.domain) || "";
   const testSet = readQuery(query.testSet) || "";
   const page = pageNumber(readQuery(query.page));
-  return <QuestionBank key={JSON.stringify([source, search, domain, testSet, page])} initialSource={source} initialSearch={search} initialDomain={domain} initialTestSet={testSet} initialPage={page} />;
+  const status = readQuery(query.status) === "retired" ? "retired" : "active";
+  return <QuestionBank key={JSON.stringify([source, search, domain, testSet, page, status])} initialSource={source} initialSearch={search} initialDomain={domain} initialTestSet={testSet} initialPage={page} initialStatus={status} />;
 }
 
