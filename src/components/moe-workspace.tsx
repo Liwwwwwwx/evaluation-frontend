@@ -308,8 +308,9 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
   const history = item.history || [];
   const judgeKeys = [["DeepSeek", "deepSeekScore"], ["千问", "qwenScore"]] as const;
   const conclusion = scored?.outcome || item.outcome;
-  const statusText = conclusion ? labels[conclusion.status] || "状态未知" : !item.standardId ? "待确认细则" : "待首测";
-  const statusTone = conclusion?.status || (item.standardId ? "new" : "needs_standard");
+  const acceptedUncertain = conclusion?.reviewDecision === "accepted" && conclusion.status === "unscored";
+  const statusText = acceptedUncertain ? "已采信·待补证" : conclusion ? labels[conclusion.status] || "状态未知" : !item.standardId ? "待确认细则" : "待首测";
+  const statusTone = acceptedUncertain ? "unscored" : conclusion?.status || (item.standardId ? "new" : "needs_standard");
   const duration = formatRunTotalDuration(scored ? { startedAt: scored.startedAt || null, finishedAt: scored.finishedAt || null } : item.timing);
   const latestNote = latest && scored && latest.runId !== scored.runId ? ` · 最新 ${formatDateTime(latest.startedAt || null)} ${labels[latest.status] || "未评分"}` : "";
   const [stopOpen, setStopOpen] = useState(false);
@@ -335,7 +336,7 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
         {preview && <p className={styles.questionPreview}>{preview}</p>}
         <p className={styles.muted}>{[item.domainKey ? data.domains[item.domainKey] || item.domainKey : "", item.standardId ? "细则已确认" : "待确认细则"].filter(Boolean).join(" · ")}</p></div>
       <div className={styles.conclusionWrap}><span className={styles.conclusion} data-status={statusTone}>{statusText}</span>
-        {conclusion?.reviewDecision && <span className={styles.reviewTag}>{reviewLabels[conclusion.reviewDecision] || "已复核"}</span>}</div>
+        {conclusion?.reviewDecision && !acceptedUncertain && <span className={styles.reviewTag}>{reviewLabels[conclusion.reviewDecision] || "已复核"}</span>}</div>
     </div>
     <div className={styles.judgeGrid}>
       {judgeKeys.map(([name, key]) => {
@@ -350,7 +351,7 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
     </div>
     {conclusion && conclusion.status !== "passed" && conclusion.reason && <p className={styles.cardReason}>{conclusion.status === "below" && belowCauseText(conclusion) && <strong className={styles.causeLabel}>{belowCauseText(conclusion)}</strong>}{conclusion.reason}</p>}
     <div className={styles.historyBlock}>
-      <div className={styles.historyHead}><strong>最近 5 次</strong><span className={styles.historyHeadRight}>{item.selection === "retry" && <span className={styles.retryTag}>待复测</span>}<Link className={styles.historyAll} href={questionRecordsHref(item, ownPath)}>全部记录</Link></span></div>
+      <div className={styles.historyHead}><strong>最近 5 次</strong><span className={styles.historyHeadRight}>{item.selection === "retry" && <span className={styles.retryTag} title="已采信自动结论，下一轮会补证重测">待复测</span>}<Link className={styles.historyAll} href={questionRecordsHref(item, ownPath)}>全部记录</Link></span></div>
       {history.length ? <ul className={styles.historyList}>{history.map(run => {
         const ds = judgeTotal(run.judges?.deepSeekScore); const qw = judgeTotal(run.judges?.qwenScore);
         const tone = runTone(run);
