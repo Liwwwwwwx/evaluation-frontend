@@ -3,12 +3,12 @@
   min-height: 0;
   width: min(100%, 1080px);
   margin: 0 auto;
-  padding: 32px 32px 56px;
+  padding: 0 32px 56px;
   overflow-y: auto;
   color: var(--color-fg);
 }
 
-.header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; padding-top: 32px; }
 .header h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; overflow-wrap: anywhere; }
 .header p { margin: 6px 0 0; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .titleRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -68,10 +68,12 @@
 .deleteText { margin: 0 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
-  .page { padding: 24px 20px 40px; }
+  .page { padding: 0 20px 40px; }
+  .header { padding-top: 24px; }
 }
 
 @media (max-width: 767px) {
-  .page { padding: 20px 16px 40px; }
+  .page { padding: 0 16px 40px; }
+  .header { padding-top: 20px; }
   .header h1 { font-size: 24px; line-height: 32px; }
 }
