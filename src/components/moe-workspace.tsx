@@ -81,6 +81,30 @@ function belowCauseText(outcome: Outcome) {
   if (outcome.cause === "review") return "人工复核判定。";
   return "";
 }
+function CardMenu({ items }: { items: Array<{ label: string; href?: string; onSelect?: () => void; danger?: boolean; node?: ReactNode }> }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  if (!items.length) return null;
+  return <div className={styles.cardMenu} ref={ref}>
+    <button type="button" className={styles.cardMenuButton} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>···</button>
+    {open && <div className={styles.cardMenuList} role="menu">
+      {items.map(item => item.node
+        ? <div key={item.label} className={styles.cardMenuNode} role="none">{item.node}</div>
+        : item.href
+          ? <Link key={item.label} className={styles.cardMenuItem} role="menuitem" href={item.href} onClick={() => setOpen(false)}>{item.label}</Link>
+          : <button key={item.label} type="button" role="menuitem" className={[styles.cardMenuItem, item.danger ? styles.cardMenuDanger : ""].filter(Boolean).join(" ")} onClick={() => { setOpen(false); item.onSelect?.(); }}>{item.label}</button>)}
+    </div>}
+  </div>;
+}
+
 const views = [{ value: "questions", label: "专项题库" }, { value: "history", label: "测评记录" }];
 function judgeTotal(judge?: JudgeSummary | null) {
   const value = judge?.total;
@@ -126,6 +150,9 @@ function post<T>(path: string, body: unknown, key = createRequestKey()) {
 
 function questionHref(question: QuestionRef, from: string, standards = false) {
   return appendFrom(`/question-bank/${encodeURIComponent(question.questionId)}${listQuery({ datasetVersion: question.datasetVersion, tab: standards ? "standards" : undefined })}`, from);
+}
+function questionRecordsHref(question: QuestionRef, from: string) {
+  return appendFrom(`/question-bank/${encodeURIComponent(question.questionId)}${listQuery({ datasetVersion: question.datasetVersion, tab: "records" })}`, from);
 }
 
 function useData<T>(path: string, refresh: number, poll?: (item: T) => boolean) {
@@ -323,7 +350,7 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
     </div>
     {conclusion && conclusion.status !== "passed" && conclusion.reason && <p className={styles.cardReason}>{conclusion.status === "below" && belowCauseText(conclusion) && <strong className={styles.causeLabel}>{belowCauseText(conclusion)}</strong>}{conclusion.reason}</p>}
     <div className={styles.historyBlock}>
-      <div className={styles.historyHead}><strong>最近 5 次</strong>{item.selection === "retry" && <span className={styles.retryTag}>待复测</span>}</div>
+      <div className={styles.historyHead}><strong>最近 5 次</strong><span className={styles.historyHeadRight}>{item.selection === "retry" && <span className={styles.retryTag}>待复测</span>}<Link className={styles.historyAll} href={questionRecordsHref(item, ownPath)}>全部记录</Link></span></div>
       {history.length ? <ul className={styles.historyList}>{history.map(run => {
         const ds = judgeTotal(run.judges?.deepSeekScore); const qw = judgeTotal(run.judges?.qwenScore);
         const tone = runTone(run);
@@ -336,16 +363,20 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
       })}</ul> : <p className={styles.muted}>暂无历史记录</p>}
     </div>
     <div className={styles.questionCardFoot}>
-      <span className={styles.muted}>{displayRun?.startedAt ? `${scored ? "最近有评分" : "最近"} ${formatDateTime(displayRun.startedAt)}` : item.timing?.startedAt ? `最近 ${formatDateTime(item.timing.startedAt)}` : "尚未运行"}{duration ? ` · ${duration}` : ""}{latestNote}</span>
-      <div className={styles.actions}>
-        {data.canManage && <Button variant="secondary" size="sm" onClick={() => onOpenSignals(item)}>训练建议</Button>}
-        {displayRun && conclusion?.needsReview && <Button variant="secondary" size="sm" href={appendFrom(`/runs/${encodeURIComponent(displayRun.runId)}?review=1`, ownPath)}>处理复核</Button>}
-        {item.inBatch && data.active?.id ? <Button variant="secondary" size="sm" href={appendFrom(`/moe/batches/${data.active.id}`, ownPath)}>查看本轮进度</Button>
-          : item.selection === "in_progress" && item.outcome?.runId ? <Button variant="secondary" size="sm" href={appendFrom(`/runs/${item.outcome.runId}`, ownPath)}>查看单题进度</Button>
-          : data.canManage && <MoeSingleRunButton questionId={item.questionId} datasetVersion={item.datasetVersion} title={title} from={ownPath} disabledReason={unavailable} onRefresh={reload} />}
-        <Button variant="secondary" size="sm" href={questionHref(item, ownPath, true)} aria-label={`${item.standardId || !data.canUpload ? "查看" : "准备"}评分细则 · ${title}`}>{item.standardId || !data.canUpload ? "查看细则" : "准备细则"}</Button>
-        {data.canUpload && <Button variant="ghost" size="sm" onClick={() => { setStopError(""); setStopOpen(true); }}>停用</Button>}
-      </div>
+      <span className={`${styles.muted} ${styles.cardMeta}`}>{displayRun?.startedAt ? `${scored ? "最近有评分" : "最近"} ${formatDateTime(displayRun.startedAt)}` : item.timing?.startedAt ? `最近 ${formatDateTime(item.timing.startedAt)}` : "尚未运行"}{duration ? ` · ${duration}` : ""}{latestNote}</span>
+      <CardMenu items={[
+        item.inBatch && data.active?.id
+          ? { label: "查看本轮进度", href: appendFrom(`/moe/batches/${data.active.id}`, ownPath) }
+          : item.selection === "in_progress" && item.outcome?.runId
+            ? { label: "查看单题进度", href: appendFrom(`/runs/${item.outcome.runId}`, ownPath) }
+            : data.canManage
+              ? { label: "单题测评", node: <MoeSingleRunButton questionId={item.questionId} datasetVersion={item.datasetVersion} title={title} from={ownPath} disabledReason={unavailable} onRefresh={reload} triggerClassName={styles.cardMenuItem} /> }
+              : null,
+        ...(data.canManage && conclusion?.status === "below" ? [{ label: "训练建议", onSelect: () => onOpenSignals(item) }] : []),
+        { label: item.standardId || !data.canUpload ? "查看细则" : "准备细则", href: questionHref(item, ownPath, true) },
+        ...(displayRun && conclusion?.needsReview ? [{ label: "处理复核", href: appendFrom(`/runs/${encodeURIComponent(displayRun.runId)}?review=1`, ownPath) }] : []),
+        ...(data.canUpload ? [{ label: "停用", danger: true, onSelect: () => { setStopError(""); setStopOpen(true); } }] : []),
+      ].filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))} />
     </div>
   </li>
   <ConfirmDialog open={stopOpen} onClose={() => { if (!stopping) setStopOpen(false); }} onConfirm={() => void stopQuestion()}
