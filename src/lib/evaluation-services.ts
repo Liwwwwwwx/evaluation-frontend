@@ -12,7 +12,7 @@ export const evaluationServiceCatalog: EvaluationService[] = [
   { key: "new-material-rsi", label: "新材料 RSI", enabled: false },
 ];
 
-export const historicalServiceLabels: Record<string, string> = { alloy: "合金材料", synthesis: "合成制备" };
+export const historicalServiceLabels: Record<string, string> = { alloy: "合金材料", synthesis: "合成制备", "physics-moe": "Physics MoE" };
 
 export function isEvaluationService(key: string) {
   return evaluationServiceCatalog.some(item => item.key === key);

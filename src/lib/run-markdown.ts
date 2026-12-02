@@ -6,6 +6,7 @@ import { imageCoverageLabel } from "@/lib/score-image-coverage";
 
 const scoreStates: Record<string, string> = { pending: "评分中", ready: "已完成", failed: "评分失败", unavailable: "未配置", absent: "无评分", partial: "部分完成", skipped: "不适用", unknown: "状态未知" };
 const scoreNames: Record<string, string> = { deepSeekScore: "DeepSeek", qwenScore: "千问", quality: "质量解读" };
+const criterionStates: Record<string, string> = { met: "已满足", partial: "部分满足", missing: "缺失", unclear: "待核验" };
 
 function serviceAddress(value: unknown): string {
   try {
@@ -40,8 +41,18 @@ function modelReport(name: string, value: unknown): string[] {
   else if (legacyScore !== null) lines.push(`可理解度：${Math.round(legacyScore / 5 * 1000) / 10} / 100（原分 ${legacyScore} / 5）`, "");
   else lines.push("暂无有效分数。", "");
 
+  const criteria = Array.isArray(quality?.criteria) ? quality.criteria.map(record).filter((item): item is Record<string, unknown> => !!item && typeof item.name === "string") : [];
+  if (criteria.length) {
+    lines.push("评分准则：");
+    for (const criterion of criteria) {
+      const points = typeof criterion.points === "number" && Number.isFinite(criterion.points) ? criterion.points : null;
+      const criterionScore = typeof criterion.score === "number" && Number.isFinite(criterion.score) ? criterion.score : null;
+      lines.push(`- ${text(criterion.id)}${text(criterion.name) ? ` ${text(criterion.name)}` : ""}：${criterionScore === null ? "待核验" : `${criterionScore} / ${points ?? "—"}`} · ${criterionStates[text(criterion.status)] || "状态未知"}${text(criterion.note) ? ` — ${text(criterion.note)}` : ""}`);
+    }
+    lines.push("");
+  }
   const dimensions = record(quality?.dimensions) || record(clarity?.dimensions);
-  if (dimensions) {
+  if (!criteria.length && dimensions) {
     for (const [key, value] of Object.entries(dimensions)) {
       const dimension = record(value); if (!dimension) continue;
       const score = dimension.score;

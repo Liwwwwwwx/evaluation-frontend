@@ -1,4 +1,4 @@
-const labels: Record<string, string> = { queued: "排队中", paused: "已暂停", running: "运行中", scoring: "评分中", done: "已结束", cancelled: "已结束", error: "失败" };
+const labels: Record<string, string> = { queued: "排队中", paused: "已暂停", running: "运行中", scoring: "评分中", done: "已结束", cancelled: "已取消", error: "失败" };
 
 export function isTerminalRun(status?: string) {
   return ["done", "error", "cancelled", "paused"].includes(status || "");
@@ -10,4 +10,16 @@ export function isUncertainRun(status?: string, recoveryState?: string) {
 
 export function runStatusLabel(status?: string, recoveryState?: string) {
   return isUncertainRun(status, recoveryState) ? "状态待确认" : labels[status || ""] || "状态未知";
+}
+
+type RunTiming = { startedAt?: string | null; finishedAt?: string | null };
+
+export function formatRunTotalDuration(timing?: RunTiming | null) {
+  if (!timing?.startedAt || !timing.finishedAt) return null;
+  const elapsedMs = Date.parse(timing.finishedAt) - Date.parse(timing.startedAt);
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return null;
+  const seconds = Math.floor(elapsedMs / 1000);
+  if (seconds === 0) return "不到 1 秒";
+  const parts = [[Math.floor(seconds / 3600), "小时"], [Math.floor(seconds % 3600 / 60), "分"], [seconds % 60, "秒"]] as const;
+  return parts.filter(([value]) => value > 0).map(([value, unit]) => `${value} ${unit}`).join(" ");
 }

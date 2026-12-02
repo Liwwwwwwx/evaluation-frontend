@@ -11,7 +11,7 @@ import type { StandardContent } from "@/components/direct-score";
 import styles from "./standards-assistant.module.css";
 
 type Requirement = { id: string; requirement: string; critical: boolean; source: string };
-type Criterion = { id: string; name: string; category: "required" | "recommended" | "needs_verification"; description: string; howToJudge: string; source: string | null };
+type Criterion = { id: string; name: string; category: "required" | "recommended" | "needs_verification"; description: string; howToJudge: string; source: string | null; points?: number | null };
 type Result = { domain: string; taskType: string; explicitRequirements: Requirement[]; evaluationCriteria: Criterion[]; missingInformation: string[]; verification: { message: string }; model?: string | null };
 type Saved = { id: string; state: "draft" | "confirmed" | "superseded"; question: string; content: Result; model: string | null; createdAt: string };
 const labels = { required: "题目要求", recommended: "专业建议", needs_verification: "待核验" };
@@ -189,10 +189,11 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
             <section className={styles.reviewColumn}>
               <div className={styles.columnHead}><h2>测评标准</h2><span className={styles.tiny}>{result.evaluationCriteria.length} 条</span></div>
               <ol className={styles.criteriaList}>{result.evaluationCriteria.map((item, index) => <li key={item.id}>
-                <div className={styles.itemHead}><strong>{item.name}</strong><span className={styles.tag}>{labels[item.category]}</span></div>
+                <div className={styles.itemHead}><strong>{item.name}</strong><span className={styles.tag}>{labels[item.category]}</span>{typeof item.points === "number" && Number.isFinite(item.points) && <span className={styles.tag}>满分 {item.points}</span>}</div>
                 {editing ? <div className={styles.editFields}>
                   <label>检查内容<textarea value={item.description} onChange={event => setResult(current => current && { ...current, evaluationCriteria: current.evaluationCriteria.map((entry, i) => i === index ? { ...entry, description: event.target.value } : entry) })} /></label>
                   <label>如何判断<textarea value={item.howToJudge} onChange={event => setResult(current => current && { ...current, evaluationCriteria: current.evaluationCriteria.map((entry, i) => i === index ? { ...entry, howToJudge: event.target.value } : entry) })} /></label>
+                  <label>分值<input type="number" min={0} max={100} step="any" value={typeof item.points === "number" && Number.isFinite(item.points) ? String(item.points) : ""} onChange={event => setResult(current => current && { ...current, evaluationCriteria: current.evaluationCriteria.map((entry, i) => i === index ? { ...entry, points: event.target.value === "" ? null : Number(event.target.value) } : entry) })} /></label>
                 </div> : <>
                   <p>{item.description}</p>
                   <p className={styles.judgeLine}><b>如何判断</b>{item.howToJudge}</p>
