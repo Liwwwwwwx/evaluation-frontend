@@ -290,7 +290,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     try {
       await jsonRequest("/api/question-bank/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id, datasetVersion: row.datasetVersion }) });
       toast("success", "已恢复题目。");
-      setTick((value) => value + 1);
+      shiftPage(1);
     } catch (err) { toast("error", getMessage(err)); }
   }
 
@@ -410,7 +410,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     <div className="bank-source-panel" id={tabPanelId("bank-source", source)} role="tabpanel" aria-labelledby={tabButtonId("bank-source", source)}>
     {permissionError && <InlineAlert tone="danger">{permissionError}</InlineAlert>}
 
-    {selectedRows.length > 0 && <div className="selection-bar" role="status">
+    {selectedRows.length > 0 && status === "active" && <div className="selection-bar" role="status">
       <span>已选 {selectedRows.length} 条</span>
       <div><Button type="button" variant="ghost" size="sm" onClick={() => setSelected({})}>取消选择</Button><button type="button" className="text-danger-button" onClick={() => askDelete(selectedRows)}>停用</button></div>
     </div>}
@@ -421,9 +421,9 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     {permissionReady && !loading && !error && (rows.length > 0
       ? <div className="bank-table-wrap">
         <table className="bank-table">
-          <colgroup>{canManage && <col className="col-check" />}<col /><col className="col-service" /><col className="col-time" /><col className="col-score" /><col className="col-action" /></colgroup>
+          <colgroup>{canManage && status === "active" && <col className="col-check" />}<col /><col className="col-service" /><col className="col-time" /><col className="col-score" /><col className="col-action" /></colgroup>
           <thead><tr>
-            {canManage && <th className="col-check"><Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={toggleAll} aria-label="全选本页题目" /></th>}
+            {canManage && status === "active" && <th className="col-check"><Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={toggleAll} aria-label="全选本页题目" /></th>}
             <th scope="col">题目</th>
             <th scope="col" className="col-service">领域</th>
             <th scope="col" className="col-time">创建时间</th>
