@@ -366,9 +366,9 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
         {item.inBatch && data.active?.id ? <Button variant="secondary" size="sm" href={appendFrom(`/moe/batches/${data.active.id}`, ownPath)}>查看本轮进度</Button>
           : item.selection === "in_progress" && item.outcome?.runId ? <Button variant="secondary" size="sm" href={appendFrom(`/runs/${item.outcome.runId}`, ownPath)}>查看单题进度</Button>
           : data.canManage && <MoeSingleRunButton questionId={item.questionId} datasetVersion={item.datasetVersion} title={title} from={ownPath} disabledReason={unavailable} onRefresh={reload} />}
-        {data.canManage && conclusion?.status === "below" && <Button variant="secondary" size="sm" onClick={() => onOpenSignals(item)}>训练建议</Button>}
-        <Button variant="secondary" size="sm" href={questionHref(item, ownPath, true)} aria-label={`${item.standardId || !data.canUpload ? "查看" : "准备"}评分细则 · ${title}`}>{item.standardId || !data.canUpload ? "查看细则" : "准备细则"}</Button>
         <CardMenu items={[
+          ...(data.canManage && conclusion?.status === "below" ? [{ label: "训练建议", onSelect: () => onOpenSignals(item) }] : []),
+          { label: item.standardId || !data.canUpload ? "查看细则" : "准备细则", href: questionHref(item, ownPath, true) },
           ...(displayRun && conclusion?.needsReview ? [{ label: "处理复核", href: appendFrom(`/runs/${encodeURIComponent(displayRun.runId)}?review=1`, ownPath) }] : []),
           ...(data.canUpload ? [{ label: "停用", danger: true, onSelect: () => { setStopError(""); setStopOpen(true); } }] : []),
         ]} />
