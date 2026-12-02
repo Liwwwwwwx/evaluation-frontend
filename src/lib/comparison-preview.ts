@@ -107,7 +107,7 @@ const missionQwen = judge(
   { readability: { label: "可读性", score: 86, weight: 0.4 }, professionalism: { label: "专业性", score: 80, weight: 0.4, note: "专业术语使用准确，依据偏概括。" }, visualAids: { label: "图文辅助", score: 82, weight: 0.2, note: "表格有助于理解，但缺少图例说明。" } },
   "completed",
   "qualified",
-  "qwen3.7-flash",
+  "qwen3.8-flash",
   [
     req("R1", "给出屈服强度与抗拉强度的数值和单位", "met", "数值与单位完整。"),
     req("R2", "说明预测依据与适用条件", "partial", "依据偏概括，适用边界不够明确。"),
@@ -155,7 +155,7 @@ const alphaQwen = judge(
   { readability: { label: "可读性", score: 80, weight: 0.4 }, professionalism: { label: "专业性", score: 79, weight: 0.4, note: "材料机理说明充分，量化不足。" }, visualAids: { label: "图文辅助", score: 82, weight: 0.2, note: "使用了分点说明，便于阅读。" } },
   "partial",
   "qualified",
-  "qwen3.7-flash",
+  "qwen3.8-flash",
   [
     req("R1", "给出屈服强度与抗拉强度的数值和单位", "partial", "数值不够直接。"),
     req("R2", "说明预测依据与适用条件", "met", "依据和条件说明充分。"),

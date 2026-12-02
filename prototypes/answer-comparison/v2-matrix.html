@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>同题回答对比 · 版本 B · 矩阵工作台</title>
+<link rel="stylesheet" href="../../node_modules/katex/dist/katex.min.css" />
+<link rel="stylesheet" href="./common.css" />
+<style>
+  .page { width: min(100%, 1200px); margin: 0 auto; padding: 26px 32px 96px; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 4px 0 18px; }
+  .head h1 { margin: 5px 0 0; font-size: 26px; line-height: 34px; font-weight: 650; letter-spacing: -.02em; }
+  .head .meta { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+  .head-actions { display: flex; gap: 8px; }
+  .primary-btn { background: var(--fg); color: #fff; border-radius: 999px; padding: 8px 15px; font-size: 13px; font-weight: 600; }
+  .primary-btn:hover { background: #363636; }
+
+  .rank-strip { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
+  .rs-left { padding: 18px 20px; border-right: 1px solid var(--line); background: #fbfbfc; }
+  .rs-left .eyebrow { display: block; margin-bottom: 6px; }
+  .rs-left h2 { margin: 0; font-size: 16px; line-height: 23px; font-weight: 650; letter-spacing: -.01em; }
+  .rs-left p { margin: 7px 0 0; font-size: 12px; line-height: 18px; color: var(--subtle); }
+  .rs-right { padding: 14px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .rank { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .rank + .rank { position: relative; }
+  .rank .no { font-family: var(--mono); font-size: 11px; color: var(--subtle); }
+  .rank b { font-size: 13px; font-weight: 600; }
+  .rank .sc { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .rank .tie { font-size: 11px; color: var(--subtle); }
+  .arrow { color: var(--line-strong); font-size: 14px; }
+  .rs-note { margin-left: auto; font-size: 12px; color: var(--subtle); }
+
+  .toolbar { display: flex; align-items: center; gap: 14px; margin: 22px 0 12px; flex-wrap: wrap; }
+  .seg { display: inline-flex; padding: 3px; background: #ebebee; border-radius: 9px; }
+  .seg button { padding: 5px 12px; border-radius: 7px; font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .seg button .dot { opacity: .55; }
+  .seg button[aria-pressed="true"] { background: #fff; color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .seg button[aria-pressed="true"] .dot { opacity: 1; }
+  .tb-label { font-size: 12px; color: var(--subtle); }
+  .toolbar .spacer { flex: 1; }
+  .soft-btn { border: 1px solid var(--line-strong); background: var(--card); border-radius: 8px; padding: 6px 11px; font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .soft-btn:hover { color: var(--fg); border-color: var(--subtle); }
+
+  .matrix-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
+  .matrix-head { display: flex; align-items: baseline; gap: 10px; padding: 15px 18px 13px; border-bottom: 1px solid var(--line); }
+  .matrix-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .matrix-head p { margin: 0 0 0 auto; font-size: 12px; color: var(--subtle); }
+  .matrix-wrap { overflow-x: auto; }
+  table.matrix { width: 100%; border-collapse: collapse; min-width: 720px; }
+  .matrix thead th { position: sticky; top: 0; background: #fafafb; border-bottom: 1px solid var(--line); padding: 9px 14px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--subtle); white-space: nowrap; }
+  .matrix thead th.n { text-align: right; }
+  .matrix tbody tr { cursor: pointer; transition: background .12s ease; }
+  .matrix tbody tr:hover { background: #fafafb; }
+  .matrix tbody tr[aria-selected="true"] { background: #f5f8ff; }
+  .matrix tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .matrix td { padding: 14px; border-bottom: 1px solid #f0f0f1; vertical-align: middle; }
+  .matrix tbody tr:last-child td { border-bottom: 0; }
+  .src { display: flex; align-items: center; gap: 10px; }
+  .src .nm { font-size: 13.5px; font-weight: 600; line-height: 19px; }
+  .src .mdl { font-family: var(--mono); font-size: 11px; color: var(--subtle); margin-top: 1px; }
+  .src .badge { margin-left: 2px; }
+  .matrix td.total { text-align: right; }
+  .total .score { font-size: 22px; line-height: 26px; }
+  .total .score small { font-size: 11px; }
+  .matrix td.d { text-align: right; white-space: nowrap; }
+  .spark { display: flex; align-items: flex-end; gap: 3px; height: 24px; width: 54px; }
+  .spark i { flex: 1; border-radius: 2px 2px 0 0; background: #d4d4d9; min-height: 4px; }
+  .spark i.mid { background: #aaaab2; }
+  .spark i.top { background: #7c7c86; }
+  .sparkcell { display: flex; align-items: center; gap: 9px; }
+  .sparkcell .roundtxt { font-size: 10.5px; }
+  .summary { max-width: 380px; font-size: 12.5px; line-height: 19px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .go { color: var(--subtle); display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 6px; }
+  tr[aria-selected="true"] .go { color: var(--accent); }
+  .no-rec { padding: 10px; }
+
+  .inspector-h { display: flex; align-items: baseline; gap: 10px; margin: 30px 0 12px; }
+  .inspector-h h2 { margin: 0; font-size: 19px; line-height: 28px; font-weight: 650; letter-spacing: -.01em; }
+  .inspector-h .tag { align-self: center; }
+  .inspector-h p { margin: 0 0 0 auto; font-size: 12px; color: var(--subtle); }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .opinion { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 18px 20px; }
+  .opinion.is-base { background: #fbfbfc; }
+  .op-head { display: flex; align-items: center; gap: 8px; }
+  .op-head h3 { margin: 0; font-size: 14.5px; font-weight: 650; }
+  .op-head .score { margin-left: auto; font-size: 24px; line-height: 28px; }
+  .op-head .score small { font-size: 11px; }
+  .op-judge { margin: 6px 0 0 15px; font-size: 11.5px; color: var(--subtle); }
+  .op-comment { margin: 13px 0 0; font-size: 13.5px; line-height: 22px; color: var(--muted); }
+  .op-cols { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 14px; padding-top: 13px; border-top: 1px solid #f0f0f1; }
+  .op-cols h4 { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--subtle); }
+  .op-cols ul { margin: 0; padding-left: 16px; }
+  .op-cols li { margin: 3px 0; font-size: 12.5px; line-height: 20px; }
+  .op-cols li::marker { color: var(--line-strong); }
+  .op-cols .empty-note { font-size: 12px; color: var(--subtle); }
+  .synthesis { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #f8faff; border: 1px solid #e3ebfd; font-size: 13px; line-height: 21px; }
+  .synthesis b { color: var(--accent); font-weight: 650; }
+  .synthesis .lbl { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--subtle); display: block; margin-bottom: 4px; }
+
+  .foot-row { display: flex; align-items: center; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+  .foot-row .note { flex: 1; min-width: 260px; }
+  details.rubric { border: 1px solid var(--line); border-radius: var(--r-md); background: #fbfbfc; margin-top: 12px; }
+  details.rubric > summary { list-style: none; cursor: pointer; padding: 13px 16px; font-size: 13px; font-weight: 600; }
+  details.rubric > summary::-webkit-details-marker { display: none; }
+  details.rubric ol { margin: 0; padding: 0 16px 16px 34px; }
+  details.rubric li { margin: 4px 0; font-size: 13px; line-height: 21px; color: var(--muted); }
+
+  /* modal */
+  .modal { position: fixed; inset: 0; z-index: 80; display: none; }
+  .modal.open { display: block; }
+  .modal-bg { position: absolute; inset: 0; background: rgba(24, 24, 28, .34); backdrop-filter: blur(2px); }
+  .modal-panel { position: absolute; top: 5vh; left: 50%; transform: translateX(-50%); width: min(94vw, 920px); max-height: 90vh; display: flex; flex-direction: column; background: var(--card); border-radius: 16px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.45); overflow: hidden; }
+  .modal-head { display: flex; align-items: center; gap: 8px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+  .modal-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .modal-head .spacer { flex: 1; }
+  .close { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); }
+  .close:hover { background: #f1f1f3; color: var(--fg); }
+  .modal-tabs { display: flex; gap: 4px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); }
+  .modal-tabs button { padding: 8px 12px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; display: inline-flex; align-items: center; gap: 7px; }
+  .modal-tabs button[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--fg); }
+  .modal-body { padding: 24px 30px 40px; overflow: auto; }
+  .modal-body .md { max-width: 760px; margin: 0 auto; }
+
+  @media (max-width: 900px) {
+    .page { padding: 20px 18px 72px; }
+    .head { flex-direction: column; align-items: flex-start; }
+    .rank-strip { grid-template-columns: 1fr; }
+    .rs-left { border-right: 0; border-bottom: 1px solid var(--line); }
+    .rs-note { margin-left: 0; width: 100%; }
+    .pair { grid-template-columns: 1fr; }
+    .modal-panel { inset: 0; transform: none; width: 100%; max-height: 100vh; border-radius: 0; }
+  }
+  @media (max-width: 700px) {
+    .head .meta { display: none; }
+    .toolbar { gap: 8px; margin-top: 16px; }
+    .toolbar .tb-label { display: none; }
+    .rs-note { display: none; }
+    table.matrix { min-width: 0; table-layout: fixed; }
+    .matrix thead th { padding: 8px 9px; }
+    .matrix td { padding: 12px 9px; }
+    .matrix th:nth-child(2), .matrix td:nth-child(2) { width: 92px; }
+    .matrix th:nth-child(3), .matrix td:nth-child(3) { width: 82px; }
+    .src { min-width: 0; }
+    .src .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .matrix thead th:nth-child(4), .matrix thead th:nth-child(5), .matrix thead th:last-child,
+    .matrix td:nth-child(4), .matrix td:nth-child(5), .matrix td:last-child { display: none; }
+    .src .mdl, .src .badge { display: none; }
+    .summary { display: none; }
+    .inspector-h p { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="main">
+    <div class="topbar">
+      <a class="back" href="#">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        返回运行详情
+      </a>
+      <span class="crumb-sep">/</span><span class="crumb">运行记录</span>
+      <span class="spacer"></span>
+      <button class="soft-btn" onclick="openAnswers()">回答原文</button>
+    </div>
+    <div class="page">
+      <header class="head">
+        <div>
+          <p class="eyebrow">单题评测 · 同题回答对比</p>
+          <h1>同题回答对比</h1>
+          <p class="meta" id="meta"></p>
+        </div>
+        <div class="head-actions"><button class="soft-btn">重新对比</button><button class="primary-btn">查看运行详情</button></div>
+      </header>
+
+      <section class="rank-strip">
+        <div class="rs-left">
+          <span class="eyebrow">结论</span>
+          <h2>两位评委排序一致</h2>
+          <p>DeepSeek 回答不低于产品；千问回答在两套评分下都排在最后。</p>
+        </div>
+        <div class="rs-right" id="ranking"></div>
+      </section>
+
+      <div class="toolbar">
+        <span class="tb-label">评委口径</span>
+        <div class="seg" role="group" aria-label="选择评委" id="judgeSeg"></div>
+        <span class="spacer"></span>
+        <span class="tb-label" id="sortNote">按总分从高到低</span>
+        <button class="soft-btn" onclick="openAnswers()">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          阅读回答
+        </button>
+      </div>
+
+      <section class="matrix-card">
+        <div class="matrix-head"><h3>评分矩阵</h3><p>点击一行，查看该回答与产品回答的评委意见</p></div>
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead><tr><th>回答来源</th><th class="n">总分 / 100</th><th class="n">相对产品</th><th>三轮评分</th><th>评语摘要</th><th></th></tr></thead>
+            <tbody id="matrixBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="inspector-h">
+        <h2>对照详情</h2>
+        <span class="tag" id="inspTag"></span>
+        <p id="inspHint">同一评委口径下，左侧为所选回答，右侧为产品回答</p>
+      </div>
+      <div id="inspector"></div>
+      <div class="synthesis" id="synthesis"></div>
+
+      <div class="foot-row">
+        <span class="note">本次记录保存了评语、优缺点与三轮分数，未保存逐项判定和原文引用。模型评分不是科学真实性验证。</span>
+      </div>
+      <details class="rubric">
+        <summary>共同评分清单 · <span id="ruleName"></span></summary>
+        <ol id="rubricList"></ol>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="回答原文">
+  <div class="modal-bg" onclick="closeAnswers()"></div>
+  <div class="modal-panel">
+    <div class="modal-head"><h3>回答原文</h3><span class="spacer"></span><button class="close" aria-label="关闭" onclick="closeAnswers()">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button></div>
+    <div class="modal-tabs" role="tablist" id="answerTabs"></div>
+    <div class="modal-body"><div class="md" id="answerBody"></div></div>
+  </div>
+</div>
+
+<script src="../../node_modules/katex/dist/katex.min.js"></script>
+<script src="../../node_modules/katex/dist/contrib/auto-render.min.js"></script>
+<script src="./data.js"></script>
+<script src="./common.js"></script>
+<script>
+(function () {
+  const U = window.ACU, AC = window.AC;
+  document.getElementById('app').insertAdjacentHTML('afterbegin', U.shell('运行记录'));
+  document.getElementById('meta').textContent = (AC.question || '').slice(0, 40) + '… · 产品回答与两位外部模型 · 已完成';
+  document.getElementById('ruleName').textContent = AC.ruleName || '默认评分规则';
+  document.getElementById('rubricList').innerHTML = (AC.rubric || []).map(r => '<li>' + r.requirement + (r.critical ? ' <span class="tag">关键项</span>' : '') + '</li>').join('');
+
+  let judgeKey = 'deepSeekScore';
+  let selected = 'deepSeekScore';
+  const answers = U.SOURCES.filter(s => s.key !== 'product');
+
+  function ranking() {
+    const scores = U.SOURCES.map(s => ({ s, j: U.judge(s.key, judgeKey) })).filter(x => U.valid(x.j && x.j.score))
+      .sort((a, b) => b.j.score - a.j.score);
+    let html = '', rank = 0, prev = null;
+    scores.forEach((x, i) => {
+      if (prev === null || x.j.score !== prev) rank = i + 1;
+      const tie = prev !== null && x.j.score === prev;
+      prev = x.j.score;
+      html += '<span class="rank"><span class="no">' + rank + '</span><b>' + x.s.short + '</b><span class="sc">' + U.fmt(x.j.score) + '</span>' + (tie ? '<span class="tie">并列</span>' : '') + '</span>';
+      if (i < scores.length - 1) html += '<span class="arrow">›</span>';
+    });
+    html += '<span class="rs-note">' + (judgeKey === 'deepSeekScore' ? 'DeepSeek' : '千问') + '评委口径</span>';
+    document.getElementById('ranking').innerHTML = html;
+  }
+
+  function spark(j) {
+    const vals = U.rounds(j);
+    const max = Math.max.apply(null, vals.filter(U.valid));
+    const min = Math.min.apply(null, vals.filter(U.valid));
+    const bars = vals.map(v => {
+      const h = max === min ? 16 : 6 + 18 * (v - min) / (max - min);
+      const cls = v === max ? 'top' : v === min ? '' : 'mid';
+      return '<i class="' + cls + '" style="height:' + h + 'px" title="' + U.fmt(v) + '"></i>';
+    }).join('');
+    return '<div class="sparkcell"><div class="spark">' + bars + '</div><span class="roundtxt">' + vals.map(U.fmt).join(' · ') + '</span></div>';
+  }
+
+  function matrix() {
+    const rows = U.SOURCES.map(s => ({ s, j: U.judge(s.key, judgeKey) }))
+      .filter(x => x.j)
+      .sort((a, b) => (b.j.score || -1) - (a.j.score || -1));
+    document.getElementById('matrixBody').innerHTML = rows.map(({ s, j }) => {
+      const isBase = s.key === 'product';
+      const d = isBase ? 0 : U.delta(j.score, (U.judge('product', judgeKey) || {}).score);
+      return '<tr tabindex="0" data-key="' + s.key + '" aria-selected="' + (selected === s.key) + '">' +
+        '<td><div class="src"><i class="dot ' + (s.tone === 'product' ? 'product-dot' : s.tone + '-dot') + '"></i><div><div class="nm">' + s.name + '</div><div class="mdl">' + s.tag + '</div></div>' + (isBase ? '<span class="badge">基准</span>' : '') + '</div></td>' +
+        '<td class="total"><span class="score">' + U.fmt(j.score) + '<small> / 100</small></span></td>' +
+        '<td class="d">' + (isBase ? '<span class="delta flat">基准</span>' : '<span class="delta ' + U.deltaTone(d) + '">' + U.deltaText(d) + (d === 0 ? '' : ' 分') + '</span>') + '</td>' +
+        '<td>' + spark(j) + '</td>' +
+        '<td><div class="summary">' + (j.comment || '暂无评语') + '</div></td>' +
+        '<td><span class="go"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td>' +
+        '</tr>';
+    }).join('');
+    document.querySelectorAll('#matrixBody tr').forEach(tr => {
+      const act = () => { selected = tr.dataset.key; matrix(); inspector(); };
+      tr.addEventListener('click', act);
+      tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+    });
+  }
+
+  function opinion(key, judgeName, isBase) {
+    const s = U.SOURCES.find(x => x.key === key);
+    const j = U.judge(key, judgeKey) || {};
+    const d = isBase ? null : U.delta(j.score, (U.judge('product', judgeKey) || {}).score);
+    return '<article class="opinion' + (isBase ? ' is-base' : '') + '">' +
+      '<div class="op-head"><i class="dot ' + (s.tone === 'product' ? 'product-dot' : s.tone + '-dot') + '"></i><h3>' + s.name + '</h3><span class="score">' + U.fmt(j.score) + '<small> / 100</small></span></div>' +
+      '<div class="op-judge">' + judgeName + '口径' + (isBase ? ' · 对比基准' : ' · ' + U.deltaText(d) + ' 分') + '</div>' +
+      '<p class="op-comment">' + (j.comment || '暂无评语') + '</p>' +
+      '<div class="op-cols">' +
+      '<div><h4>做得好</h4>' + (j.strengths && j.strengths.length ? '<ul>' + j.strengths.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="empty-note">本次未记录。</p>') + '</div>' +
+      '<div><h4>主要不足</h4>' + (j.gaps && j.gaps.length ? '<ul>' + j.gaps.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="empty-note">本次未记录。</p>') + '</div>' +
+      '</div></article>';
+  }
+
+  function synthesis() {
+    const jn = judgeKey === 'deepSeekScore' ? 'DeepSeek' : '千问';
+    if (selected === 'product') {
+      document.getElementById('inspector').innerHTML = opinion('product', jn, true);
+      document.getElementById('inspTag').textContent = jn + '评委';
+      document.getElementById('synthesis').innerHTML = '<span class="lbl">怎么读</span>当前查看的是对比基准。选择 DeepSeek 或千问的回答，可并排查看同一评委口径下的得分、评语与不足。';
+      return;
+    }
+    const baseJ = U.judge('product', judgeKey) || {};
+    const j = U.judge(selected, judgeKey) || {};
+    const d = U.delta(j.score, baseJ.score);
+    const s = U.SOURCES.find(x => x.key === selected);
+    document.getElementById('inspector').innerHTML = '<div class="pair">' + opinion(selected, jn, false) + opinion('product', jn, true) + '</div>';
+    document.getElementById('inspTag').textContent = jn + '评委';
+    const cut = (text) => { const t = String(text || ''); return t.length > 36 ? t.slice(0, 36) + '…' : t; };
+    document.getElementById('synthesis').innerHTML = '<span class="lbl">怎么读</span>' +
+      (d > 0 ? s.short + '这份回答比产品高 <b>' + U.fmt(Math.abs(d)) + ' 分</b>，加分点集中在' + ((j.strengths && j.strengths[0]) ? '「' + cut(j.strengths[0]) + '」' : '评委列出的优势') + '；产品回答被指出的不足是' + ((baseJ.gaps && baseJ.gaps[0]) ? '「' + cut(baseJ.gaps[0]) + '」' : '未记录') + '。'
+        : d === 0 ? '两位在本评委口径下打成平手，但评语关注点不同，可对照两侧的优缺点阅读。'
+        : s.short + '这份回答比产品低 <b>' + U.fmt(Math.abs(d)) + ' 分</b>，主要因为' + ((j.gaps && j.gaps[0]) ? '「' + cut(j.gaps[0]) + '」' : '评委列出的不足') + '；产品回答的优势是' + ((baseJ.strengths && baseJ.strengths[0]) ? '「' + cut(baseJ.strengths[0]) + '」' : '未记录') + '。');
+  }
+
+  function inspector() { synthesis(); }
+
+  // judge segmented
+  document.getElementById('judgeSeg').innerHTML = U.JUDGES.map(j =>
+    '<button type="button" aria-pressed="' + (judgeKey === j.key) + '" data-key="' + j.key + '"><i class="dot ' + j.tone + '-dot"></i>' + j.name + '</button>'
+  ).join('');
+  document.querySelectorAll('#judgeSeg button').forEach(b => b.addEventListener('click', () => {
+    judgeKey = b.dataset.key; selected = 'deepSeekScore';
+    document.querySelectorAll('#judgeSeg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.key === judgeKey));
+    ranking(); matrix(); inspector();
+  }));
+
+  ranking(); matrix(); inspector();
+
+  // answer modal
+  let answerKey = 'product';
+  function renderAnswerTabs() {
+    document.getElementById('answerTabs').innerHTML = U.SOURCES.map(s =>
+      '<button role="tab" aria-selected="' + (answerKey === s.key) + '" data-key="' + s.key + '"><i class="dot ' + (s.tone === 'product' ? 'product-dot' : s.tone + '-dot') + '"></i>' + s.name + '</button>'
+    ).join('');
+    document.querySelectorAll('#answerTabs button').forEach(b => b.addEventListener('click', () => {
+      answerKey = b.dataset.key; renderAnswerTabs(); renderAnswerBody();
+    }));
+  }
+  function renderAnswerBody() {
+    const r = U.row(answerKey);
+    const body = document.getElementById('answerBody');
+    body.innerHTML = r && r.answer ? U.renderMarkdown(r.answer) : '<p class="empty">没有保存回答原文。</p>';
+    U.typeset(body);
+  }
+  window.openAnswers = function () {
+    document.getElementById('modal').classList.add('open');
+    renderAnswerTabs(); renderAnswerBody();
+  };
+  window.closeAnswers = function () { document.getElementById('modal').classList.remove('open'); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAnswers(); });
+})();
+</script>
+</body>
+</html>

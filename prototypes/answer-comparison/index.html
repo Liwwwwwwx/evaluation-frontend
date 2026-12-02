@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>同题回答对比 · 三版原型</title>
+<style>
+  :root {
+    --bg: #f4f4f5;
+    --panel: #ffffff;
+    --line: #e4e4e7;
+    --fg: #1f1f22;
+    --muted: #66666c;
+    --subtle: #909096;
+    --accent: #2563eb;
+    --ease: cubic-bezier(.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--fg); background: var(--bg);
+    font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  .wrap { width: min(100%, 1380px); margin: 0 auto; padding: 32px 24px 40px; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .eyebrow { margin: 0 0 8px; color: var(--subtle); font-size: 10.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+  h1 { margin: 0; font-size: 26px; line-height: 34px; font-weight: 650; letter-spacing: -.02em; }
+  .sub { margin: 8px 0 0; color: var(--muted); font-size: 13px; max-width: 760px; line-height: 21px; }
+  .sub b { color: var(--fg); font-weight: 600; }
+  .open-tip { color: var(--subtle); font-size: 12px; }
+  .open-tip a { color: var(--muted); }
+
+  .switch { display: flex; gap: 10px; margin: 24px 0 16px; flex-wrap: wrap; }
+  .opt {
+    flex: 1; min-width: 250px; display: flex; flex-direction: column; gap: 5px; padding: 14px 16px;
+    border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 255, 255, .55);
+    text-align: left; color: var(--muted); transition: background 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease);
+  }
+  .opt:hover { background: #fff; color: var(--fg); }
+  .opt[aria-pressed="true"] { background: #fff; border-color: #c9c9cf; color: var(--fg); box-shadow: 0 10px 30px -24px rgba(0,0,0,.5); }
+  .opt .tag { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 650; }
+  .opt .tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .opt.v2 .tag i { background: #4f46e5; }
+  .opt.v3 .tag i { background: #7c3aed; }
+  .opt small { color: var(--subtle); font-size: 11.5px; line-height: 17px; }
+  .opt[aria-pressed="true"] small { color: var(--muted); }
+
+  .stage { position: relative; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: #fff; box-shadow: 0 40px 90px -60px rgba(0,0,0,.55); }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--line); background: #fafafb; }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 9px; height: 9px; border-radius: 50%; background: #e0e0e3; }
+  .stage-title { color: var(--subtle); font-size: 11.5px; }
+  .stage-title b { color: var(--muted); font-weight: 600; }
+  .stage-head a { color: var(--muted); font-size: 11.5px; text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+  .stage-head a:hover { color: var(--fg); border-color: #c9c9cf; }
+  iframe { display: block; width: 100%; height: min(80vh, 900px); min-height: 640px; border: 0; background: #f6f6f7; }
+  .foot { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .card h2 { margin: 0 0 6px; font-size: 12.5px; font-weight: 650; }
+  .card p { margin: 0; color: var(--subtle); font-size: 11.5px; line-height: 18px; }
+  @media (max-width: 860px) { .foot { grid-template-columns: 1fr; } .wrap { padding: 22px 14px 30px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div>
+      <p class="eyebrow">Science 评测 · 同题回答对比 · 界面方向</p>
+      <h1>重新设计：三版逻辑不同的原型</h1>
+      <p class="sub">真实运行数据（3 份回答 × 2 位评委 × 三轮评分）。三版解决同一问题但信息组织不同：<b>A 结论先行</b>、<b>B 矩阵工作台</b>、<b>C 三栏并读</b>。先看整体，再打开单版细看交互。</p>
+    </div>
+    <span class="open-tip">仅原型 · 与当前页面接口一致 <a href="./v1-verdict.html" target="_blank" id="openLink">新窗口打开当前版本 ↗</a></span>
+  </header>
+
+  <div class="switch" role="group" aria-label="选择版本">
+    <button class="opt v1" aria-pressed="true" data-src="./v1-verdict.html" data-name="A · 结论先行">
+      <span class="tag"><i></i>A · 结论先行</span>
+      <small>先给排序与分差结论，再按回答来源展开两位评委的意见；回答原文折叠在最后。适合快速读懂“谁更好、为什么”。</small>
+    </button>
+    <button class="opt v2" aria-pressed="false" data-src="./v2-matrix.html" data-name="B · 矩阵工作台">
+      <span class="tag"><i></i>B · 矩阵工作台</span>
+      <small>评分矩阵为主体，切换评委口径、点选一行，与产品回答并排对照评委意见；回答原文在弹窗里集中阅读。适合逐项核对。</small>
+    </button>
+    <button class="opt v3" aria-pressed="false" data-src="./v3-reader.html" data-name="C · 三栏并读">
+      <span class="tag"><i></i>C · 三栏并读</span>
+      <small>三份回答按三栏对齐、同步滚动，评分与评语收在顶部和“评语”弹窗里。适合真正逐段阅读三份答案的差异。</small>
+    </button>
+  </div>
+
+  <div class="stage">
+    <div class="stage-head">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span class="stage-title">当前：<b id="curName">A · 结论先行</b></span>
+      <a id="stageOpen" href="./v1-verdict.html" target="_blank">新窗口打开 ↗</a>
+    </div>
+    <iframe id="stage" src="./v1-verdict.html" title="原型预览"></iframe>
+  </div>
+
+  <div class="foot">
+    <div class="card"><h2>A 的取舍</h2><p>信息密度最低、叙事最强。分数与结论第一屏可见，代价是逐项对照仍需往下滚动。</p></div>
+    <div class="card"><h2>B 的取舍</h2><p>最像工具，适合反复切换口径核对；页面结构更碎，阅读长回答要离开主视图。</p></div>
+    <div class="card"><h2>C 的取舍</h2><p>阅读体验最接近“真的在同题比较”；评分只做摘要，差异需要自己从原文判断。</p></div>
+  </div>
+</div>
+<script>
+  const stage = document.getElementById('stage');
+  const curName = document.getElementById('curName');
+  const stageOpen = document.getElementById('stageOpen');
+  const openLink = document.getElementById('openLink');
+  document.querySelectorAll('.opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.opt').forEach(b => b.setAttribute('aria-pressed', b === btn));
+      stage.src = btn.dataset.src;
+      curName.textContent = btn.dataset.name;
+      stageOpen.href = btn.dataset.src;
+      openLink.href = btn.dataset.src;
+    });
+  });
+</script>
+</body>
+</html>

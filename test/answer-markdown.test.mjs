@@ -29,6 +29,9 @@ test('代码围栏、行内代码、缩进代码中的公式和标记原样保�
   const source = '```json\n{"example":"[start] $x$ \\(x\\) <think>示例</think>"}\n```\n`[end] $y$`\n\n    <<<CONTENT_START:code>>> $z$';
   assert.equal(normalize(source), source);
   const html = render(source); assert.doesNotMatch(html, /class="katex"/); assert.match(html, /\[start\]/); assert.match(html, /示例/); assert.match(html, /CONTENT_START:code/);
+  const indented = render('    ```text\n    $$x+y$$\n    ```');
+  assert.doesNotMatch(indented, /class="katex"/);
+  assert.match(indented, /\$\$x\+y\$\$/);
 });
 
 test('只隐藏已知控制标记，保留文献正文与数学区间中的标记', () => {
@@ -94,6 +97,33 @@ test('已闭合代码块保留语法高亮，未知语言和流式代码仍保�
   assert.match(highlighted, /<span class="hljs-string">&quot;hello&quot;<\/span>/);
   assert.match(render('```unknown-language\nplain <text>\n```'), /plain &lt;text&gt;/);
   assert.match(render('```javascript\nconst pending = 1;', true), /const pending = 1;/);
+});
+
+test('历史 Python 工具输出保留代码缩进、注释和字符串，后续正文仍按 Markdown 渲染', () => {
+  const code = ['def solve():', '    """', '```', '$$x+y$$', '    """', '    return "[start]"', '', '# 执行验证'].join('\n');
+  const opening = '前言\n\n<tool_call>\n<function=python>\n';
+  const closing = '\n</parameter>\n</function>\n</tool_call>\n\n## 实测结果';
+  const source = opening + code + closing;
+  assert.equal(normalize(source), '前言\n\n````python\n' + code + '\n````\n\n## 实测结果');
+  const html = render(source);
+  assert.match(html, /code-block-lang">PYTHON/);
+  assert.match(html, /# 执行验证/);
+  assert.match(html, /<h2>实测结果<\/h2>/);
+  assert.doesNotMatch(html, /<h1>执行验证|class="katex"|&lt;\/?tool_call/);
+  assert.equal(render(source, true), html);
+  const literalExample = '````text\n' + source + '\n````';
+  assert.equal(normalize(literalExample), literalExample);
+});
+
+test('Python 工具流式输出复用生成中的代码块，识别显式参数和 CRLF 边界', () => {
+  const prefix = '正文\n\n';
+  assert.equal(normalize(prefix + '<tool_call>\n<function=py', { streaming: true }), prefix);
+  const pending = '<tool_call>\r\n<function=python>\r\n<parameter=code>\r\n# 执行验证\r\nprint(1)';
+  assert.match(render(pending, true), /代码生成中/);
+  assert.doesNotMatch(render(pending, true), /<h1>执行验证/);
+  const completed = render(pending + '\r\n</parameter>\r\n</function>\r\n</tool_call>\r\n\r\n## 完成');
+  assert.match(completed, /代码已完成/);
+  assert.match(completed, /<h2>完成<\/h2>/);
 });
 
 test('逐段流式输入与最终完整输入使用同一套基础规则', () => {
