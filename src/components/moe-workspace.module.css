@@ -72,7 +72,7 @@
 .rowInfo { flex: 1 1 270px; min-width: 0; display: grid; gap: 4px; }
 .rowInfo .muted { overflow-wrap: anywhere; }
 .questionPreview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 0; font-size: 14px; line-height: 21px; color: var(--color-fg-muted); }
-.rowStatus { display: grid; gap: 2px; justify-items: start; }
+.rowStatus { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .title { min-width: 0; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-fg); font-size: 14px; line-height: 22px; font-weight: 600; }
 .title:hover { color: var(--color-accent); }
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
