@@ -6,9 +6,9 @@ import { Button, InlineAlert } from "@/components/ui";
 import { appendFrom } from "@/lib/navigation";
 import { createRequestKey } from "@/lib/request-key";
 
-type Props = { questionId: string; datasetVersion: string; title: string; from: string; disabledReason?: string; onRefresh?: () => void };
+type Props = { questionId: string; datasetVersion: string; title: string; from: string; disabledReason?: string; onRefresh?: () => void; triggerClassName?: string };
 
-export function MoeSingleRunButton({ questionId, datasetVersion, title, from, disabledReason, onRefresh }: Props) {
+export function MoeSingleRunButton({ questionId, datasetVersion, title, from, disabledReason, onRefresh, triggerClassName }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [navigating, startTransition] = useTransition();
@@ -49,6 +49,11 @@ export function MoeSingleRunButton({ questionId, datasetVersion, title, from, di
       setBusy(false);
     }
   }
+  if (triggerClassName) return <>
+    <button type="button" role="menuitem" className={triggerClassName} aria-label={`单题测评 · ${title}`} title={disabledReason}
+      disabled={Boolean(disabledReason) || busy || navigating} onClick={() => void launch()}>{busy || navigating ? "提交中…" : "单题测评"}</button>
+    {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+  </>;
   return <div>
     <Button type="button" variant="secondary" size="sm" aria-label={`单题测评 · ${title}`} title={disabledReason}
       disabled={Boolean(disabledReason) || busy || navigating} loading={busy || navigating} onClick={() => void launch()}>单题测评</Button>

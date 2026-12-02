@@ -65,8 +65,9 @@
 .historyStatus[data-tone="danger"] { color: var(--color-danger); }
 .historyStatus[data-tone="info"] { color: var(--color-info); }
 .historyStatus[data-tone="muted"] { color: var(--color-fg-subtle); }
-.questionCardFoot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.questionCardFoot > .actions { margin-left: auto; justify-content: flex-end; }
+.questionCardFoot { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; }
+.questionCardFoot > .cardMeta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardMenuNode { display: block; }
 .rowInfo { flex: 1 1 270px; min-width: 0; display: grid; gap: 4px; }
 .rowInfo .muted { overflow-wrap: anywhere; }
 .questionPreview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 0; font-size: 14px; line-height: 21px; color: var(--color-fg-muted); }
