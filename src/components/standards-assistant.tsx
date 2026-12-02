@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { createRequestKey } from "@/lib/request-key";
+import { isMoeQuestion } from "@/lib/moe-question";
 import { assistantDraftKey, clearDraft, readDraft, writeDraft } from "@/lib/assistant-draft";
 import { useAuth } from "@/components/auth-gate";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
@@ -80,7 +81,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void generate(question); }
-  async function selectQuestion(value: Question) {
+  async function selectQuestion(value: Question, standardId?: string) {
     const request = ++requestRef.current; setPickerOpen(false); setQuestion(value.question); setSelected(value); setSaved([]); setResult(null); setCurrentId(null); setNotice(""); setEditing(false); setError(""); setStorageBusy(true); scrollRef.current?.scrollTo({ top: 0 });
     try {
       const query = new URLSearchParams({ questionId: value.id, datasetVersion: value.datasetVersion });
@@ -88,7 +89,10 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "标准读取失败");
       if (!Array.isArray(data.items)) throw new Error("标准返回格式异常");
       if (request !== requestRef.current) return;
-      setSaved(data.items); const existing = data.items.find((item: Saved) => item.state === "confirmed") || data.items.find((item: Saved) => item.state === "draft");
+      setSaved(data.items);
+      const existing = standardId ? data.items.find((item: Saved) => item.id === standardId && item.state !== "superseded")
+        : data.items.find((item: Saved) => item.state === "confirmed") || data.items.find((item: Saved) => item.state === "draft");
+      if (standardId && !existing) throw new Error("这份细则已更新，请返回题目重新打开。");
       if (existing) { setResult({ ...existing.content, model: existing.model }); setCurrentId(existing.id); setStep(2); setNotice(existing.state === "confirmed" ? "已加载该题当前确认标准。" : "已加载该题最新草稿。"); }
       else { setNotice("该题暂无保存的标准，正在生成。"); void generate(value.question); }
     } catch (reason) { if (request === requestRef.current) setError(reason instanceof Error ? reason.message : "标准读取失败"); }
@@ -103,7 +107,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
     try {
       const value = JSON.parse(raw);
       if (typeof value?.id !== "string" || typeof value?.datasetVersion !== "string" || typeof value?.question !== "string" || typeof value?.sourceType !== "string") throw new Error();
-      setTimeout(() => { void selectQuestionRef.current(value); }, 0);
+      setTimeout(() => { void selectQuestionRef.current(value, value.standardId); }, 0);
     } catch { setTimeout(() => setError("题目信息无效，请重新选择。"), 0); }
   }, []);
   async function save() {
@@ -119,7 +123,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
   async function confirm() {
     if (!currentId || storageBusy || editing) return;
     setStorageBusy(true);setError('');
-    try { const response=await fetch(`/api/evaluation/question-standards/${encodeURIComponent(currentId)}/confirm`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()},body:'{}'});const data=await response.json();if(!response.ok)throw new Error(data.error?.message || data.error || '确认失败');setSaved(current=>current.map(item=>({...item,state:item.id===currentId?'confirmed':item.state==='confirmed'?'superseded':item.state})));setNotice('已确认该题标准，不会自动用于实际评分。'); }
+    try { const response=await fetch(`/api/evaluation/question-standards/${encodeURIComponent(currentId)}/confirm`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()},body:'{}'});const data=await response.json();if(!response.ok)throw new Error(data.error?.message || data.error || '确认失败');setSaved(current=>current.map(item=>({...item,state:item.id===currentId?'confirmed':item.state==='confirmed'?'superseded':item.state})));setNotice(selected && isMoeQuestion(selected) ? '评分细则已生效，下次专项测评将使用这份细则。' : '已确认该题标准，不会自动用于实际评分。'); }
     catch(reason){setError(reason instanceof Error?reason.message:'确认失败');}finally{setStorageBusy(false);}
   }
   function exportMarkdown() {

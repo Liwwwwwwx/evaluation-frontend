@@ -11,8 +11,9 @@ import { parseXlsxFirstSheet } from "@/lib/xlsx-parser";
 import { isTerminalRun } from "@/lib/run-status";
 import { copyText } from "@/lib/clipboard";
 import { appendFrom, listQuery } from "@/lib/navigation";
+import { isMoeQuestion, moeQuestionTitle, questionEditLimit } from "@/lib/moe-question";
 
-type Question = { id: string; question: string; domainKey?: string | null; serviceKey: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; applicableServices?: string[] | null };
+type Question = { id: string; question: string; domainKey?: string | null; serviceKey: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; taskType?: string | null; applicableServices?: string[] | null };
 type QuestionScoreRow = { questionId: string; datasetVersion: string; runId: string; serviceKey: string; startedAt?: string; scores: ScoreSummaryValue };
 type Draft = { domainKey?: string; serviceKey?: string; question: string };
 type RowMenu = { row: Question; top: number; left: number; trigger: HTMLButtonElement };
@@ -286,6 +287,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
 
   async function prepareEvaluation(row: Question) {
     if (quickBusy || !["fixed", "random"].includes(row.sourceType)) return;
+    if (isMoeQuestion(row)) { router.push("/moe"); return; }
     if (sessionStorage.getItem("evaluation-unified-pending")) { toast("error", "上次提交结果尚未确认，请先返回测评页面处理。"); return; }
     setQuickBusy(true);
     try {
@@ -339,7 +341,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   }
   async function saveEdit() {
     if (!detail || editBusy) return;
-    const max = detail.serviceKey === "synthesis" ? 200 : 500; if (editText.trim().length < 8 || editText.trim().length > max) { setEditError(`题目需要 8–${max} 个字符。`); return; }
+    const max = questionEditLimit(detail);
+    if (editText.trim().length < 8 || editText.trim().length > max) { setEditError(`题目需要 8–${max} 个字符。`); return; }
     setEditBusy(true); setEditError("");
     try { await jsonRequest("/api/question-bank/update", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: detail.id, datasetVersion: detail.datasetVersion, question: editText.trim() }) });
       setDetail(null); setEditMode(false); toast("success", "题目已更新，历史记录保留原版本。"); setTick(value => value + 1);
@@ -370,7 +373,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       <div className="bank-filters">
         <div className="search-field">
           <Icon name="search" />
-          <label><span className="sr-only">搜索题目</span><input value={input} onChange={event => setInput(event.target.value)} placeholder="搜索题目内容" /></label>
+          <label><span className="sr-only">搜索题目</span><input value={input} onChange={event => setInput(event.target.value)} placeholder="搜索题名或题目内容" /></label>
           {input && <button type="button" className="search-clear" aria-label="清除搜索" onClick={() => { setInput(""); setSearch(""); setPage(0); }}><Icon name="close" /></button>}
         </div>
         <Select
@@ -417,13 +420,14 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
           </tr></thead>
           <tbody>{rows.map((row) => {
             const key = rowKey(row); const checked = Object.hasOwn(selected, key);
+            const title = isMoeQuestion(row) ? moeQuestionTitle(row.question, row.taskType) : row.question;
             return <tr key={key} className={checked ? "selected" : ""}>
-              {canManage && <td className="col-check"><Checkbox checked={checked} onChange={() => toggleRow(row)} aria-label={`选择题目：${row.question.slice(0, 24)}`} /></td>}
-              <td className="col-question"><button type="button" className="row-question" title={row.question} onClick={() => openDetail(row)}>{row.question}</button></td>
+              {canManage && <td className="col-check"><Checkbox checked={checked} onChange={() => toggleRow(row)} aria-label={`选择题目：${title.slice(0, 24)}`} /></td>}
+              <td className="col-question"><button type="button" className="row-question" title={title} onClick={() => openDetail(row)}>{title}</button></td>
               <td className="col-service">{domainLabel(row)}{row.serviceKey && <> · 服务：{serviceNames[row.serviceKey] || row.serviceKey}</>}{row.testSet && <> · {row.testSet}</>}</td>
               <td className="col-time">{formatDate(row.createdAt)}</td>
               <td className="col-score"><QuestionScores rows={scoreRows.filter(v => v.questionId === row.id && v.datasetVersion === row.datasetVersion)} state={scoresState} listHref={listHref} /></td>
-              <td className="col-action"><button type="button" className="icon-button bank-row-more" aria-label={`更多操作：${row.question.slice(0, 24)}`} aria-haspopup="menu" aria-expanded={rowMenu?.row === row} onClick={(event) => openRowMenu(event, row)}><Icon name="more" /></button></td>
+              <td className="col-action"><button type="button" className="icon-button bank-row-more" aria-label={`更多操作：${title.slice(0, 24)}`} aria-haspopup="menu" aria-expanded={rowMenu?.row === row} onClick={(event) => openRowMenu(event, row)}><Icon name="more" /></button></td>
             </tr>;
           })}</tbody>
         </table>
@@ -448,14 +452,14 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
         <Button type="button" variant="secondary" onClick={() => setDetail(null)}>关闭</Button>
         <Button type="button" variant="secondary" onClick={() => void copyQuestion(detail.question)}><Icon name="copy" />复制题目</Button>
         {!editMode && <Button type="button" variant="secondary" onClick={() => generateStandards(detail)}>生成测评标准</Button>}
-        {["fixed", "random"].includes(detail.sourceType) && !detail.criteria && (!detail.serviceKey || ["mission-material", "advanced_research", "literature", "literature-aircraft", "alpha-rsi", "alpha-combined-rsi"].includes(detail.serviceKey)) && !editMode && <Button type="button" variant="secondary" disabled={quickBusy} onClick={() => void prepareEvaluation(detail)}>{quickBusy ? "正在准备…" : "使用这道题测评"}</Button>}
+        {["fixed", "random"].includes(detail.sourceType) && !detail.criteria && (!detail.serviceKey || ["mission-material", "advanced_research", "literature", "literature-aircraft", "alpha-rsi", "alpha-combined-rsi"].includes(detail.serviceKey)) && !editMode && <Button type="button" variant="secondary" disabled={quickBusy} onClick={() => void prepareEvaluation(detail)}>{quickBusy ? "正在准备…" : isMoeQuestion(detail) ? "前往 MOE 专项" : "使用这道题测评"}</Button>}
         {canManage && (editMode ? <Button type="button" variant="primary" disabled={editBusy} onClick={() => void saveEdit()}>{editBusy ? "保存中…" : "保存修改"}</Button> : <Button type="button" variant="secondary" disabled={domainBusy} onClick={() => setEditMode(true)}>编辑</Button>)}
         {canManage && !editMode && <Button type="button" variant="danger" disabled={domainBusy} onClick={() => { setDetail(null); askDelete([detail]); }}>删除</Button>}
       </> : undefined}
     >
       {detail && <>
         <div ref={detailMessageContainer}>{detailMessageHolder}</div>
-        {editMode ? <Textarea label="题目内容" value={editText} onChange={event => setEditText(event.target.value)} maxLength={500} disabled={editBusy} /> : <p className="detail-question">{detail.question}</p>}
+        {editMode ? <Textarea label="题目内容" value={editText} onChange={event => setEditText(event.target.value)} maxLength={questionEditLimit(detail)} disabled={editBusy} /> : <p className="detail-question">{detail.question}</p>}
         {editError && <InlineAlert tone="danger" className="form-alert">{editError}</InlineAlert>}
         {write && !editMode && <div className="import-fields">
           <Select block label="领域" value={detailDomain} onChange={setDetailDomain} disabled={domainBusy || editBusy} options={[{ value: "", label: "请选择领域" }, ...Object.entries(domains).map(([key, label]) => ({ value: key, label }))]} />

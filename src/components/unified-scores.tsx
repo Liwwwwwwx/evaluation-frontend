@@ -107,6 +107,7 @@ function unclearReasons(quality: RecordValue, task: RecordValue | null, qualific
   const truncated = source?.truncated === true;
   const issues = Array.isArray(quality.evaluationIssues) ? quality.evaluationIssues.map(object) : [];
   const reasons: string[] = [];
+  if (qualification.passScore === null) reasons.push("本次单题测评未设置合格线，已记录得分。");
   if (truncated) reasons.push(source?.outputTruncated === false
     ? "题目所需的图片未能全部发送给评委。总分仅供参考。"
     : "本次评分输入不完整，无法核验全部交付。总分仅供参考。");
@@ -138,7 +139,7 @@ function attachmentCoverageLabel(value: unknown) {
   const included = states.filter(state => state === "included").length + partial;
   const details = [
     partial ? `${partial} 份部分读取` : "",
-    ...[["blocked", "来源不可读取"], ["unreadable", "读取失败"], ["limited", "超过评分读取上限"]].map(([state, label]) => {
+    ...[["blocked", "来源不可读取"], ["unreadable", "读取失败"], ["limited", "超过评分读取上限"], ["unsupported", "仅供下载"]].map(([state, label]) => {
       const count = states.filter(fileState => fileState === state).length;
       return count ? `${count} 份${label}` : "";
     }),
@@ -178,7 +179,7 @@ function JudgeRounds({ item }: { item: RecordValue }) {
   </>;
 }
 
-function JudgeCard({ value, name }: { value: unknown; name: string }) {
+function JudgeCard({ value, name, moeCritical }: { value: unknown; name: string; moeCritical?: boolean }) {
   const item = object(value); const quality = object(item?.quality); const ready = item?.status === "ready" && quality?.version === "evaluation-v1";
   const total = quality?.total; const score = typeof total === "number" && Number.isFinite(total) && total >= 0 && total <= 100 ? total : null;
   const dimensions = object(quality?.dimensions);
@@ -205,9 +206,9 @@ function JudgeCard({ value, name }: { value: unknown; name: string }) {
     if (score !== null && typeof qualification.passScore === "number" && score < qualification.passScore) failures.push(`总分低于合格线 ${qualification.passScore} 分。`);
     for (const value of Array.isArray(task?.requirements) ? task.requirements : []) {
       const requirement = object(value);
-      if (requirement?.critical === true && ["missing", "partial"].includes(text(requirement.status)) && text(requirement.requirement)) failures.push(`关键要求${requirement.status === "partial" ? "部分满足" : "缺失"}：${text(requirement.requirement)}`);
+      if (moeCritical !== false && requirement?.critical === true && ["missing", "partial"].includes(text(requirement.status)) && text(requirement.requirement)) failures.push(`关键要求${requirement.status === "partial" ? "部分满足" : "缺失"}：${text(requirement.requirement)}`);
     }
-    if (["partial", "failed"].includes(text(task?.status))) failures.push(`任务完成度为${taskStates[text(task?.status)]}。`);
+    if (moeCritical === undefined && ["partial", "failed"].includes(text(task?.status))) failures.push(`任务完成度为${taskStates[text(task?.status)]}。`);
     if (qualification.markdownGate === true && quality?.markdownStatus === "failed") failures.push("已启用的 Markdown 门槛未通过。");
   }
   return <article className="score-card">
@@ -216,7 +217,7 @@ function JudgeCard({ value, name }: { value: unknown; name: string }) {
     {item && <JudgeRounds item={item} />}
     {ready && score === null && <p className="run-score-note">评分结果缺少有效的总分。</p>}
     {ready && task && <p className="score-card-task">任务完成度 · {taskStates[text(task.status)] || "无法确认"}</p>}
-    {ready && qualification && <p className="score-card-task">内容判定 · {qualificationStates[text(qualification.status)] || "无法判断"}{typeof qualification.passScore === "number" && Number.isFinite(qualification.passScore) ? ` · 合格线 ${Number(qualification.passScore)} 分` : ""}</p>}
+    {ready && qualification && <p className="score-card-task">内容判定 · {qualification.passScore === null ? "未设合格线" : qualificationStates[text(qualification.status)] || "无法判断"}{typeof qualification.passScore === "number" && Number.isFinite(qualification.passScore) ? ` · 合格线 ${Number(qualification.passScore)} 分` : ""}</p>}
     {ready && imageCoverage && <p className="run-score-note">{imageCoverage}</p>}
     {ready && attachmentCoverage && <p className="run-score-note">{attachmentCoverage}</p>}
     {ready && qualification?.status === "not_qualified" && <div className="score-qualification"><strong>未达标原因</strong>{failures.length ? <ul>{failures.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>当前记录未保存可明确展示的触发原因，请核对本次评判标准与评委结果。</p>}</div>}
@@ -233,12 +234,14 @@ function JudgeCard({ value, name }: { value: unknown; name: string }) {
 
 export function UnifiedScores({ scores, run, executionStatus }: { scores: unknown; run?: unknown; executionStatus?: string }) {
   if (["queued", "running"].includes(executionStatus || "")) return <p className="run-score-note">回答生成完成后自动评分。</p>;
-  const scoring = object(object(run)?.scoring);
+  const details = object(run);
+  const moe = object(details?.moe);
+  const scoring = object(details?.scoring);
   const items = object(scores); const isNew = scoring?.version === "evaluation-v1" || object(object(items?.deepSeekScore)?.quality)?.version === "evaluation-v1" || object(object(items?.qwenScore)?.quality)?.version === "evaluation-v1";
   if (!isNew) return <LegacyScores scores={scores} run={run} />;
   return <div className="score-board">
-    <p className="score-intro">两家模型独立评分，不取平均；百分制只表示回答质量，不代表科学真实性。</p>
+    <p className="score-intro">{moe ? "千问按本题已确认的 MOE 标准评分。" : "两家模型独立评分，不取平均；百分制只表示回答质量，不代表科学真实性。"}</p>
     <ScoringCriteria scoring={scoring} scores={items} />
-    <div className="score-cards"><JudgeCard name="DeepSeek" value={items?.deepSeekScore} /><JudgeCard name="千问" value={items?.qwenScore} /></div>
+    <div className="score-cards">{!moe && <JudgeCard name="DeepSeek" value={items?.deepSeekScore} />}<JudgeCard name={moe ? "Qwen 3.8 Flash" : "千问"} value={items?.qwenScore} moeCritical={moe ? moe.requireCritical === true : undefined} /></div>
   </div>;
 }

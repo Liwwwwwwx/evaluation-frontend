@@ -141,6 +141,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
 
       <div className="chat-foot">
         <Link className={`chat-foot-link${pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") || pathname.startsWith("/daily-reports") ? " active" : ""}`} href={preview ? "/preview/batches" : "/batches"} aria-current={pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") || pathname.startsWith("/daily-reports") ? "page" : undefined} onClick={onNavigate}><Icon name="layers" />测评批次</Link>
+        {!preview && <Link className={`chat-foot-link${pathname === "/moe" || pathname.startsWith("/moe/") ? " active" : ""}`} href="/moe" aria-current={pathname === "/moe" || pathname.startsWith("/moe/") ? "page" : undefined} onClick={onNavigate}><Icon name="layers" />MOE 专项</Link>}
         <Link className={`chat-foot-link${pathname === "/runs" || pathname.startsWith("/runs/") ? " active" : ""}`} href="/runs" aria-current={pathname === "/runs" || pathname.startsWith("/runs/") ? "page" : undefined} onClick={onNavigate}><Icon name="clock" />运行记录</Link>
         <Link className={`chat-foot-link${pathname.startsWith("/question-bank") ? " active" : ""}`} href="/question-bank" aria-current={pathname.startsWith("/question-bank") ? "page" : undefined} onClick={onNavigate}><Icon name="book" />题库</Link>
         <Link className={`chat-foot-link${pathname === "/standards" || pathname === "/scoring-rules" ? " active" : ""}`} href="/standards" aria-current={pathname === "/standards" || pathname === "/scoring-rules" ? "page" : undefined} onClick={onNavigate}><Icon name="grid" />测评助手</Link>
@@ -265,7 +266,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
           <button type="button" className="icon-button" aria-label="打开运行历史" onClick={() => drawer.current?.showModal()}>
             <Icon name="menu" />
           </button>
-          <span>{isEvaluate ? "新建测评" : pathname === "/" ? "评测工作台" : pathname.startsWith("/daily-reports") ? "测评日报" : pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") ? "测评批次" : pathname.startsWith("/question-bank") ? "题库" : pathname === "/scoring-usage" ? "评分用量" : pathname === "/accounts" ? "用户管理" : pathname === "/service-settings" ? "测评服务" : pathname === "/standards" || pathname === "/scoring-rules" ? "测评助手" : pathname.startsWith("/compare") ? "对比测评" : "运行记录"}</span>
+          <span>{isEvaluate ? "新建测评" : pathname === "/" ? "评测工作台" : pathname === "/moe" || pathname.startsWith("/moe/") ? "MOE 专项" : pathname.startsWith("/daily-reports") ? "测评日报" : pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") ? "测评批次" : pathname.startsWith("/question-bank") ? "题库" : pathname === "/scoring-usage" ? "评分用量" : pathname === "/accounts" ? "用户管理" : pathname === "/service-settings" ? "测评服务" : pathname === "/standards" || pathname === "/scoring-rules" ? "测评助手" : pathname.startsWith("/compare") ? "对比测评" : "运行记录"}</span>
         </div>
         {children}
       </div>

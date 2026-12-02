@@ -9,7 +9,7 @@
 }
 
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
-.header h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; }
+.header h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; overflow-wrap: anywhere; }
 .header p { margin: 6px 0 0; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .titleRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
@@ -60,6 +60,11 @@
 .standardList span { color: var(--color-fg-muted); font-size: 12.5px; line-height: 19px; overflow-wrap: anywhere; }
 .standard details { color: var(--color-fg-muted); font-size: 12.5px; }
 .standard summary { cursor: pointer; min-height: 32px; line-height: 32px; }
+.rubricList { list-style: none; margin: 0; padding: 0; }
+.rubricList li { padding: 12px 0; border-top: 1px solid var(--color-border); }
+.rubricList strong { font-size: 14px; line-height: 22px; }
+.rubricList p { margin: 4px 0 0; color: var(--color-fg-muted); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
+.rubricList details { margin-top: 4px; }
 .deleteText { margin: 0 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
