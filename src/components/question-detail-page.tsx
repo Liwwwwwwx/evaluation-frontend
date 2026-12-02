@@ -214,7 +214,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       await readJson(response);
       setDeleteOpen(false);
       router.replace(backHref);
-    } catch (error) { setDeleteError(error instanceof Error ? error.message : "删除失败，请稍后重试。"); }
+    } catch (error) { setDeleteError(error instanceof Error ? error.message : "停用失败，请稍后重试。"); }
     finally { setDeleting(false); }
   }
 
@@ -269,7 +269,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
             : !question.criteria && <Button variant="primary" size="sm" onClick={() => void prepareEvaluation()}>使用这道题测评</Button>}
           <Button variant="secondary" size="sm" onClick={copyQuestion}>复制</Button>
           {canManage && <Button variant="secondary" size="sm" onClick={() => { setEditing(true); setEditText(question.question); setActionError(""); }}>编辑</Button>}
-          {canManage && <Button variant="danger" size="sm" onClick={() => { setDeleteOpen(true); setDeleteError(""); }}>删除</Button>}
+          {canManage && <Button variant="danger" size="sm" onClick={() => { setDeleteOpen(true); setDeleteError(""); }}>停用</Button>}
         </div>
       </div>
       {editing ? <div className={styles.editBox}>
@@ -338,7 +338,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       </div>}
     </section>}
 
-    <ConfirmDialog open={deleteOpen} onClose={() => { if (!deleting) setDeleteOpen(false); }} onConfirm={() => void deleteQuestion()} title="删除这道题？" description="删除后题目不再出现在题库，也不再参与评测。" hint="此操作无法通过本页面撤销" danger busy={deleting} confirmLabel={deleting ? "删除中…" : "删除"}>
+    <ConfirmDialog open={deleteOpen} onClose={() => { if (!deleting) setDeleteOpen(false); }} onConfirm={() => void deleteQuestion()} title="停用这道题？" description="停用后题目不再出现在题库，也不再参与评测；历史运行、评分和细则会保留。" hint="此操作无法通过本页面撤销" danger busy={deleting} confirmLabel={deleting ? "停用中…" : "停用"}>
       <p className={styles.deleteText}>{question.question}</p>
       {deleteError && <InlineAlert tone="danger">{deleteError}</InlineAlert>}
     </ConfirmDialog>

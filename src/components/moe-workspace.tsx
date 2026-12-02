@@ -285,7 +285,24 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
   const statusTone = conclusion?.status || (item.standardId ? "new" : "needs_standard");
   const duration = formatRunTotalDuration(scored ? { startedAt: scored.startedAt || null, finishedAt: scored.finishedAt || null } : item.timing);
   const latestNote = latest && scored && latest.runId !== scored.runId ? ` · 最新 ${formatDateTime(latest.startedAt || null)} ${labels[latest.status] || "未评分"}` : "";
-  return <li className={styles.questionCard}>
+  const [stopOpen, setStopOpen] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState("");
+  async function stopQuestion() {
+    if (stopping) return;
+    setStopping(true); setStopError("");
+    try {
+      const response = await fetch("/api/question-bank/delete", { method: "DELETE", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.questionId, datasetVersion: item.datasetVersion }) });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : data?.error?.message || "停用失败，请稍后重试");
+      setStopOpen(false);
+      reload();
+    } catch (reason) { setStopError(explainError(reason)); }
+    finally { setStopping(false); }
+  }
+  return <>
+  <li className={styles.questionCard}>
     <div className={styles.questionCardHead}>
       <div className={styles.questionCardTitle}><Link className={styles.title} href={questionHref(item, ownPath)} title={title}>{title}</Link>
         {preview && <p className={styles.questionPreview}>{preview}</p>}
@@ -327,9 +344,16 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
           : item.selection === "in_progress" && item.outcome?.runId ? <Button variant="secondary" size="sm" href={appendFrom(`/runs/${item.outcome.runId}`, ownPath)}>查看单题进度</Button>
           : data.canManage && <MoeSingleRunButton questionId={item.questionId} datasetVersion={item.datasetVersion} title={title} from={ownPath} disabledReason={unavailable} onRefresh={reload} />}
         <Button variant="secondary" size="sm" href={questionHref(item, ownPath, true)} aria-label={`${item.standardId || !data.canUpload ? "查看" : "准备"}评分细则 · ${title}`}>{item.standardId || !data.canUpload ? "查看细则" : "准备细则"}</Button>
+        {data.canUpload && <Button variant="ghost" size="sm" onClick={() => { setStopError(""); setStopOpen(true); }}>停用</Button>}
       </div>
     </div>
-  </li>;
+  </li>
+  <ConfirmDialog open={stopOpen} onClose={() => { if (!stopping) setStopOpen(false); }} onConfirm={() => void stopQuestion()}
+    title="停用这道题？" description="停用后题目不再出现在 MOE 题库，也不再参与评测；历史运行、评分、细则和训练记录会保留。"
+    hint="此操作无法通过本页面撤销" danger busy={stopping} confirmLabel={stopping ? "停用中…" : "停用"}>
+    {stopError && <InlineAlert tone="danger">{stopError}</InlineAlert>}
+  </ConfirmDialog>
+  </>;
 }
 
 function ImportDialog({ data, onClose, onSaved, onRecognized }: { data: Catalog; onClose: () => void; onSaved: (count: number, note?: string) => void; onRecognized: () => void }) {
