@@ -41,8 +41,19 @@ type BatchDetail = Batch & {
   counts: Record<"total" | "new" | "retry" | "passed" | "below" | "failed" | "unscored" | "cancelled" | "pending", number>;
   items: Array<{ questionId: string; datasetVersion: string; question: string; taskType?: string | null; reason: "new" | "retry"; previousScore: number | null; judges?: { deepSeekScore?: JudgeSummary; qwenScore?: JudgeSummary } | null; outcome: Outcome }>;
 };
-type SignalItem = { questionId: string; datasetVersion: string; title: string; mappingReady: boolean; payload: { kind: string; event_id: string; case_id: string; expert_ref: string; metrics: Record<string, number>; rationale: string } };
-type SignalPreview = { batchId: string; date: string; mappingReady: boolean; note: string; items: SignalItem[] };
+type SignalMapping = { caseId: string; expertRef: string; kind: string; rationale?: string;
+  acceptance?: { probes?: Array<{ input?: Record<string, unknown>; max_metrics?: Record<string, number>; require_figures?: boolean }> } | null };
+type SignalSuggestion = { metric: string; limit: number; requireFigures: boolean };
+type SignalSubmission = { proposalId: string; status: string; submittedAt?: string | null };
+type AcceptanceSpec = { expected_cases?: string[]; probes?: Array<{ input?: Record<string, unknown>; max_metrics?: Record<string, number>; require_figures?: boolean }> };
+type SignalItem = { questionId: string; datasetVersion: string; title: string; mappingReady: boolean;
+  payload: { kind: string; event_id: string; case_id?: string; expert_ref?: string; metrics?: Record<string, number>; acceptance_spec?: AcceptanceSpec; rationale: string };
+  mapping?: SignalMapping | null; suggestion?: SignalSuggestion | null; submission?: SignalSubmission | null };
+type SignalPreview = { batchId: string; date: string; mappingReady: boolean; note: string; configured?: boolean; items: SignalItem[] };
+type ProposalRecord = { eventId: string; questionId: string; datasetVersion: string; batchId: string | null; kind: string;
+  proposalId: string; status: string; submittedBy: string | null; createdAt: string; question: string | null };
+type ProposalList = { page: number; hasNext: boolean; items: ProposalRecord[] };
+type EvolutionCatalog = { generation: string | null; cases: string[]; experts: Array<{ caseId: string; expertRef: string; label: string }> };
 type Draft = { question: string; domainKey?: string };
 type ExtractResult = { cases: ExtractedCase[]; model: string | null; document: { filename: string; characters: number } };
 
@@ -60,6 +71,9 @@ const pendingKey = "evaluation-moe-pending-launch";
 const labels: Record<string, string> = { passed: "已达标", below: "未达标", failed: "执行失败", unscored: "待复核", scored: "已评分，未设合格线",
   not_run: "待派发", queued: "排队中", running: "运行中", scoring: "评分中", cancelled: "已取消" };
 const reviewLabels: Record<string, string> = { accepted: "已复核·采信", passed: "已复核·达标", below: "已复核·未达标", retest: "已复核·重测", standard_issue: "已复核·标准有误" };
+const recordStatusLabels: Record<string, string> = { submitted: "待审批", approved: "已批准", rejected: "已拒绝",
+  dispatched: "已派发", queued: "排队中", training: "训练中", report_review: "待验收", fused: "候选通过",
+  published: "已发布", rolled_back: "已回滚" };
 function belowCauseText(outcome: Outcome) {
   if (outcome.cause === "score") return `低于合格线${typeof outcome.passScore === "number" ? `（${outcome.passScore} 分）` : ""}。`;
   if (outcome.cause === "critical") return "关键要求未全部满足。";
@@ -154,24 +168,106 @@ function OutcomeLabel({ outcome, retry = false, judges = null }: { outcome: Outc
   </div>;
 }
 
-function TrainingSignalDialog({ signals, error, onClose }: { signals: SignalPreview | null; error: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    if (!signals?.items.length) return;
+type MappingValues = { caseId: string; expertRef: string; metric: string; limit: string; figures: boolean; rationale: string };
+
+function TrainingSignalDialog({ signals, error, canSend, catalog, onSend, onSaveMapping, onClose }: {
+  signals: SignalPreview | null; error: string; canSend: boolean; catalog: EvolutionCatalog | null;
+  onSend: (item: SignalItem, options?: { resend?: boolean; rationale?: string }) => Promise<{ proposalId: string; state: string; reused: boolean }>;
+  onSaveMapping: (item: SignalItem, values: MappingValues) => Promise<void>; onClose: () => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const [sent, setSent] = useState<{ proposalId: string; reused: boolean } | null>(null);
+  const [resent, setResent] = useState(false);
+  const [caseId, setCaseId] = useState("");
+  const [expertRef, setExpertRef] = useState("");
+  const [metric, setMetric] = useState("");
+  const [limit, setLimit] = useState("");
+  const [figures, setFigures] = useState(false);
+  const [rationale, setRationale] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [mappingError, setMappingError] = useState("");
+  const [mappingSaved, setMappingSaved] = useState(false);
+  const item = signals && signals.items.length === 1 ? signals.items[0] : null;
+  useEffect(() => {
+    const saved = item?.mapping;
+    const hasSaved = Boolean(saved && (saved.caseId || saved.expertRef || saved.kind || saved.acceptance));
+    const probe = saved?.acceptance?.probes?.[0];
+    const [metricName, metricLimit] = Object.entries(probe?.max_metrics || {})[0] || [];
+    setCaseId(saved?.caseId || "");
+    setExpertRef(saved?.expertRef || "");
+    setMetric(hasSaved ? metricName || "" : item?.suggestion?.metric || "");
+    setLimit(hasSaved ? (metricLimit != null ? String(metricLimit) : "") : item?.suggestion?.limit != null ? String(item.suggestion.limit) : "");
+    setFigures(hasSaved ? probe?.require_figures === true : item?.suggestion?.requireFigures === true);
+    setRationale(saved?.rationale || item?.payload.rationale || "");
+    setMappingError(""); setMappingSaved(false); setResent(false); setSent(null);
+  }, [item]);
+  async function saveMapping() {
+    if (!item || saving) return;
+    if (Boolean(metric.trim()) !== Boolean(limit.trim())) { setMappingError("验收指标和上限需同时填写，或都留空"); return; }
+    if (limit.trim() && !Number.isFinite(Number(limit))) { setMappingError("上限需为数字"); return; }
+    setSaving(true); setMappingError(""); setMappingSaved(false);
     try {
-      await navigator.clipboard.writeText(JSON.stringify(signals.items.map(item => item.payload), null, 2));
-      setCopied(true);
-    } catch { /* 复制失败时保留 JSON 供手动选择。 */ }
+      await onSaveMapping(item, { caseId: caseId.trim(), expertRef: expertRef.trim(), metric: metric.trim(), limit: limit.trim(), figures, rationale: rationale.trim() });
+      setMappingSaved(true);
+    } catch (reason) { setMappingError(explainError(reason)); }
+    finally { setSaving(false); }
   }
   if (!signals) return null;
-  return <Dialog open onClose={onClose} title="训练建议预览" description={signals.note}
-    footer={<><Button variant="secondary" onClick={onClose}>关闭</Button><Button variant="primary" disabled={!signals.items.length} onClick={() => void copy()}>{copied ? "已复制" : "复制 JSON"}</Button></>}>
+  const submission = sent ? { proposalId: sent.proposalId, state: "submitted" } : item?.submission ? { proposalId: item.submission.proposalId, state: item.submission.status } : null;
+  const sendable = Boolean(canSend && item && signals.configured === true && item.payload.kind === "new_physics" && !submission);
+  const resendable = Boolean(canSend && item && signals.configured === true && item.payload.kind === "new_physics");
+  async function send(resend = false) {
+    if (!item || sending) return;
+    if (resend ? !resendable : !sendable) return;
+    if (!rationale.trim() || rationale.trim().length < 8) { setSendError("训练结论至少 8 个字符"); return; }
+    setSending(true); setSendError("");
+    try {
+      const result = await onSend(item, { resend, rationale: rationale.trim() });
+      setSent(result);
+      setResent(resend && !result.reused);
+    } catch (reason) { setSendError(explainError(reason)); }
+    finally { setSending(false); }
+  }
+  return <Dialog open onClose={onClose} title="训练建议" className={styles.signalDialog}
+    description="确认后提交到 Physics MoE RSI，仅创建待审提案；管理员审批并派发后才训练。"
+    footer={<><Button variant="secondary" onClick={onClose}>关闭</Button>{submission ? (resendable && <Button variant="secondary" loading={sending} onClick={() => void send(true)}>重新发送（新提案）</Button>)
+      : (item && canSend && <Button variant="primary" loading={sending} disabled={!sendable} onClick={() => void send()}>确认发送</Button>)}</>}>
+    <div className={styles.signalContent}>
     {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-    {!signals.mappingReady && signals.items.length > 0 && <InlineAlert tone="warning">本题尚未配置平台算例或专家，预览中保留占位符；确认映射后再发送。</InlineAlert>}
-    {signals.items.length ? <ul className={styles.signalList}>{signals.items.map(item => <li className={styles.signalItem} key={item.questionId}>
+    {sendError && <InlineAlert tone="danger">{sendError}</InlineAlert>}
+    {submission && <InlineAlert tone="success">已提交：提案 {submission.proposalId}（{submission.state}）。</InlineAlert>}
+    {resent && <InlineAlert tone="warning">已创建新的训练提案；同一题之前的提案仍在平台，需要管理员拒绝或忽略。</InlineAlert>}
+    {item && signals.configured !== true && <InlineAlert tone="warning">训练通知尚未配置（服务端缺少 Physics MoE RSI 地址或外部训练通知 Key），当前只能查看和保存，不能发送。</InlineAlert>}
+    {item ? <>
       <div className={styles.signalHead}><strong>{item.title}</strong><span className={styles.muted}>{item.payload.kind === "new_physics" ? "新增专家 · 首次提交" : `微调 · ${item.mappingReady ? "映射已配置" : "映射待配置"}`}</span></div>
-      <pre className={styles.signalJson}>{JSON.stringify(item.payload, null, 2)}</pre>
-    </li>)}</ul> : <EmptyState state="empty" title="没有需要发送的题目" description={signals.note || "只发送未达标的题目。"} />}
+      {canSend && <section className={styles.mappingForm}>
+        <div className={styles.mappingHead}><strong>训练目标映射</strong><span className={styles.muted}>可从平台目录选择，也可填新名称；仅 admin 可改</span></div>
+        <datalist id="moe-evolution-cases">{catalog?.cases.map(value => <option key={value} value={value} />)}</datalist>
+        <datalist id="moe-evolution-experts">{catalog?.experts.map(option => <option key={option.expertRef} value={option.expertRef}>{option.caseId}</option>)}</datalist>
+        {!item.mapping && item.suggestion && <p className={styles.muted}>验收指标和上限已按细则给出建议值（{item.suggestion.metric} ≤ {item.suggestion.limit}），请核对后保存。</p>}
+        <div className={styles.mappingRow}>
+          <Input label="算例名" list="moe-evolution-cases" placeholder="pu_heat_1d" value={caseId} onChange={event => setCaseId(event.target.value)} disabled={saving} />
+          <Input label="专家名" list="moe-evolution-experts" placeholder="pinn4science_pu_heat_1d" value={expertRef} onChange={event => setExpertRef(event.target.value)} disabled={saving} />
+        </div>
+        <div className={styles.mappingRow}>
+          <Input label="验收指标" placeholder="relative_l2" value={metric} onChange={event => setMetric(event.target.value)} disabled={saving} />
+          <Input label="上限" type="number" min={0} step="any" placeholder="0.05" value={limit} onChange={event => setLimit(event.target.value)} disabled={saving} />
+        </div>
+        <div className={styles.mappingActions}>
+          <Checkbox label="要求出图" checked={figures} disabled={saving} onChange={setFigures} />
+          <Button variant="secondary" size="sm" loading={saving} onClick={() => void saveMapping()}>保存映射</Button>
+          {mappingSaved && <span className={styles.muted}>已保存</span>}
+        </div>
+        {mappingError && <InlineAlert tone="danger">{mappingError}</InlineAlert>}
+      </section>}
+      <section className={styles.signalSection}>
+        <div className={styles.signalSectionHead}><strong>训练结论（发送给物理泛化）</strong><span className={styles.muted}>可直接修改；点“保存映射”会记住这份正文，发送时使用当前内容。</span></div>
+        <Textarea aria-label="训练结论" rows={11} maxLength={2000}
+          value={rationale} onChange={event => setRationale(event.target.value)} disabled={sending} />
+      </section>
+    </> : <EmptyState state="empty" title="没有需要发送的题目" description={signals.note || "只发送未达标的题目。"} />}
+    </div>
   </Dialog>;
 }
 
@@ -400,6 +496,11 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
   const [signals, setSignals] = useState<SignalPreview | null>(null);
   const [signalError, setSignalError] = useState("");
   const [signalBusy, setSignalBusy] = useState(false);
+  const [records, setRecords] = useState<ProposalList | null>(null);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordsBusy, setRecordsBusy] = useState(false);
+  const [recordsError, setRecordsError] = useState("");
+  const [catalog, setCatalog] = useState<EvolutionCatalog | null>(null);
   const requestKey = useRef("");
   useEffect(() => {
     let notice = "";
@@ -422,6 +523,39 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
       setSignals(await request<SignalPreview>(`/signals?questionId=${encodeURIComponent(item.questionId)}&datasetVersion=${encodeURIComponent(item.datasetVersion)}`));
     } catch (reason) { setSignalError(explainError(reason)); }
     finally { setSignalBusy(false); }
+    if (data?.canManage) void request<EvolutionCatalog>("/evolution-catalog").then(setCatalog).catch(() => { /* 目录不可用时仍可手填。 */ });
+  }
+  function sendQuestionSignal(item: SignalItem, options?: { resend?: boolean; rationale?: string }) {
+    return post<{ proposalId: string; state: string; reused: boolean }>("/signals", { questionId: item.questionId, datasetVersion: item.datasetVersion,
+      resend: options?.resend === true, rationale: options?.rationale });
+  }
+  async function openRecords(page = 1) {
+    setRecordsOpen(true); setRecordsBusy(true); setRecordsError("");
+    try {
+      if (page === 1) {
+        try { await post("/evolution-proposals", {}); } catch { /* 刷新状态不可用时仍展示本地记录。 */ }
+      }
+      setRecords(await request<ProposalList>(`/evolution-proposals?page=${page}`));
+    } catch (reason) { setRecordsError(explainError(reason)); }
+    finally { setRecordsBusy(false); }
+  }
+  async function refreshRecords() {
+    if (recordsBusy) return;
+    setRecordsBusy(true); setRecordsError("");
+    try {
+      await post("/evolution-proposals", {});
+      setRecords(await request<ProposalList>(`/evolution-proposals?page=${records?.page || 1}`));
+    } catch (reason) { setRecordsError(explainError(reason)); }
+    finally { setRecordsBusy(false); }
+  }
+  async function saveQuestionMapping(item: SignalItem, values: MappingValues) {
+    const caseId = values.caseId.trim();
+    if (values.metric && !caseId) throw new Error("填写验收指标前需要先填算例名");
+    const acceptance = caseId && values.metric && values.limit
+      ? { probes: [{ input: { case: caseId }, maxMetrics: { [values.metric]: Number(values.limit) }, ...(values.figures ? { requireFigures: true } : {}) }] }
+      : null;
+    await post("/evolution-cases", { questionId: item.questionId, datasetVersion: item.datasetVersion, caseId, expertRef: values.expertRef.trim(), acceptance, rationale: values.rationale });
+    setSignals(await request<SignalPreview>(`/signals?questionId=${encodeURIComponent(item.questionId)}&datasetVersion=${encodeURIComponent(item.datasetVersion)}`));
   }
   async function launch() {
     setLaunching(true);
@@ -479,6 +613,7 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
           <p className={styles.schedule}>{config.nightly ? `夜间计划每天 ${config.time}（北京时间）${data.automaticAvailable ? "开始" : " · 本地自动调度已关闭"}` : "夜间测评未启用"}</p>
           <div className={styles.actions}>
             {data.canManage && !setupPrimary && <Button variant="ghost" size="sm" onClick={() => openDialog("settings")}>专项设置</Button>}
+            {data.canManage && <Button variant="ghost" size="sm" onClick={() => void openRecords(1)}>训练提交记录</Button>}
             <Button variant="ghost" size="sm" onClick={reload}>刷新题库</Button>
           </div>
         </div>
@@ -503,7 +638,18 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
       </>}
       </div>
       {signalBusy && <p className={styles.muted}>正在生成训练建议…</p>}
-        <TrainingSignalDialog key={signals?.items[0]?.questionId || "none"} signals={signals} error={signalError} onClose={() => { setSignals(null); setSignalError(""); }} />
+        <TrainingSignalDialog key={signals?.items[0]?.questionId || "none"} signals={signals} error={signalError} canSend={data.canManage} catalog={catalog} onSend={sendQuestionSignal} onSaveMapping={saveQuestionMapping} onClose={() => { setSignals(null); setSignalError(""); }} />
+      {recordsOpen && <Dialog open onClose={() => setRecordsOpen(false)} title="训练提交记录"
+        description="状态为提交时记录，可点“刷新状态”同步平台最新进度；审批与训练详情请到 Physics MoE RSI 审批台查看。"
+        footer={<><Button variant="secondary" disabled={recordsBusy} onClick={() => void refreshRecords()}>{recordsBusy ? "刷新中…" : "刷新状态"}</Button><Button variant="secondary" disabled={!records || records.page <= 1 || recordsBusy} onClick={() => void openRecords((records?.page || 1) - 1)}>上一页</Button><Button variant="secondary" disabled={!records?.hasNext || recordsBusy} onClick={() => void openRecords((records?.page || 1) + 1)}>下一页</Button><Button variant="primary" onClick={() => setRecordsOpen(false)}>关闭</Button></>}>
+        {recordsError && <InlineAlert tone="danger">{recordsError}</InlineAlert>}
+        {recordsBusy && !records && <EmptyState state="loading" compact title="正在读取提交记录…" />}
+        {records?.items.length ? <ul className={styles.recordsList}>{records.items.map(record => <li className={styles.recordRow} key={record.eventId}>
+          <div className={styles.recordHead}><strong>{moeQuestionTitle(record.question || record.questionId)}</strong><span className={styles.muted}>{recordStatusLabels[record.status] || record.status}</span></div>
+          <p className={styles.muted}>{formatDateTime(record.createdAt)} · {record.kind === "new_physics" ? "新增专家" : record.kind === "model_quality" ? "微调" : record.kind} · 提案 {record.proposalId}</p>
+          {record.status === "published" && <div><Button variant="secondary" size="sm" href={questionHref({ questionId: record.questionId, datasetVersion: record.datasetVersion }, "/moe")}>查看题目并重测</Button></div>}
+        </li>)}</ul> : !recordsBusy && <EmptyState state="empty" title="还没有训练提交记录" description="在未达标题目的训练建议里确认发送后会出现在这里。" />}
+      </Dialog>}
       {dialog === "import" && <ImportDialog data={data} onClose={() => setDialog(null)} onRecognized={() => { setDialog(null); router.push("/moe/import"); }} onSaved={(count, note) => { setNote(note || `已上传 ${count} 道题，请在题目行打开「准备细则」。`); setDialog(null); navigate("questions", 1); reload(); }} />}
       {dialog === "settings" && <SettingsDialog data={data} onClose={() => setDialog(null)} onSaved={() => { setNote("专项设置已保存。"); setDialog(null); reload(); }} />}
       {dialog === "launch" && <ConfirmDialog open title="开始本轮测评？" description={`Physics MoE 将作答，${data.model} 按逐题细则评分。预计 ${data.queued} 道，以启动时的名单为准。`}
