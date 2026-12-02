@@ -737,10 +737,10 @@ export function MoeBatchDetail({ batchId, backHref }: { batchId: string; backHre
         {data.counts.pending > 0 && <div><strong>{data.counts.pending}</strong><span>本轮待完成</span></div>}
       </div>
       {!data.counts.total && <EmptyState state="empty" title="本轮没有待测题" description="新题和未达标题在标准确认后进入下一轮。" />}
-      <ul className={styles.list} aria-label="本轮题目结果">
+      <ul className={styles.batchGrid} aria-label="本轮题目结果">
         {data.items.map(item => {
           const title = moeQuestionTitle(item.question, item.taskType);
-          return <li className={styles.row} key={`${item.questionId}/${item.datasetVersion}`}>
+          return <li className={styles.batchItem} key={`${item.questionId}/${item.datasetVersion}`}>
             <div className={styles.rowInfo}>
               <Link className={styles.title} href={questionHref(item, ownPath)} title={title}>{title}</Link>
               <p className={styles.muted}>{item.reason === "new" ? "首测" : "重跑"}{item.previousScore !== null && ` · 上次 ${item.previousScore} 分`}
@@ -749,10 +749,10 @@ export function MoeBatchDetail({ batchId, backHref }: { batchId: string; backHre
               {item.outcome.status === "below" && item.outcome.suggestion && <p className={styles.reason}>{item.outcome.suggestion}</p>}
             </div>
             <OutcomeLabel outcome={item.outcome} judges={item.judges} />
-            {item.outcome.runId && <>
+            {item.outcome.runId && <div className={styles.batchActions}>
               {item.outcome.needsReview && <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}?review=1`, ownPath)} className="secondary-button">处理复核</Link>}
               <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}`, ownPath)} className="secondary-button">查看运行</Link>
-            </>}
+            </div>}
           </li>;
         })}
       </ul>
