@@ -19,7 +19,7 @@
 .row { min-width: 0; padding: 16px 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .row + .row { border-top: 1px solid var(--color-border); }
 .cardGrid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 16px; margin: 0; padding: 0; }
-.questionCard { display: grid; gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg-subtle); }
+.questionCard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg-subtle); }
 .questionCardHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
 .questionCardTitle { display: grid; gap: 4px; min-width: 0; }
 .conclusion { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-info) 14%, transparent); color: var(--color-info); font-size: 12px; line-height: 22px; white-space: nowrap; }
