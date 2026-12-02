@@ -737,29 +737,25 @@ export function MoeBatchDetail({ batchId, backHref }: { batchId: string; backHre
         {data.counts.pending > 0 && <div><strong>{data.counts.pending}</strong><span>本轮待完成</span></div>}
       </div>
       {!data.counts.total && <EmptyState state="empty" title="本轮没有待测题" description="新题和未达标题在标准确认后进入下一轮。" />}
-      <div className={styles.batchColumns}>
-        {[data.items.slice(0, Math.ceil(data.items.length / 2)), data.items.slice(Math.ceil(data.items.length / 2))].map((column, columnIndex) => (
-          <ul className={styles.list} key={columnIndex} aria-label={columnIndex === 0 ? "本轮题目结果（左列）" : "本轮题目结果（右列）"}>
-            {column.map(item => {
-              const title = moeQuestionTitle(item.question, item.taskType);
-              return <li className={styles.row} key={`${item.questionId}/${item.datasetVersion}`}>
-                <div className={styles.rowInfo}>
-                  <Link className={styles.title} href={questionHref(item, ownPath)} title={title}>{title}</Link>
-                  <p className={styles.muted}>{item.reason === "new" ? "首测" : "重跑"}{item.previousScore !== null && ` · 上次 ${item.previousScore} 分`}
-                    {(item.outcome.repeatCount || 0) > 1 && ` · 同一验收项连续 ${item.outcome.repeatCount} 轮未通过`}</p>
-                  {item.outcome.status !== "passed" && item.outcome.reason && <p className={styles.reason}>{item.outcome.status === "below" && belowCauseText(item.outcome) && <strong className={styles.causeLabel}>{belowCauseText(item.outcome)}</strong>}{item.outcome.issue && <strong>{item.outcome.issue} </strong>}{item.outcome.reason}</p>}
-                  {item.outcome.status === "below" && item.outcome.suggestion && <p className={styles.reason}>{item.outcome.suggestion}</p>}
-                </div>
-                <OutcomeLabel outcome={item.outcome} judges={item.judges} />
-                {item.outcome.runId && <div className={styles.batchActions}>
-                  {item.outcome.needsReview && <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}?review=1`, ownPath)} className="secondary-button">处理复核</Link>}
-                  <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}`, ownPath)} className="secondary-button">查看运行</Link>
-                </div>}
-              </li>;
-            })}
-          </ul>
-        ))}
-      </div>
+      <ul className={styles.list} aria-label="本轮题目结果">
+        {data.items.map(item => {
+          const title = moeQuestionTitle(item.question, item.taskType);
+          return <li className={styles.row} key={`${item.questionId}/${item.datasetVersion}`}>
+            <div className={styles.rowInfo}>
+              <Link className={styles.title} href={questionHref(item, ownPath)} title={title}>{title}</Link>
+              <p className={styles.muted}>{item.reason === "new" ? "首测" : "重跑"}{item.previousScore !== null && ` · 上次 ${item.previousScore} 分`}
+                {(item.outcome.repeatCount || 0) > 1 && ` · 同一验收项连续 ${item.outcome.repeatCount} 轮未通过`}</p>
+              {item.outcome.status !== "passed" && item.outcome.reason && <p className={styles.reason}>{item.outcome.status === "below" && belowCauseText(item.outcome) && <strong className={styles.causeLabel}>{belowCauseText(item.outcome)}</strong>}{item.outcome.issue && <strong>{item.outcome.issue} </strong>}{item.outcome.reason}</p>}
+              {item.outcome.status === "below" && item.outcome.suggestion && <p className={styles.reason}>{item.outcome.suggestion}</p>}
+            </div>
+            <OutcomeLabel outcome={item.outcome} judges={item.judges} />
+            {item.outcome.runId && <div className={styles.batchActions}>
+              {item.outcome.needsReview && <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}?review=1`, ownPath)} className="secondary-button">处理复核</Link>}
+              <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}`, ownPath)} className="secondary-button">查看运行</Link>
+            </div>}
+          </li>;
+        })}
+      </ul>
     </>}
   </div>;
 }

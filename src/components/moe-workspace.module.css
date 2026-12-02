@@ -135,6 +135,4 @@
   .rowStatus { flex: 1; }
 }
 
-.batchColumns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; align-items: start; }
 .batchActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 900px) { .batchColumns { grid-template-columns: minmax(0, 1fr); column-gap: 0; } }
