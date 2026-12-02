@@ -81,7 +81,7 @@ function belowCauseText(outcome: Outcome) {
   if (outcome.cause === "review") return "人工复核判定。";
   return "";
 }
-function CardMenu({ items }: { items: Array<{ label: string; href?: string; onSelect?: () => void; danger?: boolean; node?: ReactNode }> }) {
+function CardMenu({ items, menuLabel = "更多操作" }: { items: Array<{ label: string; href?: string; onSelect?: () => void; danger?: boolean; node?: ReactNode }>; menuLabel?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -94,7 +94,7 @@ function CardMenu({ items }: { items: Array<{ label: string; href?: string; onSe
   }, [open]);
   if (!items.length) return null;
   return <div className={styles.cardMenu} ref={ref}>
-    <button type="button" className={styles.cardMenuButton} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>···</button>
+    <button type="button" className={styles.cardMenuButton} aria-label={menuLabel} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>···</button>
     {open && <div className={styles.cardMenuList} role="menu">
       {items.map(item => item.node
         ? <div key={item.label} className={styles.cardMenuNode} role="none">{item.node}</div>
@@ -364,7 +364,7 @@ function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Qu
     </div>
     <div className={styles.questionCardFoot}>
       <span className={`${styles.muted} ${styles.cardMeta}`}>{displayRun?.startedAt ? `${scored ? "最近有评分" : "最近"} ${formatDateTime(displayRun.startedAt)}` : item.timing?.startedAt ? `最近 ${formatDateTime(item.timing.startedAt)}` : "尚未运行"}{duration ? ` · ${duration}` : ""}{latestNote}</span>
-      <CardMenu items={[
+      <CardMenu menuLabel={`题目操作 · ${title}`} items={[
         item.inBatch && data.active?.id
           ? { label: "查看本轮进度", href: appendFrom(`/moe/batches/${data.active.id}`, ownPath) }
           : item.selection === "in_progress" && item.outcome?.runId
