@@ -102,18 +102,23 @@ function CodeBlock({ code, language, children, streaming = false, generating = f
 
 const oneLineDisplayMath = /^\s*\$\$(.+)\$\$\s*$/;
 
+const codeFenceLine = /^[ \t]{0,3}(`{3,}|~{3,})([^\n]*)$/;
+
+function closesFence(line: RegExpExecArray | null, delimiter: string) {
+  return line !== null && line[1].startsWith(delimiter) && !line[2].trim();
+}
+
 function promoteSingleLineDisplayMath(content: string) {
   const lines = content.split("\n");
   let fence: string | null = null;
-  const fenceLine = /^(\s*)(`{3,}|~{3,})/;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    const match = fenceLine.exec(line);
+    const match = codeFenceLine.exec(line.trimStart());
     if (fence) {
-      if (match && match[2][0] === fence) fence = null;
+      if (closesFence(match, fence)) fence = null;
       continue;
     }
-    if (match) { fence = match[2][0]; continue; }
+    if (match) { fence = match[1]; continue; }
     const math = oneLineDisplayMath.exec(line);
     if (!math) continue;
     const formula = math[1].trim();
@@ -189,7 +194,7 @@ function transformUrl(url: string, key: string) {
   return defaultUrlTransform(url);
 }
 
-type Fence = { start: number; marker: string; length: number; language: string; body: string };
+type Fence = { start: number; delimiter: string; language: string; body: string };
 
 function findOpenFence(content: string): Fence | null {
   if (!content.includes("```") && !content.includes("~~~")) return null;
@@ -197,11 +202,11 @@ function findOpenFence(content: string): Fence | null {
   let offset = 0;
   let open: Omit<Fence, "body"> | null = null;
   for (const line of lines) {
-    const match = /^[ \t]{0,3}(`{3,}|~{3,})([^\n]*)$/.exec(line);
+    const match = codeFenceLine.exec(line);
     if (open) {
-      if (match && match[1][0] === open.marker && match[1].length >= open.length) open = null;
+      if (closesFence(match, open.delimiter)) open = null;
     } else if (match) {
-      open = { start: offset, marker: match[1][0], length: match[1].length, language: match[2].trim().split(/\s+/)[0] ?? "" };
+      open = { start: offset, delimiter: match[1], language: match[2].trim().split(/\s+/)[0] ?? "" };
     }
     offset += line.length + 1;
   }

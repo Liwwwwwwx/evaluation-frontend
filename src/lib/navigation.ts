@@ -36,6 +36,8 @@ export function listQuery(params: Record<string, string | number | null | undefi
 }
 
 export function backLabel(href: string, fallback = "返回"): string {
+  if (href.startsWith("/moe/batches/")) return "返回专项批次";
+  if (href === "/moe" || href.startsWith("/moe?")) return "返回 MOE 专项";
   if (href.startsWith("/question-bank/")) return "返回题目详情";
   if (href.startsWith("/question-bank")) return "返回题库";
   if (href.startsWith("/batches/") && href.includes("/comparison")) return "返回环比";

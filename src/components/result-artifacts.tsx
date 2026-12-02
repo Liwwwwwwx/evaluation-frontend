@@ -10,7 +10,7 @@ import { Dialog } from "@/components/ui";
 import { record, safeHttpUrl, text } from "@/lib/structured-results";
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
-const TEXT_EXTENSIONS = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "tsv", "cif", "py", "js", "jsx", "ts", "tsx", "html", "css", "scss", "xml", "yaml", "yml", "sh", "sql", "toml", "ini"];
+const TEXT_EXTENSIONS = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "tsv", "cif", "py", "js", "jsx", "ts", "tsx", "html", "css", "scss", "xml", "yaml", "yml", "sh", "sql", "toml", "ini", "c", "cpp", "h", "hpp", "m", "r", "jl", "f90"];
 
 function ModelPreview({ src, title }: { src: string; title: string }) {
   const [enabled, setEnabled] = useState(true); const [ready, setReady] = useState(false); const [loaded, setLoaded] = useState(false); const [error, setError] = useState(""); const [attempt, setAttempt] = useState(0);
@@ -112,7 +112,7 @@ export function ResultArtifacts({ files, runId }: { files: unknown[]; runId: str
             <span className={`result-artifact-thumb${image ? " is-image" : ""}`} aria-hidden="true">
               {image && !failedThumbs.has(src) ? <img src={`${src}?previewAttempt=0`} alt="" loading="lazy" onError={() => setFailedThumbs(prev => new Set(prev).add(src))} /> : <span className="result-artifact-ext">{extension.toUpperCase() || "文件"}</span>}
             </span>
-            <span className="result-artifact-body"><strong title={title}>{title}</strong><span>{extension.toUpperCase() || "文件"}{meta ? ` · ${meta}` : ""} · 点击预览</span></span>
+            <span className="result-artifact-body"><strong title={title}>{title}</strong><span>{extension.toUpperCase() || "文件"}{meta ? ` · ${meta}` : ""}{file?.source === "answer_link" ? " · 正文链接" : ""} · 点击预览</span></span>
             <span className="result-artifact-open" aria-hidden="true">预览</span>
           </button>
         </li>;

@@ -33,7 +33,7 @@ const SERVICE_QUESTIONS: Record<string, string[]> = {
   ],
 };
 
-const JUDGE_MODELS: Record<JudgeKey, string> = { deepSeek: "deepseek-chat", qwen: "qwen3.7-flash" };
+const JUDGE_MODELS: Record<JudgeKey, string> = { deepSeek: "deepseek-chat", qwen: "qwen3.8-flash" };
 
 type ServiceSpec = { key: string; expected: number; count: number; failures: number; timeouts: number; base: number };
 

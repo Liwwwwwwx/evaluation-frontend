@@ -20,7 +20,8 @@ export function ScoreInline({ scores }: { scores?: ScoreSummaryValue | null }) {
   const qwen = scores?.qwenScore;
   const items = [deepSeek, qwen].filter((item): item is NonNullable<typeof item> => Boolean(item));
   const task = [deepSeek?.taskStatus, qwen?.taskStatus].find((value) => value && value in taskNames);
-  const full = `DeepSeek ${itemDetail(deepSeek)} · 千问 ${itemDetail(qwen)}${task ? ` · ${taskNames[task!]}` : ""}`;
+  const review = [deepSeek, qwen].some((item) => (item?.reviewCount || 0) > 0);
+  const full = `DeepSeek ${itemDetail(deepSeek)} · 千问 ${itemDetail(qwen)}${task ? ` · ${taskNames[task!]}` : ""}${review ? " · 待复核" : ""}`;
   if (!items.length) return <span className="score-inline" title={full}><span>未评分</span></span>;
   if (items.every((item) => item.status === "skipped")) return <span className="score-inline" title={full}><span>不适用</span></span>;
   if (items.every((item) => item.status === "pending")) return <span className="score-inline" title={full}><span>评分中</span></span>;
@@ -28,5 +29,6 @@ export function ScoreInline({ scores }: { scores?: ScoreSummaryValue | null }) {
     <span>DS {itemText(deepSeek)}</span>
     <span>QW {itemText(qwen)}</span>
     {task && <span className="score-inline-task">{taskNames[task]}</span>}
+    {review && <span className="score-inline-task">待复核</span>}
   </span>;
 }

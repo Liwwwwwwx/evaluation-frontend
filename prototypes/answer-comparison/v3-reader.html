@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>同题回答对比 · 版本 C · 三栏并读</title>
+<link rel="stylesheet" href="../../node_modules/katex/dist/katex.min.css" />
+<link rel="stylesheet" href="./common.css" />
+<style>
+  .page { width: min(100%, 1400px); margin: 0 auto; padding: 22px 28px 80px; }
+  .head { display: flex; align-items: flex-start; gap: 18px; margin: 2px 0 16px; }
+  .head-main { flex: 1; min-width: 0; }
+  .head h1 { margin: 0; font-size: 26px; line-height: 34px; font-weight: 650; letter-spacing: -.02em; }
+  .head .meta { margin: 5px 0 0; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .head .meta .sep { color: var(--line-strong); }
+  .question-line { margin: 12px 0 0; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; line-height: 21px; color: var(--muted); display: flex; gap: 10px; }
+  .question-line .lbl { flex: none; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--subtle); margin-top: 2px; }
+  .question-line .txt { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .question-line.expanded .txt { display: block; -webkit-line-clamp: unset; }
+  .question-line button { flex: none; color: var(--accent); font-size: 12px; margin-left: auto; align-self: flex-start; white-space: nowrap; }
+  .head-actions { display: flex; gap: 8px; flex: none; }
+  .primary-btn { background: var(--fg); color: #fff; border-radius: 999px; padding: 8px 15px; font-size: 13px; font-weight: 600; }
+  .primary-btn:hover { background: #363636; }
+
+  .verdict-line { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin: 0 0 14px; border-radius: 12px; background: linear-gradient(90deg, #f8faff, #fff 55%); border: 1px solid #e6ecfb; font-size: 13.5px; line-height: 21px; }
+  .verdict-line .lbl { flex: none; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--accent); }
+  .verdict-line b { font-weight: 650; }
+  .verdict-line .dim { color: var(--muted); }
+  .verdict-line .spacer { flex: 1; }
+  .verdict-line button { color: var(--accent); font-size: 12.5px; white-space: nowrap; }
+  .verdict-line button:hover { text-decoration: underline; }
+
+  .tools { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; flex-wrap: wrap; }
+  .seg { display: inline-flex; padding: 3px; background: #ebebee; border-radius: 9px; }
+  .seg button { padding: 5px 11px; border-radius: 7px; font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .seg button[aria-pressed="true"] { background: #fff; color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .tb-label { font-size: 12px; color: var(--subtle); }
+  .switch { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+  .switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch .track { width: 28px; height: 16px; border-radius: 999px; background: #d5d5da; position: relative; transition: background .15s ease; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s ease; }
+  .switch input:checked + .track { background: var(--fg); }
+  .switch input:checked + .track::after { transform: translateX(12px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .tools .hint { margin-left: auto; font-size: 12px; color: var(--subtle); }
+  .soft-btn { border: 1px solid var(--line-strong); background: var(--card); border-radius: 8px; padding: 6px 11px; font-size: 12.5px; color: var(--muted); }
+  .soft-btn:hover { color: var(--fg); border-color: var(--subtle); }
+  .mobile-tabs { display: none; gap: 6px; margin: 0 0 12px; }
+  .mobile-tabs button { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 7px 8px; font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .mobile-tabs button[aria-pressed="true"] { border-color: var(--fg); color: var(--fg); font-weight: 600; }
+
+  .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 12px; }
+  .bcell { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px 13px; }
+  .bcell.baseline { background: linear-gradient(180deg, #fafafa, #fff 60%); border-color: var(--line-strong); }
+  .bc-head { display: flex; align-items: center; gap: 8px; }
+  .bc-head .nm { font-size: 14px; font-weight: 650; }
+  .bc-head .mdl { font-family: var(--mono); font-size: 10.5px; color: var(--subtle); }
+  .bc-head .badge { margin-left: auto; }
+  .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; background: #f1f1f3; color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .badge.ahead { background: var(--accent-soft); color: var(--accent); }
+  .badge.behind { background: var(--amber-soft); color: var(--amber); }
+  .bc-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 11px; }
+  .jrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+  .jrow .jn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .jrow .score { font-size: 21px; line-height: 24px; }
+  .jrow .score small { font-size: 10.5px; }
+  .bc-foot { margin-top: 10px; padding-top: 9px; border-top: 1px solid #f0f0f1; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--subtle); }
+  .bc-foot .roundtxt { font-size: 10.5px; }
+
+  .reader { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .col { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; }
+  .col-head { display: flex; align-items: center; gap: 7px; padding: 11px 16px 10px; border-bottom: 1px solid var(--line); }
+  .col-head .nm { font-size: 12.5px; font-weight: 650; }
+  .col-mobile-scores { display: none; font-size: 11.5px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+  .col-head .rounds { margin-left: auto; }
+  .col-head button.opinion-btn { border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+  .col-head button.opinion-btn:hover { color: var(--fg); border-color: var(--subtle); }
+  .col-body { padding: 6px 20px 28px; overflow: auto; height: calc(100vh - 392px); min-height: 380px; }
+  .col-body .md { font-size: 14.5px; line-height: 25px; }
+  .col-body .md h2 { font-size: 17px; margin-top: 20px; }
+  .col-body .md h3 { font-size: 15.5px; }
+  .col-body .md table.md-table { font-size: 12px; }
+  .col-body .md .md-table th, .col-body .md .md-table td { padding: 6px 8px; }
+  .col-foot { border-top: 1px solid #f0f0f1; padding: 8px 16px; display: flex; align-items: center; gap: 8px; color: var(--subtle); font-size: 11px; }
+  .col-foot .bar { flex: 1; height: 3px; border-radius: 2px; background: #efeff1; overflow: hidden; }
+  .col-foot .bar i { display: block; height: 100%; width: 30%; background: #c9c9cf; border-radius: 2px; }
+
+  .footnote { margin: 18px 2px 0; display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .footnote .note { flex: 1; min-width: 260px; }
+  details.rubric { border: 1px solid var(--line); border-radius: 10px; background: #fbfbfc; min-width: 280px; }
+  details.rubric > summary { list-style: none; cursor: pointer; padding: 10px 14px; font-size: 12.5px; font-weight: 600; }
+  details.rubric > summary::-webkit-details-marker { display: none; }
+  details.rubric ol { margin: 0; padding: 0 16px 14px 32px; }
+  details.rubric li { margin: 4px 0; font-size: 12.5px; line-height: 20px; color: var(--muted); }
+
+  /* opinions modal */
+  .modal { position: fixed; inset: 0; z-index: 80; display: none; }
+  .modal.open { display: block; }
+  .modal-bg { position: absolute; inset: 0; background: rgba(24,24,28,.34); backdrop-filter: blur(2px); }
+  .modal-panel { position: absolute; top: 8vh; left: 50%; transform: translateX(-50%); width: min(92vw, 820px); max-height: 82vh; display: flex; flex-direction: column; background: var(--card); border-radius: 16px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.45); overflow: hidden; }
+  .modal-head { display: flex; align-items: center; gap: 9px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .modal-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .modal-head .spacer { flex: 1; }
+  .close { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); }
+  .close:hover { background: #f1f1f3; color: var(--fg); }
+  .modal-body { padding: 20px; overflow: auto; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+  .mopinion { border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; }
+  .mopinion .mh { display: flex; align-items: center; gap: 7px; }
+  .mopinion .mh h4 { margin: 0; font-size: 13.5px; font-weight: 650; }
+  .mopinion .score { margin-left: auto; font-size: 20px; }
+  .mopinion .score small { font-size: 10.5px; }
+  .mopinion p.cm { margin: 10px 0 0; font-size: 13px; line-height: 21px; color: var(--muted); }
+  .mopinion h5 { margin: 13px 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; color: var(--subtle); }
+  .mopinion ul { margin: 0; padding-left: 16px; }
+  .mopinion li { margin: 3px 0; font-size: 12.5px; line-height: 19px; }
+  .mopinion .rt { margin-top: 10px; font-size: 11px; color: var(--subtle); font-family: var(--mono); }
+
+  @media (max-width: 1100px) {
+    .reader, .board { grid-template-columns: 1fr; }
+    .col-body { height: auto; max-height: 70vh; }
+    .mobile-tabs { display: flex; }
+  }
+  @media (max-width: 900px) {
+    .page { padding: 18px 16px 64px; }
+    .head { flex-direction: column; }
+    .verdict-line { flex-wrap: wrap; }
+    .verdict-line .dim { display: none; }
+    .tools .hint { display: none; }
+    .board { display: none; }
+    .col-mobile-scores { display: inline-flex; align-items: center; gap: 5px; }
+    .mobile-tabs { display: flex; }
+    .reader { display: block; }
+    .col { display: none; }
+    .col.active { display: flex; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="main">
+    <div class="topbar">
+      <a class="back" href="#">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        返回运行详情
+      </a>
+      <span class="crumb-sep">/</span><span class="crumb">运行记录</span>
+      <span class="spacer"></span>
+      <span class="crumb mono" id="counts"></span>
+    </div>
+    <div class="page">
+      <header class="head">
+        <div class="head-main">
+          <h1>同题回答对比</h1>
+          <p class="meta"><span>产品回答与两位外部模型</span><span class="sep">·</span><span>两位评委独立评分</span><span class="sep">·</span><span>已完成</span></p>
+          <div class="question-line" id="questionLine"><span class="lbl">原题</span><span class="txt" id="questionText"></span><button onclick="toggleQuestion()">展开</button></div>
+        </div>
+        <div class="head-actions"><button class="soft-btn ghost-btn">重新对比</button><button class="primary-btn">查看运行详情</button></div>
+      </header>
+
+      <div class="verdict-line">
+        <span class="lbl">结论</span>
+        <span><b>两位评委排序一致：DeepSeek 回答 ≥ 产品回答 &gt; 千问回答。</b><span class="dim">DeepSeek 与产品基本持平，千问低 8.5–14 分；两位评委对千问的扣分理由不同。</span></span>
+        <span class="spacer"></span>
+        <button onclick="openOpinions('qwenScore')">看千问的评委分歧</button>
+      </div>
+
+      <div class="tools">
+        <span class="tb-label">评分口径</span>
+        <div class="seg" role="group" aria-label="评分口径" id="judgeSeg"></div>
+        <label class="switch"><input type="checkbox" id="syncToggle" checked /><span class="track"></span>同步滚动</label>
+        <span class="hint">三份回答按比例对齐滚动；点击各栏「评语」查看打分依据</span>
+      </div>
+
+      <section class="board" id="board"></section>
+      <div class="mobile-tabs" id="mobileTabs"></div>
+
+      <section class="reader" id="reader"></section>
+
+      <div class="footnote">
+        <span class="note">本次记录保存了评语、优缺点与三轮分数，未保存逐项判定和原文引用。模型评分不是科学真实性验证。</span>
+        <details class="rubric">
+          <summary>共同评分清单 · <span id="ruleName"></span></summary>
+          <ol id="rubricList"></ol>
+        </details>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="评委意见">
+  <div class="modal-bg" onclick="closeOpinions()"></div>
+  <div class="modal-panel">
+    <div class="modal-head"><h3 id="modalTitle">评委意见</h3><span class="spacer"></span><button class="close" aria-label="关闭" onclick="closeOpinions()">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script src="../../node_modules/katex/dist/katex.min.js"></script>
+<script src="../../node_modules/katex/dist/contrib/auto-render.min.js"></script>
+<script src="./data.js"></script>
+<script src="./common.js"></script>
+<script>
+(function () {
+  const U = window.ACU, AC = window.AC;
+  document.getElementById('app').insertAdjacentHTML('afterbegin', U.shell('运行记录'));
+  document.getElementById('questionText').textContent = AC.question;
+  document.getElementById('ruleName').textContent = AC.ruleName || '默认评分规则';
+  document.getElementById('rubricList').innerHTML = (AC.rubric || []).map(r => '<li>' + r.requirement + (r.critical ? ' <span class="tag">关键项</span>' : '') + '</li>').join('');
+  document.getElementById('counts').textContent = '3 份回答 · 2 位评委';
+
+  let filter = 'both'; // both | deepSeekScore | qwenScore
+  let mobileActive = 'product';
+
+  const base = U.product();
+
+  function deltaChip(score, baseScore, isBase) {
+    if (isBase) return '<span class="delta flat">基准</span>';
+    const d = U.delta(score, baseScore);
+    return '<span class="delta ' + U.deltaTone(d) + '">' + U.deltaText(d) + (d === 0 ? '' : ' 分') + '</span>';
+  }
+
+  function board() {
+    document.getElementById('board').innerHTML = U.SOURCES.map(src => {
+      const isBase = src.key === 'product';
+      const ds = U.judge(src.key, 'deepSeekScore'), qw = U.judge(src.key, 'qwenScore');
+      const baseDs = U.judge('product', 'deepSeekScore'), baseQw = U.judge('product', 'qwenScore');
+      const dDs = isBase ? 0 : U.delta(ds && ds.score, baseDs && baseDs.score);
+      const dQw = isBase ? 0 : U.delta(qw && qw.score, baseQw && baseQw.score);
+      let badge = '<span class="badge">基准</span>';
+      if (!isBase) {
+        const vals = [dDs, dQw].filter(U.valid);
+        if (vals.length === 2 && vals.every(v => v >= 0) && vals.some(v => v > 0)) badge = '<span class="badge ahead">高于产品</span>';
+        else if (vals.length === 2 && vals.every(v => v <= 0) && vals.some(v => v < 0)) badge = '<span class="badge behind">低于产品</span>';
+        else badge = '<span class="badge">接近产品</span>';
+      }
+      const jrow = (jk, j, baseJ) => {
+        if (filter !== 'both' && filter !== jk) return '';
+        const d = isBase ? 0 : U.delta(j && j.score, baseJ && baseJ.score);
+        return '<div class="jrow"><span class="jn"><i class="dot ' + (jk === 'deepSeekScore' ? 'ds' : 'qw') + '-dot"></i>' + (jk === 'deepSeekScore' ? 'DeepSeek 评委' : '千问评委') + '</span>' +
+          '<span class="score">' + U.fmt(j && j.score) + '<small> / 100</small></span>' + deltaChip(j && j.score, baseJ && baseJ.score, isBase) + '</div>';
+      };
+      const roundsJ = filter === 'qwenScore' ? qw : ds;
+      return '<div class="bcell' + (isBase ? ' baseline' : '') + '">' +
+        '<div class="bc-head"><i class="dot ' + (src.tone === 'product' ? 'product-dot' : src.tone + '-dot') + '"></i><span class="nm">' + src.name + '</span><span class="mdl">' + src.tag + '</span>' + badge + '</div>' +
+        '<div class="bc-rows">' + jrow('deepSeekScore', ds, baseDs) + jrow('qwenScore', qw, baseQw) + '</div>' +
+        '<div class="bc-foot"><span class="rounds">' + U.rounds(roundsJ).map((v,i) => '<i class="r' + (i+1) + '"></i>').join('') + '</span><span class="roundtxt">三轮 ' + U.rounds(roundsJ).map(U.fmt).join(' · ') + '</span></div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function reader() {
+    document.getElementById('reader').innerHTML = U.SOURCES.map(src => {
+      const isBase = src.key === 'product';
+      const j = U.judge(src.key, filter === 'both' ? 'deepSeekScore' : filter);
+      const ds = U.judge(src.key, 'deepSeekScore'), qw = U.judge(src.key, 'qwenScore');
+      return '<article class="col' + (mobileActive === src.key ? ' active' : '') + '" data-key="' + src.key + '">' +
+        '<div class="col-head"><i class="dot ' + (src.tone === 'product' ? 'product-dot' : src.tone + '-dot') + '"></i><span class="nm">' + src.name + '</span>' +
+        '<span class="col-mobile-scores">' + U.fmt(ds && ds.score) + ' · ' + U.fmt(qw && qw.score) + '</span>' +
+        '<span class="rounds">' + U.rounds(j).map((v,i) => '<i class="r' + (i+1) + '"></i>').join('') + '</span>' +
+        '<button class="opinion-btn" onclick="openOpinions(\'' + src.key + '\')">评语' +
+        '<svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>' +
+        '<div class="col-body md" data-answer="' + src.key + '"></div>' +
+        '<div class="col-foot"><span class="bar"><i></i></span><span id="prog-' + src.key + '">0%</span></div>' +
+        '</article>';
+    }).join('');
+    U.mountAnswers('.col-body');
+    attachSync();
+  }
+
+  function judgeSeg() {
+    const items = [{ key: 'both', label: '两位评委' }, { key: 'deepSeekScore', label: 'DeepSeek', tone: 'ds' }, { key: 'qwenScore', label: '千问', tone: 'qw' }];
+    document.getElementById('judgeSeg').innerHTML = items.map(i =>
+      '<button type="button" data-key="' + i.key + '" aria-pressed="' + (filter === i.key) + '">' + (i.tone ? '<i class="dot ' + i.tone + '-dot"></i>' : '') + i.label + '</button>'
+    ).join('');
+    document.querySelectorAll('#judgeSeg button').forEach(b => b.addEventListener('click', () => {
+      filter = b.dataset.key;
+      document.querySelectorAll('#judgeSeg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.key === filter));
+      board(); reader();
+    }));
+  }
+
+  // sync scroll
+  let syncing = false;
+  function attachSync() {
+    const cols = Array.from(document.querySelectorAll('.col-body'));
+    cols.forEach(el => {
+      el.addEventListener('scroll', () => {
+        const p = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight);
+        const prog = document.getElementById('prog-' + el.parentElement.dataset.key);
+        if (prog) prog.textContent = Math.round(p * 100) + '%';
+        if (!document.getElementById('syncToggle').checked || syncing) return;
+        syncing = true;
+        cols.forEach(other => {
+          if (other === el) return;
+          other.scrollTop = p * Math.max(0, other.scrollHeight - other.clientHeight);
+        });
+        requestAnimationFrame(() => { syncing = false; });
+      }, { passive: true });
+    });
+  }
+
+  window.toggleQuestion = function () {
+    const el = document.getElementById('questionLine');
+    el.classList.toggle('expanded');
+    el.querySelector('button').textContent = el.classList.contains('expanded') ? '收起' : '展开';
+  };
+
+  window.openOpinions = function (key) {
+    const src = U.SOURCES.find(s => s.key === key) || U.SOURCES[0];
+    document.getElementById('modalTitle').innerHTML = '<i class="dot ' + (src.tone === 'product' ? 'product-dot' : src.tone + '-dot') + '" style="margin-right:7px"></i>' + src.name + ' · 评委意见';
+    const judges = filter === 'both' ? U.JUDGES : U.JUDGES.filter(j => j.key === filter);
+    document.getElementById('modalBody').innerHTML = judges.map(j => {
+      const jd = U.judge(key, j.key) || {};
+      const rt = U.rounds(jd).map(U.fmt).join(' · ');
+      return '<div class="mopinion"><div class="mh"><i class="dot ' + j.tone + '-dot"></i><h4>' + j.name + '</h4><span class="score">' + U.fmt(jd.score) + '<small> / 100</small></span></div>' +
+        '<p class="cm">' + (jd.comment || '暂无评语') + '</p>' +
+        '<h5>做得好</h5>' + (jd.strengths && jd.strengths.length ? '<ul>' + jd.strengths.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="note">本次未记录。</p>') +
+        '<h5>主要不足</h5>' + (jd.gaps && jd.gaps.length ? '<ul>' + jd.gaps.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="note">本次未记录。</p>') +
+        '<div class="rt">三轮 ' + rt + '</div></div>';
+    }).join('');
+    document.getElementById('modal').classList.add('open');
+  };
+  window.closeOpinions = function () { document.getElementById('modal').classList.remove('open'); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeOpinions(); });
+
+  function mobileTabs() {
+    document.getElementById('mobileTabs').innerHTML = U.SOURCES.map(s =>
+      '<button type="button" data-key="' + s.key + '" aria-pressed="' + (mobileActive === s.key) + '"><i class="dot ' + (s.tone === 'product' ? 'product-dot' : s.tone + '-dot') + '"></i>' + s.short + '</button>'
+    ).join('');
+    document.querySelectorAll('#mobileTabs button').forEach(b => b.addEventListener('click', () => {
+      mobileActive = b.dataset.key;
+      document.querySelectorAll('#mobileTabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.key === mobileActive));
+      document.querySelectorAll('.col').forEach(c => c.classList.toggle('active', c.dataset.key === mobileActive));
+    }));
+  }
+
+  judgeSeg(); board(); mobileTabs(); reader();
+})();
+</script>
+</body>
+</html>

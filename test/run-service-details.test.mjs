@@ -173,3 +173,13 @@ test('历史自动重试记录若已是服务失败，不展示自动补充内�
   assert.doesNotMatch(html, /查看自动补充内容/);
   assert.doesNotMatch(html, /重试后服务仍要求补充/);
 });
+
+test('RSI 待确认及三种验证结论各自展示，ok 快照仍能显示失败或未验证', () => {
+  const pending = render({ rsiConfirmation: { state:'pending' } });
+  assert.match(pending, /结果待确认/);
+  for (const [verification, label] of Object.entries({ passed:'验证通过', failed:'验证失败', unverified:'未验证' })) {
+    const html = render({ rsiConfirmation:{ state:'confirmed', verification }, snapshot:{ ok:true, data:{ status:'ok' } } });
+    assert.match(html, new RegExp(label));
+    assert.doesNotMatch(html, /服务结果：成功|结果待确认/);
+  }
+});

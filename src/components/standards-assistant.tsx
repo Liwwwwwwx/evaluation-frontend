@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { createRequestKey } from "@/lib/request-key";
+import { isMoeQuestion } from "@/lib/moe-question";
 import { assistantDraftKey, clearDraft, readDraft, writeDraft } from "@/lib/assistant-draft";
 import { useAuth } from "@/components/auth-gate";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
@@ -10,7 +11,7 @@ import type { StandardContent } from "@/components/direct-score";
 import styles from "./standards-assistant.module.css";
 
 type Requirement = { id: string; requirement: string; critical: boolean; source: string };
-type Criterion = { id: string; name: string; category: "required" | "recommended" | "needs_verification"; description: string; howToJudge: string; source: string | null };
+type Criterion = { id: string; name: string; category: "required" | "recommended" | "needs_verification"; description: string; howToJudge: string; source: string | null; points?: number | null };
 type Result = { domain: string; taskType: string; explicitRequirements: Requirement[]; evaluationCriteria: Criterion[]; missingInformation: string[]; verification: { message: string }; model?: string | null };
 type Saved = { id: string; state: "draft" | "confirmed" | "superseded"; question: string; content: Result; model: string | null; createdAt: string };
 const labels = { required: "题目要求", recommended: "专业建议", needs_verification: "待核验" };
@@ -80,7 +81,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void generate(question); }
-  async function selectQuestion(value: Question) {
+  async function selectQuestion(value: Question, standardId?: string) {
     const request = ++requestRef.current; setPickerOpen(false); setQuestion(value.question); setSelected(value); setSaved([]); setResult(null); setCurrentId(null); setNotice(""); setEditing(false); setError(""); setStorageBusy(true); scrollRef.current?.scrollTo({ top: 0 });
     try {
       const query = new URLSearchParams({ questionId: value.id, datasetVersion: value.datasetVersion });
@@ -88,7 +89,10 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "标准读取失败");
       if (!Array.isArray(data.items)) throw new Error("标准返回格式异常");
       if (request !== requestRef.current) return;
-      setSaved(data.items); const existing = data.items.find((item: Saved) => item.state === "confirmed") || data.items.find((item: Saved) => item.state === "draft");
+      setSaved(data.items);
+      const existing = standardId ? data.items.find((item: Saved) => item.id === standardId && item.state !== "superseded")
+        : data.items.find((item: Saved) => item.state === "confirmed") || data.items.find((item: Saved) => item.state === "draft");
+      if (standardId && !existing) throw new Error("这份细则已更新，请返回题目重新打开。");
       if (existing) { setResult({ ...existing.content, model: existing.model }); setCurrentId(existing.id); setStep(2); setNotice(existing.state === "confirmed" ? "已加载该题当前确认标准。" : "已加载该题最新草稿。"); }
       else { setNotice("该题暂无保存的标准，正在生成。"); void generate(value.question); }
     } catch (reason) { if (request === requestRef.current) setError(reason instanceof Error ? reason.message : "标准读取失败"); }
@@ -103,7 +107,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
     try {
       const value = JSON.parse(raw);
       if (typeof value?.id !== "string" || typeof value?.datasetVersion !== "string" || typeof value?.question !== "string" || typeof value?.sourceType !== "string") throw new Error();
-      setTimeout(() => { void selectQuestionRef.current(value); }, 0);
+      setTimeout(() => { void selectQuestionRef.current(value, value.standardId); }, 0);
     } catch { setTimeout(() => setError("题目信息无效，请重新选择。"), 0); }
   }, []);
   async function save() {
@@ -119,7 +123,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
   async function confirm() {
     if (!currentId || storageBusy || editing) return;
     setStorageBusy(true);setError('');
-    try { const response=await fetch(`/api/evaluation/question-standards/${encodeURIComponent(currentId)}/confirm`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()},body:'{}'});const data=await response.json();if(!response.ok)throw new Error(data.error?.message || data.error || '确认失败');setSaved(current=>current.map(item=>({...item,state:item.id===currentId?'confirmed':item.state==='confirmed'?'superseded':item.state})));setNotice('已确认该题标准，不会自动用于实际评分。'); }
+    try { const response=await fetch(`/api/evaluation/question-standards/${encodeURIComponent(currentId)}/confirm`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()},body:'{}'});const data=await response.json();if(!response.ok)throw new Error(data.error?.message || data.error || '确认失败');setSaved(current=>current.map(item=>({...item,state:item.id===currentId?'confirmed':item.state==='confirmed'?'superseded':item.state})));setNotice(selected && isMoeQuestion(selected) ? '评分细则已生效，下次专项测评将使用这份细则。' : '已确认该题标准，不会自动用于实际评分。'); }
     catch(reason){setError(reason instanceof Error?reason.message:'确认失败');}finally{setStorageBusy(false);}
   }
   function exportMarkdown() {
@@ -185,10 +189,11 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
             <section className={styles.reviewColumn}>
               <div className={styles.columnHead}><h2>测评标准</h2><span className={styles.tiny}>{result.evaluationCriteria.length} 条</span></div>
               <ol className={styles.criteriaList}>{result.evaluationCriteria.map((item, index) => <li key={item.id}>
-                <div className={styles.itemHead}><strong>{item.name}</strong><span className={styles.tag}>{labels[item.category]}</span></div>
+                <div className={styles.itemHead}><strong>{item.name}</strong><span className={styles.tag}>{labels[item.category]}</span>{typeof item.points === "number" && Number.isFinite(item.points) && <span className={styles.tag}>满分 {item.points}</span>}</div>
                 {editing ? <div className={styles.editFields}>
                   <label>检查内容<textarea value={item.description} onChange={event => setResult(current => current && { ...current, evaluationCriteria: current.evaluationCriteria.map((entry, i) => i === index ? { ...entry, description: event.target.value } : entry) })} /></label>
                   <label>如何判断<textarea value={item.howToJudge} onChange={event => setResult(current => current && { ...current, evaluationCriteria: current.evaluationCriteria.map((entry, i) => i === index ? { ...entry, howToJudge: event.target.value } : entry) })} /></label>
+                  <label>分值<input type="number" min={0} max={100} step="any" value={typeof item.points === "number" && Number.isFinite(item.points) ? String(item.points) : ""} onChange={event => setResult(current => current && { ...current, evaluationCriteria: current.evaluationCriteria.map((entry, i) => i === index ? { ...entry, points: event.target.value === "" ? null : Number(event.target.value) } : entry) })} /></label>
                 </div> : <>
                   <p>{item.description}</p>
                   <p className={styles.judgeLine}><b>如何判断</b>{item.howToJudge}</p>

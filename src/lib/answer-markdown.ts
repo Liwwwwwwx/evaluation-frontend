@@ -20,6 +20,29 @@ const PARTIAL = ["[start]", "[end]", "[done]", "[completed]", "<<<CONTENT_START:
 const MATH_ENV = /^\\begin\{(aligned|alignedat|gathered|matrix|pmatrix|bmatrix|cases|array)\}/;
 const BAD_MATH_BOUNDARY = /(?:^|\n)[ \t]{0,3}(?:#{1,6}\s|`{3,}|~{3,})/;
 
+const PYTHON_TOOL_HEADER = "<tool_call>\n<function=python>\n";
+const PYTHON_TOOL_OPEN = /^<tool_call>[ \t]*\r?\n[ \t]*<function=python>[ \t]*\r?\n(?:[ \t]*<parameter=code>[ \t]*\r?\n)?/;
+const PYTHON_TOOL_CLOSE = /^[ \t]*(?:<\/parameter>[ \t]*\r?\n[ \t]*)?<\/function>[ \t]*\r?\n[ \t]*<\/tool_call>[ \t]*(?=\r?\n|$)/m;
+
+function pythonToolMarkdown(source: string, streaming: boolean) {
+  const open = PYTHON_TOOL_OPEN.exec(source);
+  if (!open) return null;
+
+  const payload = source.slice(open[0].length);
+  const close = PYTHON_TOOL_CLOSE.exec(payload);
+  if (!close && !streaming) return null;
+
+  // 部分历史输出只有 </parameter>，正文仍是 Python 源码。
+  const code = close ? payload.slice(0, close.index) : payload;
+  let longest = 2;
+  for (const match of code.matchAll(/`{3,}/g)) longest = Math.max(longest, match[0].length);
+  const fence = "`".repeat(longest + 1);
+  return {
+    length: close ? open[0].length + close.index + close[0].length : source.length,
+    markdown: `${fence}python\n${code}${close ? fence : ""}`,
+  };
+}
+
 export function normalizeAnswerMarkdown(source: string, { streaming = false }: { streaming?: boolean } = {}) {
   let result = ""; let index = 0;
   while (index < source.length) {
@@ -36,6 +59,15 @@ export function normalizeAnswerMarkdown(source: string, { streaming = false }: {
         const newline = rest.indexOf("\n"); const length = newline < 0 ? rest.length : newline + 1;
         result += rest.slice(0, length); index += length; continue;
       }
+      if (rest.startsWith("<tool_call>")) {
+        const block = pythonToolMarkdown(rest, streaming);
+        if (block) {
+          result += block.markdown;
+          index += block.length;
+          continue;
+        }
+      }
+      if (streaming && rest.length <= PYTHON_TOOL_HEADER.length + 2 && rest.startsWith("<to") && PYTHON_TOOL_HEADER.startsWith(rest.replaceAll("\r\n", "\n"))) break;
     }
     if (source[index] === "`" && !escaped(source, index)) {
       const ticks = /^`+/.exec(rest)![0];

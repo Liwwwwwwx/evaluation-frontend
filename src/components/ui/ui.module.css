@@ -906,7 +906,7 @@
 
 .dialogFooterSticky {
   position: sticky;
-  bottom: 0;
+  bottom: -24px;
   z-index: 2;
   margin: 16px -24px -24px;
   padding: 12px 24px;
