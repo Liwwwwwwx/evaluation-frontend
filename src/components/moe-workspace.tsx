@@ -7,17 +7,27 @@ import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineAlert, Input
 import { formatDateTime } from "@/components/batch-ui";
 import { MoeSingleRunButton } from "@/components/moe-single-run-button";
 import { moeQuestionPreview, moeQuestionTitle } from "@/lib/moe-question";
+import { moeImportNoticeKey, saveMoeImportDraft, type ExtractedCase } from "@/lib/moe-import-draft";
 import { appendFrom, listQuery } from "@/lib/navigation";
 import { createRequestKey } from "@/lib/request-key";
+import { formatRunTotalDuration } from "@/lib/run-status";
 import { parseXlsxFirstSheet } from "@/lib/xlsx-parser";
 import styles from "./moe-workspace.module.css";
 
 type Settings = { nightly: boolean; time: string; passScore: number | null; requireCritical: boolean };
 type VersionedSettings = { config: Settings; version: number };
-type Outcome = { status: string; score: number | null; reason: string; runId?: string | null; issue?: string | null; suggestion?: string; repeatCount?: number };
+type Outcome = { status: string; score: number | null; reason: string; needsReview?: boolean; reviewDecision?: string | null; runId?: string | null; issue?: string | null; suggestion?: string; repeatCount?: number;
+  cause?: string | null; passScore?: number | null;
+  timing?: { startedAt: string | null; finishedAt: string | null } | null };
 type QuestionRef = { questionId: string; datasetVersion: string };
+type JudgeSummary = { status?: string | null; total?: number | null; reviewCount?: number };
+type RunSnapshot = { runId: string; status: string; executionStatus?: string | null; startedAt?: string | null; finishedAt?: string | null;
+  judges?: { deepSeekScore?: JudgeSummary; qwenScore?: JudgeSummary } | null; review?: { decision?: string | null } | null };
+type ScoredRun = RunSnapshot & { outcome?: Outcome | null };
 type Question = QuestionRef & { question: string; domainKey: string | null; standardId: string | null; taskType?: string | null; inBatch?: boolean;
-  selection?: "needs_standard" | "new" | "retry" | "passed" | "in_progress" | "scored" | null; outcome: Outcome | null };
+  selection?: "needs_standard" | "new" | "retry" | "passed" | "in_progress" | "scored" | null; outcome: Outcome | null;
+  timing?: { startedAt: string | null; finishedAt: string | null } | null;
+  latest?: RunSnapshot | null; scored?: ScoredRun | null; history?: RunSnapshot[] };
 type Batch = { id: string; date: string; trigger: "manual" | "nightly"; state: "active" | "completed"; createdAt: string; finishedAt: string | null; count?: number; settings: VersionedSettings };
 type SingleRun = { id: string; trigger: "single"; createdAt: string; question: string; taskType: string | null; outcome: Outcome };
 type Catalog = {
@@ -28,18 +38,55 @@ type Catalog = {
   queueBreakdown?: { first: number; retry: number } | null; awaitingStandards?: number; nextStandard?: QuestionRef | null;
 };
 type BatchDetail = Batch & {
-  counts: Record<"total" | "new" | "retry" | "passed" | "below" | "failed" | "unscored" | "pending", number>;
-  items: Array<{ questionId: string; datasetVersion: string; question: string; taskType?: string | null; reason: "new" | "retry"; previousScore: number | null; outcome: Outcome }>;
+  counts: Record<"total" | "new" | "retry" | "passed" | "below" | "failed" | "unscored" | "cancelled" | "pending", number>;
+  items: Array<{ questionId: string; datasetVersion: string; question: string; taskType?: string | null; reason: "new" | "retry"; previousScore: number | null; judges?: { deepSeekScore?: JudgeSummary; qwenScore?: JudgeSummary } | null; outcome: Outcome }>;
 };
 type SignalItem = { questionId: string; datasetVersion: string; title: string; mappingReady: boolean; payload: { kind: string; event_id: string; case_id: string; expert_ref: string; metrics: Record<string, number>; rationale: string } };
 type SignalPreview = { batchId: string; date: string; mappingReady: boolean; note: string; items: SignalItem[] };
 type Draft = { question: string; domainKey?: string };
+type ExtractResult = { cases: ExtractedCase[]; model: string | null; document: { filename: string; characters: number } };
+
+function fileBase64(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => { const value = String(reader.result || ""); const index = value.indexOf(","); resolve(index >= 0 ? value.slice(index + 1) : ""); };
+    reader.onerror = () => reject(new Error("文件读取失败，请重试"));
+    reader.readAsDataURL(file);
+  });
+}
 
 const api = "/api/evaluation/unified/moe";
 const pendingKey = "evaluation-moe-pending-launch";
-const labels: Record<string, string> = { passed: "已达标", below: "未达标", failed: "执行失败", unscored: "待评分核验", scored: "已评分，未设合格线",
-  not_run: "待派发", queued: "排队中", running: "运行中", scoring: "评分中" };
+const labels: Record<string, string> = { passed: "已达标", below: "未达标", failed: "执行失败", unscored: "待复核", scored: "已评分，未设合格线",
+  not_run: "待派发", queued: "排队中", running: "运行中", scoring: "评分中", cancelled: "已取消" };
+const reviewLabels: Record<string, string> = { accepted: "已复核·采信", passed: "已复核·达标", below: "已复核·未达标", retest: "已复核·重测", standard_issue: "已复核·标准有误" };
+function belowCauseText(outcome: Outcome) {
+  if (outcome.cause === "score") return `低于合格线${typeof outcome.passScore === "number" ? `（${outcome.passScore} 分）` : ""}。`;
+  if (outcome.cause === "critical") return "关键要求未全部满足。";
+  if (outcome.cause === "criteria") return "关键准则缺失。";
+  if (outcome.cause === "review") return "人工复核判定。";
+  return "";
+}
 const views = [{ value: "questions", label: "专项题库" }, { value: "history", label: "测评记录" }];
+function judgeTotal(judge?: JudgeSummary | null) {
+  const value = judge?.total;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+function runReviewCount(run: RunSnapshot) {
+  return (run.judges?.deepSeekScore?.reviewCount || 0) + (run.judges?.qwenScore?.reviewCount || 0);
+}
+function runTone(run: RunSnapshot) {
+  if (run.status === "cancelled") return "muted";
+  if (run.status === "error" || run.executionStatus === "error") return "danger";
+  if (["queued", "running", "scoring"].includes(run.status)) return "info";
+  return runReviewCount(run) > 0 ? "warning" : "success";
+}
+function runStatusText(run: RunSnapshot) {
+  if (run.status === "cancelled") return "已取消";
+  if (run.status === "error" || run.executionStatus === "error") return "失败";
+  if (["queued", "running", "scoring"].includes(run.status)) return labels[run.status] || "进行中";
+  return "已完成";
+}
 const pollCatalog = (catalog: Catalog) => Boolean(catalog.active || catalog.runningSingles || catalog.records?.items.some(item =>
   item.trigger === "single" && ["queued", "running", "scoring"].includes(item.outcome.status)));
 
@@ -90,20 +137,115 @@ function useData<T>(path: string, refresh: number, poll?: (item: T) => boolean) 
   return { data: result?.path === path ? result.data : null, error: failure?.path === path ? failure.message : "" };
 }
 
-function OutcomeLabel({ outcome }: { outcome: Outcome }) {
+function OutcomeLabel({ outcome, retry = false, judges = null }: { outcome: Outcome; retry?: boolean; judges?: { deepSeekScore?: JudgeSummary; qwenScore?: JudgeSummary } | null }) {
   const isReference = outcome.status === "unscored" && outcome.score !== null;
-  return <span className={styles.status} data-status={outcome.status}>
-    {outcome.score === null ? "" : `${outcome.score} / 100${isReference ? "（参考）" : ""} · `}{labels[outcome.status] || "状态未知"}
-  </span>;
+  const showDuration = outcome.runId && outcome.timing !== undefined && !["not_run", "queued", "running", "scoring"].includes(outcome.status);
+  const duration = showDuration ? formatRunTotalDuration(outcome.timing) : null;
+  const ds = judgeTotal(judges?.deepSeekScore); const qw = judgeTotal(judges?.qwenScore);
+  return <div className={styles.rowStatus}>
+    {judges && <span className={styles.judgeInline}>DS {ds ?? "—"} / QW {qw ?? "—"}</span>}
+    <span className={styles.status} data-status={outcome.status}>
+      {!judges && (outcome.score === null ? "" : `${outcome.score} / 100${isReference ? "（参考）" : ""} · `)}{labels[outcome.status] || "状态未知"}
+    </span>
+    {showDuration && <span className={styles.muted}>{duration ? `总耗时 ${duration}` : "总耗时未记录"}</span>}
+    {outcome.needsReview && <span className={styles.muted}>有复核项</span>}
+    {outcome.reviewDecision && <span className={styles.reviewTag}>{reviewLabels[outcome.reviewDecision] || "已复核"}</span>}
+    {retry && <span className={styles.muted}>待复测</span>}
+  </div>;
 }
 
-function ImportDialog({ data, onClose, onSaved }: { data: Catalog; onClose: () => void; onSaved: (count: number) => void }) {
+function TrainingSignalDialog({ signals, error, onClose }: { signals: SignalPreview | null; error: string; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    if (!signals?.items.length) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(signals.items.map(item => item.payload), null, 2));
+      setCopied(true);
+    } catch { /* 复制失败时保留 JSON 供手动选择。 */ }
+  }
+  if (!signals) return null;
+  return <Dialog open onClose={onClose} title="训练建议预览" description={signals.note}
+    footer={<><Button variant="secondary" onClick={onClose}>关闭</Button><Button variant="primary" disabled={!signals.items.length} onClick={() => void copy()}>{copied ? "已复制" : "复制 JSON"}</Button></>}>
+    {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+    {!signals.mappingReady && signals.items.length > 0 && <InlineAlert tone="warning">本题尚未配置平台算例或专家，预览中保留占位符；确认映射后再发送。</InlineAlert>}
+    {signals.items.length ? <ul className={styles.signalList}>{signals.items.map(item => <li className={styles.signalItem} key={item.questionId}>
+      <div className={styles.signalHead}><strong>{item.title}</strong><span className={styles.muted}>{item.payload.kind === "new_physics" ? "新增专家 · 首次提交" : `微调 · ${item.mappingReady ? "映射已配置" : "映射待配置"}`}</span></div>
+      <pre className={styles.signalJson}>{JSON.stringify(item.payload, null, 2)}</pre>
+    </li>)}</ul> : <EmptyState state="empty" title="没有需要发送的题目" description={signals.note || "只发送未达标的题目。"} />}
+  </Dialog>;
+}
+
+function QuestionCard({ item, data, ownPath, reload, onOpenSignals }: { item: Question; data: Catalog; ownPath: string; reload: () => void; onOpenSignals: (item: Question) => void }) {
+  const title = moeQuestionTitle(item.question, item.taskType);
+  const preview = moeQuestionPreview(item.question, title);
+  const unavailable = !item.standardId ? "请先确认评分细则" : !data.serviceAvailable ? "Physics MoE 尚未配置" : !data.scoringAvailable ? "评分模型尚未配置" : undefined;
+  const latest = item.latest || null;
+  const scored = item.scored || null;
+  const displayRun = scored || latest;
+  const history = item.history || [];
+  const judgeKeys = [["DeepSeek", "deepSeekScore"], ["千问", "qwenScore"]] as const;
+  const conclusion = scored?.outcome || item.outcome;
+  const statusText = conclusion ? labels[conclusion.status] || "状态未知" : !item.standardId ? "待确认细则" : "待首测";
+  const statusTone = conclusion?.status || (item.standardId ? "new" : "needs_standard");
+  const duration = formatRunTotalDuration(scored ? { startedAt: scored.startedAt || null, finishedAt: scored.finishedAt || null } : item.timing);
+  const latestNote = latest && scored && latest.runId !== scored.runId ? ` · 最新 ${formatDateTime(latest.startedAt || null)} ${labels[latest.status] || "未评分"}` : "";
+  return <li className={styles.questionCard}>
+    <div className={styles.questionCardHead}>
+      <div className={styles.questionCardTitle}><Link className={styles.title} href={questionHref(item, ownPath)} title={title}>{title}</Link>
+        {preview && <p className={styles.questionPreview}>{preview}</p>}
+        <p className={styles.muted}>{[item.domainKey ? data.domains[item.domainKey] || item.domainKey : "", item.standardId ? "细则已确认" : "待确认细则"].filter(Boolean).join(" · ")}</p></div>
+      <div className={styles.conclusionWrap}><span className={styles.conclusion} data-status={statusTone}>{statusText}</span>
+        {conclusion?.reviewDecision && <span className={styles.reviewTag}>{reviewLabels[conclusion.reviewDecision] || "已复核"}</span>}</div>
+    </div>
+    <div className={styles.judgeGrid}>
+      {judgeKeys.map(([name, key]) => {
+        const judge = displayRun?.judges?.[key];
+        const total = judgeTotal(judge);
+        return <div className={styles.judgeCard} key={key} data-status={judge?.status || "absent"}>
+          <span className={styles.judgeName}>{name}</span>
+          <strong className={styles.judgeScore}>{total === null ? "—" : total}</strong>
+          <span className={styles.judgeMeta}>{total === null ? (judge?.status ? labels[judge.status] || "未评分" : "未评分") : (judge?.reviewCount ? `待复核 ${judge.reviewCount}` : "已评分")}</span>
+        </div>;
+      })}
+    </div>
+    {conclusion && conclusion.status !== "passed" && conclusion.reason && <p className={styles.cardReason}>{conclusion.status === "below" && belowCauseText(conclusion) && <strong className={styles.causeLabel}>{belowCauseText(conclusion)}</strong>}{conclusion.reason}</p>}
+    <div className={styles.historyBlock}>
+      <div className={styles.historyHead}><strong>最近 5 次</strong>{item.selection === "retry" && <span className={styles.retryTag}>待复测</span>}</div>
+      {history.length ? <ul className={styles.historyList}>{history.map(run => {
+        const ds = judgeTotal(run.judges?.deepSeekScore); const qw = judgeTotal(run.judges?.qwenScore);
+        const tone = runTone(run);
+        return <li className={styles.historyItem} key={run.runId} data-current={run.runId === displayRun?.runId ? "true" : undefined}>
+          <span className={styles.historyDot} data-tone={tone} />
+          <span className={styles.historyTime}>{formatDateTime(run.startedAt || null)}</span>
+          <span className={styles.historyScore}>{ds === null && qw === null ? "无评分" : `DS ${ds ?? "—"} / QW ${qw ?? "—"}`}</span>
+          <span className={styles.historyStatus} data-tone={tone}>{runStatusText(run)}{run.review?.decision ? " · 已复核" : runReviewCount(run) > 0 ? " · 有复核" : ""}</span>
+        </li>;
+      })}</ul> : <p className={styles.muted}>暂无历史记录</p>}
+    </div>
+    <div className={styles.questionCardFoot}>
+      <span className={styles.muted}>{displayRun?.startedAt ? `${scored ? "最近有评分" : "最近"} ${formatDateTime(displayRun.startedAt)}` : item.timing?.startedAt ? `最近 ${formatDateTime(item.timing.startedAt)}` : "尚未运行"}{duration ? ` · ${duration}` : ""}{latestNote}</span>
+      <div className={styles.actions}>
+        {data.canManage && <Button variant="secondary" size="sm" onClick={() => onOpenSignals(item)}>训练建议</Button>}
+        {displayRun && conclusion?.needsReview && <Button variant="secondary" size="sm" href={appendFrom(`/runs/${encodeURIComponent(displayRun.runId)}?review=1`, ownPath)}>处理复核</Button>}
+        {item.inBatch && data.active?.id ? <Button variant="secondary" size="sm" href={appendFrom(`/moe/batches/${data.active.id}`, ownPath)}>查看本轮进度</Button>
+          : item.selection === "in_progress" && item.outcome?.runId ? <Button variant="secondary" size="sm" href={appendFrom(`/runs/${item.outcome.runId}`, ownPath)}>查看单题进度</Button>
+          : data.canManage && <MoeSingleRunButton questionId={item.questionId} datasetVersion={item.datasetVersion} title={title} from={ownPath} disabledReason={unavailable} onRefresh={reload} />}
+        <Button variant="secondary" size="sm" href={questionHref(item, ownPath, true)} aria-label={`${item.standardId || !data.canUpload ? "查看" : "准备"}评分细则 · ${title}`}>{item.standardId || !data.canUpload ? "查看细则" : "准备细则"}</Button>
+      </div>
+    </div>
+  </li>;
+}
+
+function ImportDialog({ data, onClose, onSaved, onRecognized }: { data: Catalog; onClose: () => void; onSaved: (count: number, note?: string) => void; onRecognized: () => void }) {
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Draft[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [extractingName, setExtractingName] = useState("");
   const candidates = rows.length ? rows : text.trim() ? [{ question: text.trim() }] : [];
+  const busyAll = busy || reading || extracting;
   async function read(file: File) {
     setReading(true);
     setError("");
@@ -120,6 +262,23 @@ function ImportDialog({ data, onClose, onSaved }: { data: Catalog; onClose: () =
     } catch (reason) { setError(explainError(reason)); }
     finally { setReading(false); }
   }
+  async function readDocument(file: File) {
+    if (!/\.(docx|pdf)$/i.test(file.name)) { setError("请上传 .docx 或 .pdf 文件"); return; }
+    if (file.size > 20 * 1024 * 1024) { setError("单个文档不能超过 20 MB"); return; }
+    setExtracting(true);
+    setExtractingName(file.name);
+    setError("");
+    try {
+      const content = await fileBase64(file);
+      if (!content) throw new Error("文件内容为空");
+      const result = await post<ExtractResult>("/extract-document", { filename: file.name, content });
+      if (!Array.isArray(result.cases) || !result.cases.length) throw new Error("未识别到可用案例");
+      saveMoeImportDraft({ filename: file.name, content, model: typeof result.model === "string" ? result.model : null,
+        cases: result.cases, domains: data.domains, maxQuestionLength: data.maxQuestionLength });
+      onRecognized();
+    } catch (reason) { setError(explainError(reason)); }
+    finally { setExtracting(false); }
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     const invalid = candidates.findIndex(item => item.question.length < 8 || item.question.length > data.maxQuestionLength);
@@ -132,18 +291,25 @@ function ImportDialog({ data, onClose, onSaved }: { data: Catalog; onClose: () =
     } catch (reason) { setError(explainError(reason)); }
     finally { setBusy(false); }
   }
-  return <Dialog open onClose={onClose} title="上传 MOE 题目" busy={busy || reading}
-    description={`支持粘贴完整题面或导入 Excel。每道题最多 ${data.maxQuestionLength} 字符。`}
-    footer={<><Button variant="secondary" onClick={onClose} disabled={busy || reading}>取消</Button><Button variant="primary" type="submit" form="moe-import" disabled={!candidates.length || reading} loading={busy}>确认上传{candidates.length > 0 ? `（${candidates.length}）` : ""}</Button></>}>
-    <form id="moe-import" onSubmit={save} className={styles.form}>
+  return <Dialog open onClose={onClose} title="上传 MOE 题目" busy={busyAll}
+    description={`支持粘贴完整题面、导入 Excel，或从 Word / PDF 识别题目和验收准则。每道题最多 ${data.maxQuestionLength} 字符。`}
+    footer={<><Button variant="secondary" onClick={onClose} disabled={busyAll}>取消</Button><Button variant="primary" type="submit" form="moe-import" disabled={!candidates.length || busyAll} loading={busy}>确认上传{candidates.length > 0 ? `（${candidates.length}）` : ""}</Button></>}>
+    {extracting || reading ? <EmptyState state="loading" compact
+      title={extracting ? `正在解析${extractingName ? ` ${extractingName}` : "文档"}…` : "正在读取文件…"}
+      description={extracting ? "正在提取正文并抽取题目与验收准则，通常需要 1–2 分钟。完成后会打开确认页。" : undefined} />
+    : <form id="moe-import" onSubmit={save} className={styles.form}>
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-      {!rows.length && <Textarea label="题面和参数" rows={7} value={text} maxLength={data.maxQuestionLength} onChange={event => setText(event.target.value)} disabled={busy || reading} />}
-      <label className="secondary-button">选择 Excel<input type="file" accept=".xlsx" disabled={busy || reading} className={styles.fileInput}
-        onChange={event => { const file = event.target.files?.[0]; if (file) void read(file); event.target.value = ""; }} /></label>
-      <p className={styles.muted}>Excel 第一张表填写「领域」和「题目」两列，一次最多 100 道。{reading && "正在读取文件…"}</p>
+      {!rows.length && <Textarea label="题面和参数" rows={7} value={text} maxLength={data.maxQuestionLength} onChange={event => setText(event.target.value)} disabled={busyAll} />}
+      <div className={styles.uploadRow}>
+        <label className="secondary-button">选择 Excel<input type="file" accept=".xlsx" disabled={busyAll} className={styles.fileInput}
+          onChange={event => { const file = event.target.files?.[0]; if (file) void read(file); event.target.value = ""; }} /></label>
+        <label className="secondary-button">从 Word / PDF 识别<input type="file" accept=".docx,.pdf" disabled={busyAll} className={styles.fileInput}
+          onChange={event => { const file = event.target.files?.[0]; if (file) void readDocument(file); event.target.value = ""; }} /></label>
+      </div>
+      <p className={styles.muted}>Excel 第一张表填写「领域」和「题目」两列，一次最多 100 道。文档识别由 DS 抽取题面、参数和验收准则，识别完成后在确认页生成题目与待确认细则；单个文件不超过 20 MB。</p>
       {!!rows.length && <div className={styles.preview}><ol>{rows.map((row, index) => <li key={index}>{moeQuestionTitle(row.question)}</li>)}</ol>
-        <Button variant="secondary" size="sm" onClick={() => setRows([])} disabled={busy}>清除文件预览</Button></div>}
-    </form>
+        <Button variant="secondary" size="sm" onClick={() => setRows([])} disabled={busyAll}>清除文件预览</Button></div>}
+    </form>}
   </Dialog>;
 }
 
@@ -222,7 +388,7 @@ function RoundOverview({ data, from, onUpload, onSettings, onLaunch }: {
   </section>;
 }
 
-export function MoeWorkspace({ view, page, historyPage }: { view: "questions" | "history"; page: number; historyPage: number }) {
+export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { view: "questions" | "history"; page: number; historyPage: number; autoUpload?: boolean }) {
   const router = useRouter();
   const ownPath = workspaceHref(view, page, historyPage);
   const navigate = (tab: string, nextPage = page, nextHistory = historyPage) => router.replace(workspaceHref(tab, nextPage, nextHistory), { scroll: false });
@@ -231,9 +397,32 @@ export function MoeWorkspace({ view, page, historyPage }: { view: "questions" | 
   const [note, setNote] = useState("");
   const [actionError, setActionError] = useState("");
   const [launching, setLaunching] = useState(false);
+  const [signals, setSignals] = useState<SignalPreview | null>(null);
+  const [signalError, setSignalError] = useState("");
+  const [signalBusy, setSignalBusy] = useState(false);
   const requestKey = useRef("");
+  useEffect(() => {
+    let notice = "";
+    try {
+      notice = sessionStorage.getItem(moeImportNoticeKey) || "";
+      if (notice) sessionStorage.removeItem(moeImportNoticeKey);
+    } catch { /* 存储不可用。 */ }
+    if (notice) setNote(notice);
+  }, []);
+  useEffect(() => {
+    if (!autoUpload) return;
+    setDialog("import");
+    router.replace(workspaceHref(view, page, historyPage), { scroll: false });
+  }, [autoUpload, router, view, page, historyPage]);
   const { data, error } = useData<Catalog>(listQuery({ page, historyPage, history: view === "history" ? "all" : undefined }), refresh, pollCatalog);
   const reload = () => setRefresh(value => value + 1);
+  async function openQuestionSignals(item: Question) {
+    setSignalBusy(true); setSignalError(""); setSignals(null);
+    try {
+      setSignals(await request<SignalPreview>(`/signals?questionId=${encodeURIComponent(item.questionId)}&datasetVersion=${encodeURIComponent(item.datasetVersion)}`));
+    } catch (reason) { setSignalError(explainError(reason)); }
+    finally { setSignalBusy(false); }
+  }
   async function launch() {
     setLaunching(true);
     setActionError("");
@@ -281,28 +470,8 @@ export function MoeWorkspace({ view, page, historyPage }: { view: "questions" | 
             {data.canUpload && data.total > 0 && <Button variant="secondary" onClick={() => openDialog("import")}>上传题目</Button>}
           </div>
         </div>
-        {data.questions.length > 0 && <ul className={styles.list} aria-label="MOE 专项题目">
-          {data.questions.map(item => {
-            const title = moeQuestionTitle(item.question, item.taskType);
-            const preview = moeQuestionPreview(item.question, title);
-            const unavailable = !item.standardId ? "请先确认评分细则" : !data.serviceAvailable ? "Physics MoE 尚未配置" : !data.scoringAvailable ? "评分模型尚未配置" : undefined;
-            return <li className={styles.row} key={`${item.questionId}/${item.datasetVersion}`}>
-              <div className={styles.rowInfo}><Link className={styles.title} href={questionHref(item, ownPath)} title={title}>{title}</Link>
-                {preview && <p className={styles.questionPreview}>{preview}</p>}
-                {item.domainKey && <p className={styles.muted}>{data.domains[item.domainKey] || item.domainKey}</p>}</div>
-              <div className={styles.rowStatus}>
-                {item.outcome ? <OutcomeLabel outcome={item.outcome} /> : <span className={styles.status} data-status={item.standardId ? "new" : "needs_standard"}>
-                  {!item.standardId ? "待确认细则" : item.selection === "new" ? "待首测" : "细则已确认"}</span>}
-                {item.selection === "retry" && <span className={styles.muted}>待复测</span>}
-              </div>
-              <div className={styles.actions}>
-                {item.inBatch && data.active?.id ? <Button variant="secondary" size="sm" href={appendFrom(`/moe/batches/${data.active.id}`, ownPath)}>查看本轮进度</Button>
-                  : item.selection === "in_progress" && item.outcome?.runId ? <Button variant="secondary" size="sm" href={appendFrom(`/runs/${item.outcome.runId}`, ownPath)}>查看单题进度</Button>
-                  : data.canManage && <MoeSingleRunButton questionId={item.questionId} datasetVersion={item.datasetVersion} title={title} from={ownPath} disabledReason={unavailable} onRefresh={reload} />}
-                <Button variant="secondary" size="sm" href={questionHref(item, ownPath, true)} aria-label={`${item.standardId || !data.canUpload ? "查看" : "准备"}评分细则 · ${title}`}>{item.standardId || !data.canUpload ? "查看细则" : "准备细则"}</Button>
-              </div>
-            </li>;
-          })}
+        {data.questions.length > 0 && <ul className={styles.cardGrid} aria-label="MOE 专项题目">
+          {data.questions.map(item => <QuestionCard key={`${item.questionId}/${item.datasetVersion}`} item={item} data={data} ownPath={ownPath} reload={reload} onOpenSignals={openQuestionSignals} />)}
         </ul>}
         {!data.questions.length && page > 1 && <Button variant="secondary" onClick={() => navigate("questions", 1)}>返回题库第一页</Button>}
         {data.total > 25 && <Pagination page={page} pages={Math.ceil(data.total / 25)} total={data.total} pageSize={25} onPageChange={next => navigate(view, next)} />}
@@ -333,7 +502,9 @@ export function MoeWorkspace({ view, page, historyPage }: { view: "questions" | 
         </div>}
       </>}
       </div>
-      {dialog === "import" && <ImportDialog data={data} onClose={() => setDialog(null)} onSaved={count => { setNote(`已上传 ${count} 道题，请在题目行打开「准备细则」。`); setDialog(null); navigate("questions", 1); reload(); }} />}
+      {signalBusy && <p className={styles.muted}>正在生成训练建议…</p>}
+        <TrainingSignalDialog key={signals?.items[0]?.questionId || "none"} signals={signals} error={signalError} onClose={() => { setSignals(null); setSignalError(""); }} />
+      {dialog === "import" && <ImportDialog data={data} onClose={() => setDialog(null)} onRecognized={() => { setDialog(null); router.push("/moe/import"); }} onSaved={(count, note) => { setNote(note || `已上传 ${count} 道题，请在题目行打开「准备细则」。`); setDialog(null); navigate("questions", 1); reload(); }} />}
       {dialog === "settings" && <SettingsDialog data={data} onClose={() => setDialog(null)} onSaved={() => { setNote("专项设置已保存。"); setDialog(null); reload(); }} />}
       {dialog === "launch" && <ConfirmDialog open title="开始本轮测评？" description={`Physics MoE 将作答，${data.model} 按逐题细则评分。预计 ${data.queued} 道，以启动时的名单为准。`}
         onClose={() => setDialog(null)} onConfirm={() => void launch()} confirmLabel="开始测评" busy={launching}>{actionError && <InlineAlert tone="danger">{actionError}</InlineAlert>}</ConfirmDialog>}
@@ -345,32 +516,14 @@ const activeBatch = (batch: BatchDetail) => batch.state === "active";
 
 export function MoeBatchDetail({ batchId, backHref }: { batchId: string; backHref: string }) {
   const [refresh, setRefresh] = useState(0);
-  const [signals, setSignals] = useState<SignalPreview | null>(null);
-  const [signalError, setSignalError] = useState("");
-  const [signalBusy, setSignalBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const ownPath = appendFrom(`/moe/batches/${batchId}`, backHref);
   const { data, error } = useData<BatchDetail>(`/batches/${encodeURIComponent(batchId)}`, refresh, activeBatch);
-  async function openSignals() {
-    setSignalBusy(true); setSignalError(""); setCopied(false);
-    try { setSignals(await request<SignalPreview>(`/batches/${encodeURIComponent(batchId)}/signals`)); }
-    catch (reason) { setSignalError(explainError(reason)); }
-    finally { setSignalBusy(false); }
-  }
-  async function copySignals() {
-    if (!signals?.items.length) return;
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(signals.items.map(item => item.payload), null, 2));
-      setCopied(true);
-    } catch { setSignalError("复制失败，请手动选择 JSON。"); }
-  }
   return <div className={styles.workspace}>
     <header className={styles.header}>
       <div><h1>MOE 测评结论</h1>{data && <p>{data.date} · {data.trigger === "nightly" ? "夜间测评" : "手动测评"} · {data.state === "completed" ? "已完成" : "进行中"}</p>}</div>
-      <div className={styles.actions}>{data && data.counts.below > 0 && <Button variant="secondary" size="sm" loading={signalBusy} onClick={() => void openSignals()}>训练建议</Button>}<Button variant="secondary" href={backHref}>{new URLSearchParams(backHref.split("?")[1]).get("tab") === "history" ? "返回测评记录" : "返回专项题库"}</Button><Button variant="secondary" onClick={() => setRefresh(value => value + 1)}>刷新</Button></div>
+      <div className={styles.actions}><Button variant="secondary" href={backHref}>{new URLSearchParams(backHref.split("?")[1]).get("tab") === "history" ? "返回测评记录" : "返回专项题库"}</Button><Button variant="secondary" onClick={() => setRefresh(value => value + 1)}>刷新</Button></div>
     </header>
     {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-    {signalError && !signals && <InlineAlert tone="danger">{signalError}</InlineAlert>}
     {!data && !error && <EmptyState state="loading" title="正在读取本轮结果…" />}
     {data && <>
       <p className={styles.muted}>本轮合格线 {data.settings.config.passScore} 分 · 专项配置第 {data.settings.version} 版{data.settings.config.requireCritical && " · 关键验收项需通过"}</p>
@@ -378,7 +531,7 @@ export function MoeBatchDetail({ batchId, backHref }: { batchId: string; backHre
         <div><strong>{data.counts.total}</strong><span>本轮题目（新题 {data.counts.new}，重跑 {data.counts.retry}）</span></div>
         <div><strong>{data.counts.passed}</strong><span>本轮达标</span></div>
         <div><strong>{data.counts.below}</strong><span>未达标</span></div>
-        <div><strong>{data.counts.failed + data.counts.unscored}</strong><span>失败或待核验</span></div>
+        <div><strong>{data.counts.failed + data.counts.unscored + data.counts.cancelled}</strong><span>失败、取消或待复核</span></div>
         {data.counts.pending > 0 && <div><strong>{data.counts.pending}</strong><span>本轮待完成</span></div>}
       </div>
       {!data.counts.total && <EmptyState state="empty" title="本轮没有待测题" description="新题和未达标题在标准确认后进入下一轮。" />}
@@ -390,23 +543,17 @@ export function MoeBatchDetail({ batchId, backHref }: { batchId: string; backHre
               <Link className={styles.title} href={questionHref(item, ownPath)} title={title}>{title}</Link>
               <p className={styles.muted}>{item.reason === "new" ? "首测" : "重跑"}{item.previousScore !== null && ` · 上次 ${item.previousScore} 分`}
                 {(item.outcome.repeatCount || 0) > 1 && ` · 同一验收项连续 ${item.outcome.repeatCount} 轮未通过`}</p>
-              {item.outcome.status !== "passed" && item.outcome.reason && <p className={styles.reason}>{item.outcome.issue && <strong>{item.outcome.issue} </strong>}{item.outcome.reason}</p>}
+              {item.outcome.status !== "passed" && item.outcome.reason && <p className={styles.reason}>{item.outcome.status === "below" && belowCauseText(item.outcome) && <strong className={styles.causeLabel}>{belowCauseText(item.outcome)}</strong>}{item.outcome.issue && <strong>{item.outcome.issue} </strong>}{item.outcome.reason}</p>}
               {item.outcome.status === "below" && item.outcome.suggestion && <p className={styles.reason}>{item.outcome.suggestion}</p>}
             </div>
-            <OutcomeLabel outcome={item.outcome} />
-            {item.outcome.runId && <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}`, ownPath)} className="secondary-button">查看运行</Link>}
+            <OutcomeLabel outcome={item.outcome} judges={item.judges} />
+            {item.outcome.runId && <>
+              {item.outcome.needsReview && <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}?review=1`, ownPath)} className="secondary-button">处理复核</Link>}
+              <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}`, ownPath)} className="secondary-button">查看运行</Link>
+            </>}
           </li>;
         })}
       </ul>
     </>}
-    {signals && <Dialog open onClose={() => setSignals(null)} title="训练建议预览" description={signals.note}
-      footer={<><Button variant="secondary" onClick={() => setSignals(null)}>关闭</Button><Button variant="primary" disabled={!signals.items.length} onClick={() => void copySignals()}>{copied ? "已复制" : "复制 JSON"}</Button></>}>
-      {signalError && <InlineAlert tone="danger">{signalError}</InlineAlert>}
-      {!signals.mappingReady && signals.items.length > 0 && <InlineAlert tone="warning">部分题目尚未配置平台算例或专家，预览中保留占位符；确认映射后再发送。</InlineAlert>}
-      {signals.items.length ? <ul className={styles.signalList}>{signals.items.map(item => <li className={styles.signalItem} key={item.questionId}>
-        <div className={styles.signalHead}><strong>{item.title}</strong><span className={styles.muted}>{item.payload.kind === "new_physics" ? "新增专家 · 首次提交" : `微调 · ${item.mappingReady ? "映射已配置" : "映射待配置"}`}</span></div>
-        <pre className={styles.signalJson}>{JSON.stringify(item.payload, null, 2)}</pre>
-      </li>)}</ul> : <EmptyState state="empty" title="没有需要发送的题目" description="只发送未达标的题目。" />}
-    </Dialog>}
   </div>;
 }
