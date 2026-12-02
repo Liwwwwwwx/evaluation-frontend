@@ -183,14 +183,15 @@ function OutcomeLabel({ outcome, retry = false, judges = null }: { outcome: Outc
   const showDuration = outcome.runId && outcome.timing !== undefined && !["not_run", "queued", "running", "scoring"].includes(outcome.status);
   const duration = showDuration ? formatRunTotalDuration(outcome.timing) : null;
   const ds = judgeTotal(judges?.deepSeekScore); const qw = judgeTotal(judges?.qwenScore);
+  const acceptedUncertain = outcome.reviewDecision === "accepted" && outcome.status === "unscored";
   return <div className={styles.rowStatus}>
     {judges && <span className={styles.judgeInline}>DS {ds ?? "—"} / QW {qw ?? "—"}</span>}
     <span className={styles.status} data-status={outcome.status}>
-      {!judges && (outcome.score === null ? "" : `${outcome.score} / 100${isReference ? "（参考）" : ""} · `)}{labels[outcome.status] || "状态未知"}
+      {!judges && (outcome.score === null ? "" : `${outcome.score} / 100${isReference ? "（参考）" : ""} · `)}{acceptedUncertain ? "已采信·待补证" : labels[outcome.status] || "状态未知"}
     </span>
     {showDuration && <span className={styles.muted}>{duration ? `总耗时 ${duration}` : "总耗时未记录"}</span>}
     {outcome.needsReview && <span className={styles.muted}>有复核项</span>}
-    {outcome.reviewDecision && <span className={styles.reviewTag}>{reviewLabels[outcome.reviewDecision] || "已复核"}</span>}
+    {outcome.reviewDecision && !acceptedUncertain && <span className={styles.reviewTag}>{reviewLabels[outcome.reviewDecision] || "已复核"}</span>}
     {retry && <span className={styles.muted}>待复测</span>}
   </div>;
 }
