@@ -32,20 +32,6 @@ function runTitle(question: string) {
   return chars.length > RUN_TITLE_MAX ? `${chars.slice(0, RUN_TITLE_MAX).join("")}…` : chars.join("");
 }
 
-const compactScoreStates: Record<string, string> = { pending: "评分中", ready: "已评分", failed: "评分失败", unavailable: "未配置", absent: "无评分", skipped: "不适用" };
-
-function compactJudgeScores(scores: unknown) {
-  const items = scores && typeof scores === "object" ? scores as Record<string, unknown> : {};
-  return [["DeepSeek", "deepSeekScore"], ["千问", "qwenScore"]].map(([name, key]) => {
-    const raw = items[key];
-    const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : null;
-    const quality = item?.quality && typeof item.quality === "object" ? item.quality as Record<string, unknown> : null;
-    const total = typeof quality?.total === "number" && Number.isFinite(quality.total) ? quality.total : null;
-    const reviewCount = Array.isArray(item?.reviewReasons) ? item.reviewReasons.length : 0;
-    return { name, key, total, status: typeof item?.status === "string" ? item.status : "", reviewCount };
-  });
-}
-
 const reviewDecisionOptions = [
   { value: "accepted", label: "采信自动结论（不覆盖）" },
   { value: "passed", label: "人工判定达标" },
@@ -150,11 +136,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
         {run.error && <p className="run-score-note">{run.error}</p>}
         {run.persistenceError && <p role="alert" className="run-score-note">评分保存失败，当前仅显示内存结果，请稍后重试读取。</p>}
         {run.scoreError && <p className="run-score-note">{run.scoreError}</p>}
-        {cleared ? <p className="run-score-note">本次评分已清除。</p> : uncertain && (["queued", "running"].includes(run.executionStatus || run.status) || !run.scores) ? <p className="run-score-note">当前没有可确认的评分结果。</p> : <div className="score-overview">{compactJudgeScores(run.scores).map(row => <div className="score-overview-row" key={row.key}>
-          <span className="score-overview-name">{row.name}</span>
-          <strong className="score-overview-value">{row.total === null ? (compactScoreStates[row.status] || "未评分") : `${row.total} / 100`}</strong>
-          {row.reviewCount > 0 && <span className="score-overview-review">需复核 {row.reviewCount}</span>}
-        </div>)}</div>}
+        {cleared ? <p className="run-score-note">本次评分已清除。</p> : uncertain && (["queued", "running"].includes(run.executionStatus || run.status) || !run.scores) ? <p className="run-score-note">当前没有可确认的评分结果。</p> : <UnifiedScores scores={run.scores} run={run.run} executionStatus={run.executionStatus} />}
       </aside>
     </div></div></div>
     <Dialog open={scoreDetailOpen} onClose={() => setScoreDetailOpen(false)} title="评分详情" description="完整查看评分、复核项和每轮依据"
