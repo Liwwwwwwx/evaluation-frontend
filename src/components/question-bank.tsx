@@ -13,11 +13,11 @@ import { copyText } from "@/lib/clipboard";
 import { appendFrom, listQuery } from "@/lib/navigation";
 import { isMoeQuestion, moeQuestionTitle, questionEditLimit } from "@/lib/moe-question";
 
-type Question = { id: string; question: string; domainKey?: string | null; serviceKey: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; taskType?: string | null; applicableServices?: string[] | null };
+type Question = { id: string; question: string; domainKey?: string | null; serviceKey: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; taskType?: string | null; applicableServices?: string[] | null; status?: string | null };
 type QuestionScoreRow = { questionId: string; datasetVersion: string; runId: string; serviceKey: string; startedAt?: string; scores: ScoreSummaryValue };
 type Draft = { domainKey?: string; serviceKey?: string; question: string };
 type RowMenu = { row: Question; top: number; left: number; trigger: HTMLButtonElement };
-type IconName = "search" | "close" | "trash" | "copy" | "chevron" | "more";
+type IconName = "search" | "close" | "trash" | "copy" | "chevron" | "more" | "restore";
 
 
 const pageSize = 20;
@@ -31,6 +31,7 @@ function Icon({ name }: { name: IconName }) {
     copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></>,
     chevron: <path d="m6 9 6 6 6-6" />,
     more: <><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" /></>,
+    restore: <><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v5h5" /></>,
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
@@ -130,14 +131,14 @@ function QuestionScores({ rows, state, listHref }: { rows: QuestionScoreRow[]; s
   </div>;
 }
 
-export function QuestionBank({ initialSource = "fixed", initialSearch = "", initialDomain = "", initialTestSet = "", initialPage = 1 }: { initialSource?: "fixed" | "random"; initialSearch?: string; initialDomain?: string; initialTestSet?: string; initialPage?: number }) {
+export function QuestionBank({ initialSource = "fixed", initialSearch = "", initialDomain = "", initialTestSet = "", initialPage = 1, initialStatus = "active" }: { initialSource?: "fixed" | "random"; initialSearch?: string; initialDomain?: string; initialTestSet?: string; initialPage?: number; initialStatus?: "active" | "retired" }) {
   const router = useRouter();
   const [scoreRows, setScoreRows] = useState<QuestionScoreRow[]>([]);
   const [scoresState, setScoresState] = useState("loading");
   const [quickBusy, setQuickBusy] = useState(false);
   const [rows, setRows] = useState<Question[]>([]); const [total, setTotal] = useState(0);
   const [source, setSource] = useState<"fixed" | "random">(initialSource); const [service, setService] = useState(initialDomain);
-  const [testSet, setTestSet] = useState(initialTestSet); const [testSets, setTestSets] = useState<{ name: string; count: number }[]>([]);
+  const [testSet, setTestSet] = useState(initialTestSet); const [status, setStatus] = useState<"active" | "retired">(initialStatus); const [testSets, setTestSets] = useState<{ name: string; count: number }[]>([]);
   const [input, setInput] = useState(initialSearch); const [search, setSearch] = useState(initialSearch.trim()); const [page, setPage] = useState(Math.max(0, initialPage - 1)); const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(true); const [error, setError] = useState("");
   const [write, setWrite] = useState(false); const [permissionReady, setPermissionReady] = useState(false); const [permissionError, setPermissionError] = useState("");
@@ -176,14 +177,14 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
 
   const load = useCallback(async () => {
     const request = ++requestId.current; setLoading(true); setError("");
-    const params = new URLSearchParams({ source, status: "active", limit: String(pageSize), offset: String(page * pageSize) });
+    const params = new URLSearchParams({ source, status, limit: String(pageSize), offset: String(page * pageSize) });
     if (service) params.set("domain", service); if (source === "fixed" && testSet) params.set("testSet", testSet); if (search) params.set("search", search);
     try { const data = await jsonRequest(`/api/question-bank/questions?${params}`); if (request !== requestId.current) return; if (!Array.isArray(data.items) || typeof data.total !== "number") throw new Error("题库数据格式异常，请稍后重试。"); setRows(data.items); setScoreRows([]); setScoresState("loading"); setTotal(data.total); }
     catch (err) { if (request === requestId.current) { setError(getMessage(err)); setRows([]); setTotal(0); } }
     finally { if (request === requestId.current) setLoading(false); }
-  }, [source, service, testSet, search, page]);
+  }, [source, service, testSet, search, status, page]);
   useEffect(() => { if (!permissionReady) return; const activeRequest = requestId; const timeout = setTimeout(() => void load(), 0); return () => { clearTimeout(timeout); activeRequest.current++; }; }, [load, permissionReady, tick]);
-  useEffect(() => { setSelected({}); }, [source, service, testSet, search, page]);
+  useEffect(() => { setSelected({}); }, [source, service, testSet, search, status, page]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -198,7 +199,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   const selectedRows = Object.values(selected);
   const allSelected = rows.length > 0 && rows.every((row) => Object.hasOwn(selected, rowKey(row)));
   const someSelected = rows.some((row) => Object.hasOwn(selected, rowKey(row)));
-  const listHref = `/question-bank${listQuery({ source: source === "random" ? "random" : undefined, q: search, domain: service, testSet, page: page > 0 ? page + 1 : undefined })}`;
+  const listHref = `/question-bank${listQuery({ source: source === "random" ? "random" : undefined, q: search, domain: service, testSet, status: status === "retired" ? "retired" : undefined, page: page > 0 ? page + 1 : undefined })}`;
   useEffect(() => {
     if (typeof window !== "undefined") window.history.replaceState(null, "", listHref);
   }, [listHref]);
@@ -283,6 +284,14 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     setDeleteError(`有 ${failed.length} 道题目未能停用：${failed[0].message}${failed.length > 1 ? " 请重试其余题目。" : ""}`);
     setConfirmRows(failed.map((item) => item.row));
     if (failed.length < target.length) { toast("success", `已停用 ${target.length - failed.length} 道题目。`); shiftPage(target.length - failed.length); }
+  }
+
+  async function restoreQuestion(row: Question) {
+    try {
+      await jsonRequest("/api/question-bank/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id, datasetVersion: row.datasetVersion }) });
+      toast("success", "已恢复题目。");
+      setTick((value) => value + 1);
+    } catch (err) { toast("error", getMessage(err)); }
   }
 
   async function prepareEvaluation(row: Question) {
@@ -392,6 +401,9 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
           onChange={(value) => { setTestSet(value); setPage(0); }}
           options={[{ value: "", label: testSets.length ? `全部测试集（${testSets.length}）` : "暂无测试集" }, ...testSets.map(set => ({ value: set.name, label: `${set.name}（${set.count}）` }))]}
         />}
+        {canManage && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatus(status === "retired" ? "active" : "retired"); setPage(0); }}>
+          {status === "retired" ? "返回有效题目" : "查看已停用"}
+        </Button>}
       </div>
     </div>
 
@@ -422,7 +434,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
             const key = rowKey(row); const checked = Object.hasOwn(selected, key);
             const title = isMoeQuestion(row) ? moeQuestionTitle(row.question, row.taskType) : row.question;
             return <tr key={key} className={checked ? "selected" : ""}>
-              {canManage && <td className="col-check"><Checkbox checked={checked} onChange={() => toggleRow(row)} aria-label={`选择题目：${title.slice(0, 24)}`} /></td>}
+              {canManage && status === "active" && <td className="col-check"><Checkbox checked={checked} onChange={() => toggleRow(row)} aria-label={`选择题目：${title.slice(0, 24)}`} /></td>}
               <td className="col-question"><button type="button" className="row-question" title={title} onClick={() => openDetail(row)}>{title}</button></td>
               <td className="col-service">{domainLabel(row)}{row.serviceKey && <> · 服务：{serviceNames[row.serviceKey] || row.serviceKey}</>}{row.testSet && <> · {row.testSet}</>}</td>
               <td className="col-time">{formatDate(row.createdAt)}</td>
@@ -451,10 +463,11 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       footer={detail ? <>
         <Button type="button" variant="secondary" onClick={() => setDetail(null)}>关闭</Button>
         <Button type="button" variant="secondary" onClick={() => void copyQuestion(detail.question)}><Icon name="copy" />复制题目</Button>
-        {!editMode && <Button type="button" variant="secondary" onClick={() => generateStandards(detail)}>生成测评标准</Button>}
-        {["fixed", "random"].includes(detail.sourceType) && !detail.criteria && (!detail.serviceKey || ["mission-material", "advanced_research", "literature", "literature-aircraft", "alpha-rsi", "alpha-combined-rsi"].includes(detail.serviceKey)) && !editMode && <Button type="button" variant="secondary" disabled={quickBusy} onClick={() => void prepareEvaluation(detail)}>{quickBusy ? "正在准备…" : isMoeQuestion(detail) ? "前往 MOE 专项" : "使用这道题测评"}</Button>}
-        {canManage && (editMode ? <Button type="button" variant="primary" disabled={editBusy} onClick={() => void saveEdit()}>{editBusy ? "保存中…" : "保存修改"}</Button> : <Button type="button" variant="secondary" disabled={domainBusy} onClick={() => setEditMode(true)}>编辑</Button>)}
-        {canManage && !editMode && <Button type="button" variant="danger" disabled={domainBusy} onClick={() => { setDetail(null); askDelete([detail]); }}>停用</Button>}
+        {!editMode && detail.status !== "retired" && <Button type="button" variant="secondary" onClick={() => generateStandards(detail)}>生成测评标准</Button>}
+        {["fixed", "random"].includes(detail.sourceType) && detail.status !== "retired" && !detail.criteria && (!detail.serviceKey || ["mission-material", "advanced_research", "literature", "literature-aircraft", "alpha-rsi", "alpha-combined-rsi"].includes(detail.serviceKey)) && !editMode && <Button type="button" variant="secondary" disabled={quickBusy} onClick={() => void prepareEvaluation(detail)}>{quickBusy ? "正在准备…" : isMoeQuestion(detail) ? "前往 MOE 专项" : "使用这道题测评"}</Button>}
+        {canManage && detail.status !== "retired" && (editMode ? <Button type="button" variant="primary" disabled={editBusy} onClick={() => void saveEdit()}>{editBusy ? "保存中…" : "保存修改"}</Button> : <Button type="button" variant="secondary" disabled={domainBusy} onClick={() => setEditMode(true)}>编辑</Button>)}
+        {canManage && !editMode && detail.status !== "retired" && <Button type="button" variant="danger" disabled={domainBusy} onClick={() => { setDetail(null); askDelete([detail]); }}>停用</Button>}
+        {canManage && detail.status === "retired" && <Button type="button" variant="primary" onClick={() => void restoreQuestion(detail)}>恢复</Button>}
       </> : undefined}
     >
       {detail && <>
@@ -550,9 +563,12 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
 
     {rowMenu && <div ref={rowMenuRef} className="run-action-menu" role="menu" style={{ top: rowMenu.top, left: rowMenu.left }}>
       <button type="button" className="run-action-item" role="menuitem" onClick={() => { closeRowMenu(); openDetail(rowMenu.row); }}><Icon name="search" /><span>查看详情</span></button>
-      <button type="button" className="run-action-item" role="menuitem" onClick={() => { const question = rowMenu.row.question; closeRowMenu(true); void copyQuestion(question); }}><Icon name="copy" /><span>复制题目</span></button>
-      <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); generateStandards(row); }}><Icon name="copy" /><span>生成测评标准</span></button>
-      {canManage && <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); askDelete([row]); }}><Icon name="trash" /><span>停用</span></button>}
+      {rowMenu.row.status === "retired" ? (canManage && <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); void restoreQuestion(row); }}><Icon name="restore" /><span>恢复题目</span></button>)
+        : <>
+          <button type="button" className="run-action-item" role="menuitem" onClick={() => { const question = rowMenu.row.question; closeRowMenu(true); void copyQuestion(question); }}><Icon name="copy" /><span>复制题目</span></button>
+          <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); generateStandards(row); }}><Icon name="copy" /><span>生成测评标准</span></button>
+          {canManage && <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); askDelete([row]); }}><Icon name="trash" /><span>停用</span></button>}
+        </>}
     </div>}
 
     <ToastStack toasts={toasts} onDismiss={dismissToast} />
