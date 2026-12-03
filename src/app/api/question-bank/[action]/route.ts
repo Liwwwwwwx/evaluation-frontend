@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { backendOrigin } from "@/lib/evaluation-auth-proxy";
 
-const methods: Record<string, string> = { access: "GET", questions: "GET", question: "GET", "test-sets": "GET", import: "POST", "random-save": "POST", generate: "POST", domain: "PUT", update: "PUT", delete: "DELETE", restore: "POST" };
+const methods: Record<string, string> = { access: "GET", "generation-services": "GET", questions: "GET", question: "GET", "test-sets": "GET", import: "POST", "random-save": "POST", generate: "POST", domain: "PUT", update: "PUT", delete: "DELETE", restore: "POST" };
 
 async function proxy(request: NextRequest, action: string) {
   if (!Object.hasOwn(methods, action) || request.method !== methods[action]) return NextResponse.json({ error: "Not found" }, { status: 404 });
