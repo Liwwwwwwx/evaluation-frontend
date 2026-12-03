@@ -15,6 +15,7 @@ import { evaluationServiceCatalog, historicalServiceLabels } from "@/lib/evaluat
 type HistoryItem = {
   id: string;
   serviceKey?: string | null;
+  serviceLabel?: string;
   question: string;
   title?: string | null;
   status: string;
@@ -48,9 +49,9 @@ function statusClass(status: string) {
 
 const activeStatusLabels: Record<string, string> = { queued: "排队中", running: "运行中", scoring: "评分中" };
 
-function serviceLabels(key?: string | null) {
+function serviceLabels(key?: string | null, label?: string) {
   const normalized = typeof key === "string" ? key.trim() : "";
-  const full = evaluationServiceCatalog.find(item => item.key === normalized)?.label || historicalServiceLabels[normalized] || normalized || "服务未知";
+  const full = label || evaluationServiceCatalog.find(item => item.key === normalized)?.label || historicalServiceLabels[normalized] || normalized || "服务未知";
   return { full, short: full };
 }
 
@@ -116,7 +117,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
               {group.items.map((item) => {
                 const uncertain = isUncertainRun(item.status, item.recoveryState);
                 const activeLabel = uncertain ? "状态待确认" : activeStatusLabels[item.status];
-                const service = serviceLabels(item.serviceKey);
+                const service = serviceLabels(item.serviceKey, item.serviceLabel);
                 return <div key={item.id} className={`chat-item-row${item.id === activeId ? " active" : ""}`} data-running={!uncertain && item.status === "running" ? "true" : undefined}>
                   <Link
                     className="chat-item"
@@ -182,7 +183,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
       const timeout = setTimeout(() => controller.abort(), 15000);
       fetch("/api/evaluation/unified/history", { cache: "no-store", signal: controller.signal })
         .then(async (response) => { if (response.status === 404 || response.status === 503) { const fallback = await fetch("/api/evaluation/unified/runs?origin=manual&page=1&pageSize=50", { cache: "no-store", signal: controller.signal }); if (!fallback.ok) throw new Error("加载失败"); return { ...await fallback.json(), storageReady: false, canManage: false }; } if (!response.ok) throw new Error("加载失败"); return response.json(); })
-        .then((value) => { if (active && request === historyRequest.current) { if (!Array.isArray(value.items)) throw new Error("格式异常"); const next = value.items.map((item: { runId: string; serviceKey?: string | null; question: string; title?: string | null; status: string; recoveryState?: string; startedAt: string | null; comparisonGroupId?: string | null }) => ({ id: item.runId, serviceKey: typeof item.serviceKey === "string" ? item.serviceKey : null, question: item.question, title: item.title, status: item.status, recoveryState: item.recoveryState, startedAt: item.startedAt, comparisonGroupId: item.comparisonGroupId })); setItems(mergeHistoryStatuses(next, statusUpdates.current, sequence)); for (const [id, update] of statusUpdates.current) if (update.sequence <= sequence) statusUpdates.current.delete(id); setHistoryReady(value.storageReady === true); setCanManageHistory(value.canManage === true); setHistoryError(""); } })
+        .then((value) => { if (active && request === historyRequest.current) { if (!Array.isArray(value.items)) throw new Error("格式异常"); const next = value.items.map((item: { runId: string; serviceKey?: string | null; serviceLabel?: string; question: string; title?: string | null; status: string; recoveryState?: string; startedAt: string | null; comparisonGroupId?: string | null }) => ({ id: item.runId, serviceLabel: item.serviceLabel, serviceKey: typeof item.serviceKey === "string" ? item.serviceKey : null, question: item.question, title: item.title, status: item.status, recoveryState: item.recoveryState, startedAt: item.startedAt, comparisonGroupId: item.comparisonGroupId })); setItems(mergeHistoryStatuses(next, statusUpdates.current, sequence)); for (const [id, update] of statusUpdates.current) if (update.sequence <= sequence) statusUpdates.current.delete(id); setHistoryReady(value.storageReady === true); setCanManageHistory(value.canManage === true); setHistoryError(""); } })
         .catch(() => { if (active && request === historyRequest.current) setHistoryError("无法读取对话记录，请稍后重试。"); })
         .finally(() => { clearTimeout(timeout); pending.delete(controller); });
     };
@@ -266,7 +267,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
           <button type="button" className="icon-button" aria-label="打开运行历史" onClick={() => drawer.current?.showModal()}>
             <Icon name="menu" />
           </button>
-          <span>{isEvaluate ? "新建测评" : pathname === "/" ? "评测工作台" : pathname === "/moe" || pathname.startsWith("/moe/") ? "MOE 专项" : pathname.startsWith("/daily-reports") ? "测评日报" : pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") ? "测评批次" : pathname.startsWith("/question-bank") ? "题库" : pathname === "/scoring-usage" ? "评分用量" : pathname === "/accounts" ? "用户管理" : pathname === "/service-settings" ? "测评服务" : pathname === "/standards" || pathname === "/scoring-rules" ? "测评助手" : pathname.startsWith("/compare") ? "对比测评" : "运行记录"}</span>
+          <span>{isEvaluate ? "新建测评" : pathname === "/" ? "评测工作台" : pathname === "/moe" || pathname.startsWith("/moe/") ? "MOE 专项" : pathname.startsWith("/daily-reports") ? "测评日报" : pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") ? "测评批次" : pathname.startsWith("/question-bank") ? "题库" : pathname === "/scoring-usage" ? "评分用量" : pathname === "/accounts" ? "用户管理" : pathname === "/service-settings" ? "测评服务" : pathname === "/email-settings" ? "邮件配置" : pathname === "/standards" || pathname === "/scoring-rules" ? "测评助手" : pathname.startsWith("/compare") ? "对比测评" : "运行记录"}</span>
         </div>
         {children}
       </div>
