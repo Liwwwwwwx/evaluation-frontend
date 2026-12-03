@@ -3,6 +3,12 @@
 .header, .toolbar, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .header, .toolbar { justify-content: space-between; }
 .header { gap: 16px; }
+.headingLinks { display: flex; align-items: center; flex-wrap: wrap; gap: 0 20px; }
+.approvalLink { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding-inline: 8px; border-radius: var(--radius-sm); color: var(--color-fg-muted); font-size: 13px; font-weight: 550; text-decoration: none; }
+.approvalLink svg { width: 14px; height: 14px; }
+.approvalLink:hover, .approvalLink:focus-visible { background: var(--color-bg-hover); color: var(--color-fg); text-decoration: none; }
+.approvalLink:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (pointer: coarse), (max-width: 767px) { .approvalLink { min-height: 44px; } }
 .header h1 { font-size: 28px; font-weight: 600; line-height: 36px; margin: 0; }
 .header p, .muted { margin: 0; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
 .header .byline { margin-top: 4px; overflow-wrap: anywhere; }
@@ -19,28 +25,37 @@
 .row { min-width: 0; padding: 16px 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .row + .row { border-top: 1px solid var(--color-border); }
 .cardGrid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 16px; margin: 0; padding: 0; }
-.questionCard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg-subtle); }
-.questionCardHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
-.questionCardTitle { display: grid; gap: 4px; min-width: 0; }
+.questionCard {
+  display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; min-width: 0;
+  padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg-subtle);
+}
+.cardScores { grid-row: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.cardJudge {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-width: 0;
+  padding: 9px clamp(8px, 1vw, 12px); border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg);
+}
+.questionCard > .muted { grid-row: 3; margin-top: 8px; }
+.judgeHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 5px; min-height: 24px; font-size: 12px; color: var(--color-fg-muted); }
+.cardScoreValue { font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cardScoreValue small { font-size: 12px; font-weight: 400; color: var(--color-fg-muted); }
+.cardScoreState { font-size: 13px; line-height: 26px; color: var(--color-fg-muted); }
+.cardScoreState[data-failed="true"] { color: var(--color-warning); }
+.scoreStateRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.scoreStateRow > [role="alert"] { flex-basis: 100%; }
+.retryScore { position: relative; display: inline-flex; align-items: center; gap: 3px; padding: 0; min-height: 26px; border: 0; background: transparent; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; cursor: pointer; }
+.retryScore svg { width: 13px; height: 13px; flex: none; }
+.retryScore:hover:not(:disabled), .retryScore:focus-visible { color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; }
+.retryScore:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+@media (pointer: coarse), (max-width: 767px) { .retryScore::after { content: ""; position: absolute; inset: -9px -2px; } }
+.retryScore:disabled { opacity: .65; cursor: default; }
+.questionCardHead { grid-row: 1; padding-bottom: 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
 .conclusion { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-info) 14%, transparent); color: var(--color-info); font-size: 12px; line-height: 22px; white-space: nowrap; }
-.conclusionWrap { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .reviewTag { flex: none; color: var(--color-fg-muted); font-size: 11.5px; line-height: 18px; white-space: nowrap; }
 .conclusion[data-status="passed"] { background: color-mix(in srgb, var(--color-success) 14%, transparent); color: var(--color-success); }
 .conclusion[data-status="below"], .conclusion[data-status="unscored"], .conclusion[data-status="needs_standard"] { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
 .conclusion[data-status="failed"] { background: color-mix(in srgb, var(--color-danger) 14%, transparent); color: var(--color-danger); }
 .conclusion[data-status="cancelled"] { background: var(--color-bg-selected); color: var(--color-fg-muted); }
-.judgeGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; min-width: 0; }
-.judgeCard { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); }
-.judgeName { color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
-.judgeScore { font-size: 20px; line-height: 28px; font-variant-numeric: tabular-nums; }
-.judgeMeta { color: var(--color-fg-muted); font-size: 11.5px; line-height: 16px; }
-.cardReason { margin: 0; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .causeLabel { color: var(--color-warning); font-weight: 600; }
-.historyBlock { display: grid; gap: 6px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--color-border); }
-.historyHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
-.historyHeadRight { display: flex; align-items: center; gap: 8px; }
-.historyAll { color: var(--color-accent); font-size: 11.5px; }
-.historyAll:hover { text-decoration: underline; }
 .cardMenu { position: relative; flex: none; }
 .cardMenuButton { position: relative; min-width: 32px; height: 32px; display: grid; place-items: center; padding: 0 8px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-fg-muted); font-weight: 600; letter-spacing: 1px; }
 .cardMenuButton::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; }
@@ -49,31 +64,18 @@
 .cardMenuItem { display: flex; align-items: center; min-height: 34px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--color-fg); font-size: 13px; line-height: 20px; text-align: left; white-space: nowrap; }
 .cardMenuItem:hover:not(:disabled) { background: var(--color-bg-hover); }
 .cardMenuDanger { color: var(--color-danger) !important; }
-.retryTag { color: var(--color-warning); font-size: 11.5px; }
-.historyList { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; }
-.historyItem { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border-radius: 6px; color: var(--color-fg-muted); font-size: 11.5px; line-height: 16px; }
-.historyItem[data-current="true"] { background: var(--color-bg-selected); color: var(--color-fg); }
-.historyDot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-fg-subtle); }
-.historyDot[data-tone="success"] { background: var(--color-success); }
-.historyDot[data-tone="warning"] { background: var(--color-warning); }
-.historyDot[data-tone="danger"] { background: var(--color-danger); }
-.historyDot[data-tone="info"] { background: var(--color-info); }
-.historyTime { flex: 0 0 66px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.historyScore { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.historyStatus { flex: none; white-space: nowrap; }
-.historyStatus[data-tone="success"] { color: var(--color-success); }
-.historyStatus[data-tone="warning"] { color: var(--color-warning); }
-.historyStatus[data-tone="danger"] { color: var(--color-danger); }
-.historyStatus[data-tone="info"] { color: var(--color-info); }
-.historyStatus[data-tone="muted"] { color: var(--color-fg-subtle); }
-.questionCardFoot { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; }
-.questionCardFoot > .cardMeta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.questionCardFoot { grid-row: 4; align-self: end; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 8px; }
+.recordsLink { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding-inline-end: 8px; color: var(--color-fg-muted); font-size: 13px; text-decoration: none; }
+.recordsLink svg { transform: rotate(180deg); }
+.recordsLink:hover, .recordsLink:focus-visible { color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; }
+.recordsLink:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+@media (pointer: coarse), (max-width: 767px) { .recordsLink { min-height: 44px; } }
 .cardMenuNode { display: block; }
 .rowInfo { flex: 1 1 270px; min-width: 0; display: grid; gap: 4px; }
 .rowInfo .muted { overflow-wrap: anywhere; }
-.questionPreview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 0; font-size: 14px; line-height: 21px; color: var(--color-fg-muted); }
 .rowStatus { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .title { min-width: 0; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-fg); font-size: 14px; line-height: 22px; font-weight: 600; }
+.title.cardTitle { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: anywhere; font-size: 15px; }
 .title:hover { color: var(--color-accent); }
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .judgeInline { color: var(--color-fg); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -136,3 +138,5 @@
 }
 
 .batchActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+.approvalText { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

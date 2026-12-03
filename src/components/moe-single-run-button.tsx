@@ -3,12 +3,13 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, InlineAlert } from "@/components/ui";
+import { RunActionIcon } from "@/components/ui/icons";
 import { appendFrom } from "@/lib/navigation";
 import { createRequestKey } from "@/lib/request-key";
 
-type Props = { questionId: string; datasetVersion: string; title: string; from: string; disabledReason?: string; onRefresh?: () => void; triggerClassName?: string };
+type Props = { questionId: string; datasetVersion: string; title: string; from: string; disabledReason?: string; onRefresh?: () => void; triggerClassName?: string; inDetailMenu?: boolean };
 
-export function MoeSingleRunButton({ questionId, datasetVersion, title, from, disabledReason, onRefresh, triggerClassName }: Props) {
+export function MoeSingleRunButton({ questionId, datasetVersion, title, from, disabledReason, onRefresh, triggerClassName, inDetailMenu }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [navigating, startTransition] = useTransition();
@@ -49,9 +50,9 @@ export function MoeSingleRunButton({ questionId, datasetVersion, title, from, di
       setBusy(false);
     }
   }
-  if (triggerClassName) return <>
-    <button type="button" role="menuitem" className={triggerClassName} aria-label={`单题测评 · ${title}`} title={disabledReason}
-      disabled={Boolean(disabledReason) || busy || navigating} onClick={() => void launch()}>{busy || navigating ? "提交中…" : "单题测评"}</button>
+  if (triggerClassName || inDetailMenu) return <>
+    <button type="button" role={inDetailMenu ? undefined : "menuitem"} className={triggerClassName || "run-action-item"} aria-label={`单题测评 · ${title}`} title={disabledReason}
+      disabled={Boolean(disabledReason) || busy || navigating} onClick={() => void launch()}>{inDetailMenu && <RunActionIcon action="rerun" />}{busy || navigating ? "提交中…" : "单题测评"}</button>
     {error && <InlineAlert tone="danger">{error}</InlineAlert>}
   </>;
   return <div>

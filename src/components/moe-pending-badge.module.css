@@ -1,0 +1,8 @@
+.badge {
+  display: inline-flex; flex: none; align-items: center; gap: 4px;
+  padding-inline: 5px; min-width: 17px; min-height: 18px; justify-content: center;
+  border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  color: var(--color-fg-muted); font-size: 12px; font-weight: 550; line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.badge[data-pending="true"]::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--color-danger); }
