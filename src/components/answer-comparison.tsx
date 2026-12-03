@@ -51,17 +51,16 @@ export function AnswerComparison({ runId, backHref }: { runId: string; backHref:
   }
 
   const startButton = result?.canStart
-    ? <Button variant="primary" loading={sending} onClick={() => void start()}>{result.status === "failed" ? "继续对比" : "开始同题对比"}</Button>
+    ? <Button variant="primary" loading={sending} onClick={() => void start()}>{result.status === "failed" ? "继续对比" : "开始对比"}</Button>
     : null;
   const hasJudgment = !!result?.rows?.some(row => Object.keys(row.judges || {}).length);
   const showReport = !!result?.rows?.length && (result.status === "done" || result.status === "failed" || hasJudgment);
 
   return <div className={styles.page}>
     <div className={styles.inner}>
-      <div className={styles.backRow}><BackLink href={backHref}>返回运行详情</BackLink></div>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>单题评测 · 同题回答对比</p>
-        <h1>同题回答对比</h1>
+        <p className={styles.eyebrow}>单题评测</p>
+        <div className={styles.heading}><BackLink href={backHref}>返回运行详情</BackLink><h1>对比模型回答</h1></div>
         <p className={styles.meta}>产品回答与两位外部模型 · 两位评委独立评分 · {result ? statusLabels[result.status] : "正在读取"}</p>
       </header>
 

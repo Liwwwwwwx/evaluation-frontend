@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-gate";
-import { Button, EmptyState, Input, Pagination } from "@/components/ui";
+import { BackButton, Button, EmptyState, Input, Pagination } from "@/components/ui";
 import { evaluationServiceCatalog, historicalServiceLabels } from "@/lib/evaluation-services";
 import { formatScoringCost, formatScoringTokens, type ScoringUsage } from "@/lib/scoring-usage";
 import styles from "./account-manager.module.css";
@@ -61,7 +61,7 @@ export function ScoringUsageReport() {
     <header className={styles.header}><div>
       <h1>{actor ? actorName(actor) + "的评分明细" : "评分用量"}</h1>
       <p className={styles.description}>统计启用后的评分清单、评委调用及重试，日期按北京时间筛选。费用按调用时保存的参考单价估算，DeepSeek 区分高峰与空闲时段，节假日及账户优惠以实际账单为准。</p>
-    </div>{actor && <Button onClick={() => select(null)}>返回按人汇总</Button>}</header>
+    </div>{actor && <BackButton onClick={() => select(null)}>返回按人汇总</BackButton>}</header>
     <section className={styles.section}>
       <div className={styles.usageFilters}>
         <Input label="开始日期" type="date" value={from} max={to || undefined} onChange={e => { setFrom(e.target.value); setPage(1); }} />
