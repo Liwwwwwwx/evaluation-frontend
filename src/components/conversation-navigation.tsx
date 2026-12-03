@@ -50,9 +50,10 @@ export function ConversationNavigation({ history, entries }: Props) {
     const node = history.current;
     const target = node?.querySelector<HTMLElement>(`[data-conversation-turn="${index}"]`);
     if (!node || !target) return;
-    node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top;
+    const top = node.scrollTop + target.getBoundingClientRect().top - node.getBoundingClientRect().top;
+    node.scrollTo({ top });
     // 末尾的短轮次可能无法滚到顶部，仍标记用户实际选择的轮次。
-    jumpPosition.current = { index, top: node.scrollTop };
+    jumpPosition.current = { index, top };
     setActive(index);
     target.focus({ preventScroll: true });
     setPreview(null);
