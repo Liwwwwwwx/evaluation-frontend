@@ -131,38 +131,27 @@
 }
 
 /* BackLink */
-.backLink {
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
-  color: var(--color-fg-muted);
-  font-size: 13px;
-  line-height: 20px;
-  text-decoration: none;
-  white-space: nowrap;
-  -webkit-tap-highlight-color: transparent;
-  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-}
-
-.backLink > svg {
-  width: 16px;
-  height: 16px;
+.roundIconButton {
+  display: inline-grid;
+  place-items: center;
   flex: none;
-}
-
-.backLink:hover {
-  background: var(--color-bg-hover);
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg);
   color: var(--color-fg);
   text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
 
-.backLink:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
+.roundIconButton > svg { width: 18px; height: 18px; }
+.roundIconButton:not(:disabled):hover { background: var(--color-bg-hover); border-color: var(--color-fg-muted); }
+.roundIconButton:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.roundIconButton:disabled { opacity: .55; cursor: default; }
+@media (pointer: coarse) { .roundIconButton { width: 44px; height: 44px; } }
 
 /* Select */
 .selectField {

@@ -41,7 +41,7 @@ export function Tabs({ items, value, onChange, variant = "underline", ariaLabel,
     buttons.current[nextIndex]?.focus();
   }
 
-  return <div className={[styles.tabs, className].filter(Boolean).join(" ")} data-variant={variant} data-bordered={bordered || undefined} role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
+  return <div className={[styles.tabs, className].filter(Boolean).join(" ")} data-variant={variant} data-bordered={bordered} role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
     {items.map((item, index) => {
       const selected = item.value === value;
       return <button
