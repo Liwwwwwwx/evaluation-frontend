@@ -84,6 +84,6 @@ export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly =
     {confirmation?.state === "pending" && <p className="run-score-note" role="status">结果待确认。15 分钟时服务仍有排队或计算进度，平台会按原任务 ID 继续查询。</p>}
     {confirmation?.state === "confirmed" && <p className="run-score-note" role="status">已取回原任务结果。材料服务的验证结论为<strong>{verificationLabels[text(confirmation.verification)]}</strong>。</p>}
     {!confirmation && nativeStatus && <p className="run-score-note">服务结果：{resultStates[nativeStatus] || nativeStatus}。这是服务自报状态。</p>}
-    <StructuredOutcomes details={details} runId={runId} />
+    <StructuredOutcomes details={details} />
   </div>;
 }

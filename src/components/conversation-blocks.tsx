@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { createContext, useId, useMemo, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 
 type Event = Record<string, unknown>;
 
 const statusNames: Record<string, string> = {
   running: "运行中",
+  interrupted: "已中断",
   unknown: "状态待确认",
   success: "完成",
   warning: "需留意",
@@ -29,10 +30,11 @@ function StatusIcon({ status }: { status: string }) {
   if (status === "success") return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" /></svg>;
   if (status === "warning") return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 8v4" /><path d="M12 16h.01" /></svg>;
   if (status === "failed" || status === "error") return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>;
+  if (status === "interrupted") return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="8" width="8" height="8" rx="1.5" /></svg>;
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>;
 }
 
-function Step({ step, uncertain = false }: { step: Event; uncertain?: boolean }) {
+function Step({ step, uncertain = false, live = true }: { step: Event; uncertain?: boolean; live?: boolean }) {
   const detailId = useId();
   const [expanded, setExpanded] = useState(false);
   const title = text(step.title).trim() || "处理步骤";
@@ -40,18 +42,17 @@ function Step({ step, uncertain = false }: { step: Event; uncertain?: boolean })
   const metrics = list(step.metrics);
   const summary = detail || metrics.map((metric) => [text(metric.label), text(metric.value), text(metric.unit)].filter(Boolean).join(" ")).join(" · ");
   const storedStatus = text(step.status).trim() || "unknown";
-  const status = uncertain && storedStatus === "running" ? "unknown" : storedStatus;
+  const status = uncertain && storedStatus === "running" ? "unknown" : storedStatus === "running" && !live ? "interrupted" : storedStatus;
   const hasDetail = Boolean(detail || metrics.length);
   const head = <>
     <span className={`conversation-step-icon status-${status}`} aria-hidden="true"><StatusIcon status={status} /></span>
     <span className="conversation-step-title">{title}</span>
     {summary && <span className="conversation-step-preview">{summary}</span>}
     <span className="conversation-step-status">{statusNames[status] || "状态未知"}</span>
-    {hasDetail && <svg className="conversation-step-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>}
   </>;
   return <div className={`conversation-step tone-${status}`}>
     {hasDetail
-      ? <button type="button" className="conversation-step-row" aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded((value) => !value)}>{head}</button>
+      ? <button type="button" data-disclosure-trigger="" className="conversation-step-row" aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded((value) => !value)}>{head}</button>
       : <div className="conversation-step-row">{head}</div>}
     {expanded && hasDetail && <div id={detailId} className="conversation-step-detail">
       {detail && <div className="conversation-step-detail-text">{detail}</div>}
@@ -60,10 +61,10 @@ function Step({ step, uncertain = false }: { step: Event; uncertain?: boolean })
   </div>;
 }
 
-export function InlineProcess({ steps, uncertain = false }: { steps: Event[]; uncertain?: boolean }) {
+export function InlineProcess({ steps, uncertain = false, live = true }: { steps: Event[]; uncertain?: boolean; live?: boolean }) {
   if (!steps.length) return null;
   return <section className="conversation-steps" aria-label="处理过程">
-    {steps.map((step, index) => <Step key={text(step.step_id) || String(index)} step={step} uncertain={uncertain} />)}
+    {steps.map((step, index) => <Step key={text(step.step_id) || String(index)} step={step} uncertain={uncertain} live={live} />)}
   </section>;
 }
 
@@ -79,11 +80,10 @@ export function TeamOutputBlock({ event, live, uncertain = false }: { event: Eve
   const callSeq = typeof event.call_seq === "number" && event.call_seq > 1 ? ` · 第 ${event.call_seq} 次` : "";
   const label = settled ? (uncertain ? "状态待确认" : "已结束") : status === "running" ? "生成中" : statusNames[status] || "状态未知";
   return <section className={`conversation-output${streaming ? " is-live" : ""}`} aria-label="团队输出">
-    <button type="button" className="conversation-output-head" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+    <button type="button" data-disclosure-trigger="" className="conversation-output-head" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
       <span className="conversation-output-source">团队输出 · {text(team.name) || "未命名团队"}{callSeq}</span>
       <span className="conversation-output-status" data-status={settled ? "settled" : status}>{streaming && <span className="conversation-output-dot" aria-hidden="true" />}{label}</span>
       {elapsed && <span className="conversation-output-elapsed">{elapsed}</span>}
-      <svg className="conversation-output-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     {body && <div className="conversation-output-body" hidden={!expanded}>
       {event.fence_risk === true ? <pre>{body}</pre> : <AnswerMarkdown content={body} streaming={streaming} breaks />}
@@ -91,7 +91,9 @@ export function TeamOutputBlock({ event, live, uncertain = false }: { event: Eve
   </section>;
 }
 
-export function RecommendationCard({ title, items }: { title: string; items: Event[] }) {
+export const FollowupDraftContext = createContext<((prompt: string) => void) | undefined>(undefined);
+
+export function RecommendationCard({ title, items, onSelect }: { title: string; items: Event[]; onSelect?: (prompt: string) => void }) {
   const list = items.filter((item) => text(item.text || item.question).trim().length > 0);
   if (!list.length) return null;
   return <section className="conversation-recommendation" aria-label={title}>
@@ -103,11 +105,15 @@ export function RecommendationCard({ title, items }: { title: string; items: Eve
     <div className="conversation-recommendation-list">
       {list.map((item, index) => {
         const body = text(item.text) || text(item.question);
-        const prompt = text(item.prompt);
-        return <div className="conversation-recommendation-item" key={`${text(item.id) || index}`}>
+        const prompt = text(item.prompt).trim();
+        const key = text(item.id) || index;
+        const content = <>
           <span className="conversation-recommendation-index" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
           <span className="conversation-recommendation-body"><span className="conversation-recommendation-text">{body}</span>{prompt && prompt !== body && <span className="conversation-recommendation-prompt">{prompt}</span>}</span>
-        </div>;
+        </>;
+        return onSelect
+          ? <button key={key} type="button" className="conversation-recommendation-item" title="填入追问框" onClick={() => onSelect(prompt || body.trim())}>{content}</button>
+          : <div key={key} className="conversation-recommendation-item">{content}</div>;
       })}
     </div>
   </section>;

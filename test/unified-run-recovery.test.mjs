@@ -30,6 +30,25 @@ test('重新测评提交不确定时沿用原键，成功后刷新不会重复�
   assert.equal(await requestRerun(id,{storage,request}), '22222222-2222-4222-8222-222222222222');
   assert.equal(keys.length,2);
 });
+test('Physics MoE 行内重跑按题目版本走单题入口，同一条记录重试只创建一次', async () => {
+  const storage = memoryStorage();
+  const moeTarget = { questionId: 'chip', datasetVersion: 'v2' };
+  const nextId = '22222222-2222-4222-8222-222222222222';
+  const keys = [];
+  const request = async (url, init) => {
+    assert.equal(url, '/api/evaluation/unified/moe/single-runs');
+    assert.deepEqual(JSON.parse(init.body), moeTarget);
+    keys.push(init.headers['Idempotency-Key']);
+    if (keys.length === 1) throw Error('断网');
+    return Response.json({ runId: nextId });
+  };
+  await assert.rejects(requestRerun(id, { storage, request, moeTarget }), /断网/);
+  assert.equal(await requestRerun(id, { storage, request, moeTarget }), nextId);
+  assert.equal(await requestRerun(id, { storage, request, moeTarget }), nextId);
+  assert.equal(keys.length, 2);
+  assert.ok(keys[0] && keys[0] === keys[1]);
+});
+
 test('重新测评明确拒绝不保留首次请求，未知结果与损坏状态不能换键重发', async () => {
   const storage=memoryStorage();
   await assert.rejects(requestRerun(id,{storage,request:async()=>Response.json({error:'无权限'},{status:403})}), /无权限/);

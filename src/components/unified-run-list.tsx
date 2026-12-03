@@ -2,7 +2,9 @@
 import { createRequestKey } from "@/lib/request-key";
 import { copyText } from "@/lib/clipboard";
 
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { RunRecordActions } from "@/components/run-record-actions";
+import { RunActionIcon } from "@/components/ui/icons";
 import { ScoreSummary, type ScoreSummaryValue } from "@/components/score-summary";
 import { Button, Checkbox, ConfirmDialog, EmptyState, Pagination, StatusDot, ToastStack, useToasts, type StatusTone, type ToastTone } from "@/components/ui";
 import { questionDomains } from "@/lib/question-domains";
@@ -11,8 +13,7 @@ import { isUncertainRun, runStatusLabel } from "@/lib/run-status";
 import { appendFrom } from "@/lib/navigation";
 import Link from "next/link";
 
-type Run = { runId: string; serviceKey: string; origin: string; question: string; status: string; recoveryState?: string; startedAt: string | null; domainKey?: string | null; comparisonGroupId?: string | null; canRescore?: boolean; scores?: ScoreSummaryValue };
-type MenuState = { run: Run; top: number; left: number; trigger: HTMLButtonElement };
+type Run = { runId: string; serviceLabel?: string; serviceKey: string; origin: string; question: string; status: string; recoveryState?: string; startedAt: string | null; domainKey?: string | null; comparisonGroupId?: string | null; questionId?: string | null; datasetVersion?: string | null; scores?: ScoreSummaryValue };
 const names: Record<string, string> = { "mission-material": "Mission 主服务", advanced_research: "Mission 高级研究", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI", alloy: "合金材料", literature: "文献检索", "literature-aircraft": "航空文献", synthesis: "合成制备", "new-material": "新材料", "new-material-rsi": "新材料 RSI", "physics-moe": "Physics MoE" };
 const origins: Record<string, string> = { manual: "人工对话", automation: "自动化", legacy: "其他入口" };
 const domainOptions: [string, string][] = [["", "全部领域"], ["unclassified", "未分类"], ...Object.entries(questionDomains)];
@@ -30,9 +31,9 @@ function statusTone(status: string): StatusTone {
 }
 function domainLabel(key?: string | null) { return questionDomains[key || ""] || "未分类"; }
 
-function RunRow({ run, menuOpen, onMenu, listHref, selectable, selected, onSelect }: { run: Run; menuOpen: boolean; onMenu: (event: ReactMouseEvent<HTMLButtonElement>, run: Run) => void; listHref: string; selectable: boolean; selected: boolean; onSelect: (run: Run) => void }) {
+function RunRow({ run, children, listHref, selectable, selected, onSelect }: { run: Run; children: ReactNode; listHref: string; selectable: boolean; selected: boolean; onSelect: (run: Run) => void }) {
   const started = dateLabel(run.startedAt);
-  const service = names[run.serviceKey] || run.serviceKey;
+  const service = run.serviceLabel || names[run.serviceKey] || run.serviceKey;
   const origin = origins[run.origin] || "未知";
   const uncertain = isUncertainRun(run.status, run.recoveryState);
   const status = runStatusLabel(run.status, run.recoveryState);
@@ -47,11 +48,7 @@ function RunRow({ run, menuOpen, onMenu, listHref, selectable, selected, onSelec
     <span className="run-row-status"><StatusDot tone={uncertain ? "neutral" : statusTone(run.status)}>{status}</StatusDot></span>
     <span className="run-row-score"><ScoreSummary scores={run.scores} /></span>
     <time className="run-row-time" dateTime={run.startedAt || undefined}>{started}</time>
-    <span className="run-row-actions">
-      <button type="button" className="run-action-button" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={`更多操作：${run.question}`} onClick={(event) => onMenu(event, run)}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
-      </button>
-    </span>
+    <div className="run-row-actions">{children}</div>
   </li>;
 }
 
@@ -67,15 +64,12 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
   const [retry, setRetry] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [menu, setMenu] = useState<MenuState | null>(null);
-  const [rescoring, setRescoring] = useState<string | null>(null);
   const [selected, setSelected] = useState<Record<string, Run>>({});
   const [hideTarget, setHideTarget] = useState<Run[] | null>(null);
   const [hiding, setHiding] = useState(false);
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const filterRef = useRef<HTMLDivElement>(null);
   const filterButton = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const firstQuery = useRef(true);
   useEffect(() => {
     if (firstQuery.current) { firstQuery.current = false; return; }
@@ -118,25 +112,17 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
     document.addEventListener("keydown", onKeyDown);
     return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
   }, [filterOpen]);
+  const hasMoeRuns = data?.items.some(run => run.serviceKey === "physics-moe") === true;
+  const [canRunMoe, setCanRunMoe] = useState(false);
   useEffect(() => {
-    if (!menu) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (menuRef.current?.contains(target as Node) || target?.closest?.(".run-row-actions")) return;
-      setMenu(null);
-    };
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); const trigger = menu.trigger; setMenu(null); trigger.focus(); } };
-    const onScroll = () => setMenu(null);
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", onScroll, true);
-    return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); window.removeEventListener("scroll", onScroll, true); };
-  }, [menu]);
-  useEffect(() => {
-    if (!menu) return;
-    const frame = requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [menu]);
+    if (!hasMoeRuns) return;
+    const controller = new AbortController();
+    fetch("/api/question-bank/access", { cache: "no-store", signal: controller.signal })
+      .then(async response => response.ok && (await response.json()).access?.canRunMoe === true)
+      .then(allowed => { if (!controller.signal.aborted) setCanRunMoe(allowed); })
+      .catch(() => { if (!controller.signal.aborted) setCanRunMoe(false); });
+    return () => controller.abort();
+  }, [hasMoeRuns]);
   const pages = Math.max(1, Math.ceil((data?.total || 0) / 20));
   const filtersActive = Boolean(search || domain || from || to);
   const hasChips = Boolean(domain || from || to);
@@ -161,35 +147,11 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
   }
   function clearSearch() { setQuery(""); setSearch(""); setPage(1); }
   function resetFilters() { setQuery(""); setSearch(""); setDomain(""); setFrom(""); setTo(""); setPage(1); }
-  function openMenu(event: ReactMouseEvent<HTMLButtonElement>, run: Run) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const width = 180;
-    setMenu({ run, left: Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width)), top: Math.min(rect.bottom + 6, window.innerHeight - 236), trigger: event.currentTarget });
-  }
-  function toggleMenu(event: ReactMouseEvent<HTMLButtonElement>, run: Run) {
-    if (menu?.run.runId === run.runId) { setMenu(null); return; }
-    openMenu(event, run);
-  }
   async function copyQuestion(run: Run) {
-    setMenu(null);
     try { await copyText(run.question); notify("题目已复制到剪贴板。"); }
     catch { notify("无法访问剪贴板，请打开详情后手动复制。", "error"); }
   }
-  async function rescore(run: Run) {
-    setMenu(null);
-    if (rescoring) return;
-    setRescoring(run.runId);
-    try {
-      const response = await fetch(`/api/evaluation/unified/runs/${encodeURIComponent(run.runId)}/score`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: "{}" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "无法发起重评，请重试。");
-      notify("已提交重新评分。");
-      setRetry((value) => value + 1);
-    } catch (err) { notify(err instanceof Error ? err.message : "结果未知，请用原请求重试。", "error"); }
-    finally { setRescoring(null); }
-  }
   async function exportMarkdown(run: Run) {
-    setMenu(null);
     notify("正在准备导出…", "info");
     try {
       const response = await fetch(`/api/evaluation/unified/runs/${encodeURIComponent(run.runId)}`, { cache: "no-store" });
@@ -276,15 +238,18 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
       {(from || to) && <span className="runs-filter-chip"><span>日期 {from || "不限"} 至 {to || "不限"}</span><button type="button" aria-label="清除日期筛选" onClick={() => { setFrom(""); setTo(""); setPage(1); }}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></span>}
       {domain && <span className="runs-filter-chip"><span>{domain === "unclassified" ? "未分类" : domainLabel(domain)}</span><button type="button" aria-label="清除领域筛选" onClick={() => { setDomain(""); setPage(1); }}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></span>}
     </div>}
-    {error ? <EmptyState state="error" title={error} action={<Button type="button" variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : !data ? <EmptyState state="loading" title="正在读取运行记录…" /> : data.total === 0 ? <EmptyState state="empty" title={filtersActive ? "没有匹配的运行记录。" : "暂无统一运行记录。"} action={filtersActive ? <Button type="button" variant="secondary" onClick={resetFilters}>清除筛选</Button> : undefined} /> : <><div className="runs-list-wrap" data-selectable={canHide || undefined}><div className="runs-list-head" aria-hidden={canHide ? undefined : true}>{canHide && <span className="run-row-check-head"><Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={toggleAll} aria-label="全选本页可删除运行" /></span>}<span>题目</span><span>状态</span><span>评分</span><span>开始时间</span><span>操作</span></div><ul className="runs-list" aria-label="运行记录">{data.items.map((run) => <RunRow key={run.runId} run={run} menuOpen={menu?.run.runId === run.runId} onMenu={toggleMenu} listHref={listHref} selectable={canHide} selected={!!selected[run.runId]} onSelect={toggleRow} />)}</ul></div><Pagination page={page} pages={pages} total={data.total} pageSize={20} onPageChange={(next) => { setData(null); setPage(next); }} /></>}
-    {menu && <div ref={menuRef} className="run-action-menu" role="menu" style={{ top: menu.top, left: menu.left }}>
-      <Link className="run-action-item" role="menuitem" href={appendFrom(`/runs/${menu.run.runId}`, listHref)} onClick={() => setMenu(null)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14m-6-6 6 6-6 6" /></svg><span>查看详情</span></Link>
-      {menu.run.comparisonGroupId && <Link className="run-action-item" role="menuitem" href={appendFrom(`/compare/${encodeURIComponent(menu.run.comparisonGroupId)}`, listHref)} onClick={() => setMenu(null)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 7h14M5 17h14M9 4 6 7l3 3m6 4 3 3-3 3" /></svg><span>查看双服务对比</span></Link>}
-      <button type="button" className="run-action-item" role="menuitem" onClick={() => void copyQuestion(menu.run)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5h10" /></svg><span>复制题目</span></button>
-      {menu.run.canRescore && <button type="button" className="run-action-item" role="menuitem" disabled={rescoring === menu.run.runId} onClick={() => void rescore(menu.run)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" /></svg><span>{rescoring === menu.run.runId ? "正在提交…" : "重新评分"}</span></button>}
-      {canHide && !["queued", "running", "scoring"].includes(menu.run.status) && <button type="button" className="run-action-item run-action-danger" role="menuitem" onClick={() => { const run = menu.run; setMenu(null); setHideTarget([run]); }}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V5h6v2M6.5 7l.9 13h9.2l.9-13" /><path d="M10.5 11v5.5M13.5 11v5.5" /></svg><span>删除</span></button>}
-      <button type="button" className="run-action-item" role="menuitem" onClick={() => void exportMarkdown(menu.run)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14" /></svg><span>导出 Markdown</span></button>
-    </div>}
+    {error ? <EmptyState state="error" title={error} action={<Button type="button" variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : !data ? <EmptyState state="loading" title="正在读取运行记录…" /> : data.total === 0 ? <EmptyState state="empty" title={filtersActive ? "没有匹配的运行记录。" : "暂无统一运行记录。"} action={filtersActive ? <Button type="button" variant="secondary" onClick={resetFilters}>清除筛选</Button> : undefined} /> : <><div className="runs-list-wrap" onScroll={event => event.currentTarget.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover()} data-selectable={canHide || undefined}><div className="runs-list-head" aria-hidden={canHide ? undefined : true}>{canHide && <span className="run-row-check-head"><Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={toggleAll} aria-label="全选本页可删除运行" /></span>}<span>题目</span><span>状态</span><span>评分</span><span>开始时间</span><span>操作</span></div><ul className="runs-list" aria-label="运行记录">{data.items.map((run) => <RunRow key={run.runId} run={run} listHref={listHref} selectable={canHide} selected={!!selected[run.runId]} onSelect={toggleRow}>
+      <RunRecordActions runId={run.runId} from={listHref} label={`记录操作 · ${run.question}`}
+        moeTarget={canRunMoe && run.serviceKey === "physics-moe" && run.questionId && run.datasetVersion ? { questionId: run.questionId, datasetVersion: run.datasetVersion } : undefined}
+        onRescored={() => { notify("已提交重新评分。"); setRetry(value => value + 1); }}>
+        {close => <div className="run-menu-group">
+          {run.comparisonGroupId && <Link className="run-action-item" href={appendFrom(`/compare/${encodeURIComponent(run.comparisonGroupId)}`, listHref)} onClick={close}><RunActionIcon action="compare" />查看双服务对比</Link>}
+          <button type="button" className="run-action-item" onClick={() => { close(); void copyQuestion(run); }}><RunActionIcon action="copy" />复制题目</button>
+          <button type="button" className="run-action-item" onClick={() => { close(); void exportMarkdown(run); }}><RunActionIcon action="export" />导出 Markdown</button>
+          {canHide && !["queued", "running", "scoring"].includes(run.status) && <button type="button" className="run-action-item run-action-danger" onClick={() => { close(); setHideTarget([run]); }}><RunActionIcon action="delete" />删除</button>}
+        </div>}
+      </RunRecordActions>
+    </RunRow>)}</ul></div><Pagination page={page} pages={pages} total={data.total} pageSize={20} onPageChange={(next) => { setData(null); setPage(next); }} /></>}
     <ConfirmDialog open={!!hideTarget} onClose={() => { if (!hiding) setHideTarget(null); }} onConfirm={() => void removeRuns()} title={hideTarget?.length === 1 ? "删除这条运行记录？" : `删除选中的 ${hideTarget?.length || 0} 条运行记录？`} description="仅从当前账号的运行记录中移除；运行数据、评分和他人的记录仍保留。执行中的运行需结束后再删除。" confirmLabel="删除" danger busy={hiding} />
     {toasts.length > 0 && <ToastStack toasts={toasts} onDismiss={dismissToast} />}
   </section>;

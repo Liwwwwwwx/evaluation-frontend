@@ -1,6 +1,8 @@
 "use client";
 
+import { RunActionIcon } from "@/components/ui/icons";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, Dialog, Input, InlineAlert } from "@/components/ui";
 import { copyText } from "@/lib/clipboard";
 import { createRequestKey } from "@/lib/request-key";
@@ -8,7 +10,7 @@ import { createRequestKey } from "@/lib/request-key";
 type Share = { id: string; path: string; expiresAt: string };
 const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short", hour12: false });
 
-export function RunShareButton({ runId }: { runId: string }) {
+export function RunShareButton({ runId, onSelect }: { runId: string; onSelect: () => void }) {
   const [open, setOpen] = useState(false);
   const [share, setShare] = useState<Share | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -50,8 +52,8 @@ export function RunShareButton({ runId }: { runId: string }) {
   }
 
   return <>
-    <Button variant="secondary" onClick={() => { setOpen(true); setLoaded(false); setShare(null); void request(); }}>分享</Button>
-    <Dialog open={open} onClose={() => setOpen(false)} title="分享评测结果"
+    <button type="button" className="run-action-item" onClick={() => { onSelect(); setOpen(true); setLoaded(false); setShare(null); void request(); }}><RunActionIcon action="share" />分享</button>
+    {createPortal(<Dialog open={open} onClose={() => setOpen(false)} title="分享评测结果"
       description="有测评查看权限的团队成员登录后，可以查看这条运行的题目、回答、评分详情和本次评判标准。"
       busy={busy}
       footer={loaded ? share ? <>
@@ -64,6 +66,6 @@ export function RunShareButton({ runId }: { runId: string }) {
       {loaded && !share && !notice && <p className="run-score-note">生成的链接有效期为 30 天，可以随时撤销。</p>}
       {notice && <p role="status" className="run-score-note">{notice}</p>}
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-    </Dialog>
+    </Dialog>, document.body)}
   </>;
 }
