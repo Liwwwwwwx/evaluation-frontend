@@ -1,25 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { questionDomains } from "@/lib/question-domains";
-import { TurnFilesLink } from "@/components/result-artifacts";
-import { RunServiceDetails } from "@/components/run-service-details";
-import { UnifiedScores } from "@/components/unified-scores";
-import { EndRunButton } from "@/components/end-run-button";
 import { useAuth } from "@/components/auth-gate";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ConversationAnswer } from "@/components/conversation-answer";
 import { Button, Dialog, EmptyState, InlineAlert, Pagination, Select, ToastStack, useToasts } from "@/components/ui";
 import { createUnifiedRun } from "@/lib/unified-run-request";
-import { watchLiveUnifiedRun } from "@/lib/unified-run-watch";
 import { availableEvaluationServices, evaluationServiceCatalog, isEvaluationService, preferredEvaluationService } from "@/lib/evaluation-services";
-import { isRunOutputActive, useFollowRunOutput } from "@/lib/use-follow-run-output";
 import { useGenerationServices } from "@/lib/use-generation-services";
-import { RunCopyButton } from "@/components/run-copy-button";
-import { RunConversation } from "@/components/research-followups";
 import { RunInputFileChips, RunInputFilePicker } from "@/components/run-input-file-picker";
-import { attachmentSelection, INPUT_FILES_PATH, readInputFiles, readInputFilesFromRun, type RunInputFile } from "@/lib/run-input-files";
-import { copyableRunAnswer } from "@/lib/copy-run-answer";
-import { isUncertainRun, runStatusLabel, runTitle } from "@/lib/run-status";
+import { attachmentSelection, INPUT_FILES_PATH, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
 
 type BankQuestion = {
   id: string;
@@ -69,6 +59,8 @@ function bankUrl(service: string, params: Record<string, string>) {
 
 
 export function Evaluate() {
+  const router = useRouter();
+  const mounted = useRef(false);
   const { user } = useAuth();
   const canWrite = user.permissions?.includes("team-services:write");
   const [draft, setDraft] = useState("");
@@ -87,23 +79,9 @@ export function Evaluate() {
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [run, setRun] = useState<{ id: string; question: string; service: string; serviceLabel?: string; answer: string; status: string; executionStatus?: string; scoringStatus?: string; result: unknown; scores: unknown; scoreError: string; truncated: boolean; snapshotOnly?: boolean; canReply?: boolean; canEnd?: boolean; comparisonAvailable?: boolean; canCompareAnswers?: boolean; researchTurnsAvailable?: boolean; canFollowUp?: boolean; canAttachFiles?: boolean } | null>(null);
-  const uncertain = isUncertainRun(run?.status, run?.snapshotOnly ? "snapshot_only" : undefined);
-  const following = !uncertain && isRunOutputActive(run?.status, run?.executionStatus);
-  const [filesHost, setFilesHost] = useState<HTMLSpanElement | null>(null);
-  const conversationRef = useFollowRunOutput(run?.id, following, run?.answer, run?.result);
-  const [recovering, setRecovering] = useState(false);
-  const runId = useRef("");
-  const stopRecovery = useRef<(() => void) | null>(null);
-  useEffect(() => () => { runId.current = ""; stopRecovery.current?.(); }, []);
-  const [recoveryRetry, setRecoveryRetry] = useState(0);
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
   const resetRun = useCallback(() => {
-    stopRecovery.current?.(); stopRecovery.current = null;
-    runId.current = "";
-    sessionStorage.removeItem("evaluation-unified-run");
-    window.dispatchEvent(new Event("evaluation-unified-change"));
-    setRun(null); setSubmitting(false); setRecovering(false); setSubmitError("");
+    setSubmitError("");
     // 待确认请求必须保留原题才能重试；其余情况清空输入，避免新建测评后仍残留上一题。
     if (!sessionStorage.getItem("evaluation-unified-pending")) { setDraft(""); setSource(null); setFiles([]); }
   }, []);
@@ -126,7 +104,7 @@ export function Evaluate() {
   const unsupportedPending = hasPendingRequest && !isEvaluationService(service);
   const sourceMatchesService = !source?.serviceKey || source.serviceKey === service;
   const supportsInputFiles = services.some(item => item.key === service && item.enabled && item.supportsInputFiles);
-  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy && !recovering;
+  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const serviceLabel = services.find((item) => item.key === service)?.label ?? "暂未接入的服务";
   const busy = submitting || randomBusy;
@@ -187,7 +165,7 @@ export function Evaluate() {
 
   useEffect(() => {
     const startNew = (event: Event) => {
-      if (submitting && !runId.current) { event.preventDefault(); setSubmitError("正在创建运行，请稍候。"); return; }
+      if (submitting) { event.preventDefault(); setSubmitError("正在创建运行，请稍候。"); return; }
       resetRun();
     };
     window.addEventListener("evaluation-new-request", startNew);
@@ -195,27 +173,14 @@ export function Evaluate() {
   }, [submitting, resetRun]);
 
   useEffect(() => {
-    if (submitting) return;
+    mounted.current = true;
     const id = sessionStorage.getItem("evaluation-unified-run");
-    if (!id) return;
-    runId.current = id;
-    setRecovering(true);
-    const stop = watchLiveUnifiedRun(id, {
-      onData: data => {
-        if (runId.current !== id) return;
-        setRun({ id, question: data.question || "", service: data.serviceKey || "", serviceLabel: data.serviceLabel, answer: data.answer || "", status: data.status || "unknown", executionStatus: data.executionStatus, scoringStatus: data.scoringStatus, result: data.run, scores: data.scores || null, scoreError: data.scoreError || "", truncated: data.answerTruncated === true, snapshotOnly: data.recoveryState === "snapshot_only", canReply: data.canReply === true, canEnd: data.canEnd === true, comparisonAvailable: data.comparisonAvailable, canCompareAnswers: data.canCompareAnswers, researchTurnsAvailable: data.researchTurnsAvailable, canFollowUp: data.canFollowUp, canAttachFiles: data.canAttachFiles });
-        setSubmitError(data.persistenceError === true ? "记录保存失败；请稍后读取原运行，不要重复发起。" : "");
-        setRecovering(false);
-      },
-      onError: (error, retrying) => {
-        if (runId.current !== id) return;
-        setSubmitError(`无法恢复运行：${error}${retrying ? "；正在自动重试。" : "；请重试读取原运行。"}`);
-        setRecovering(false);
-      },
-    });
-    stopRecovery.current = stop;
-    return () => { stop(); if (stopRecovery.current === stop) stopRecovery.current = null; };
-  }, [submitting, recoveryRetry]);
+    if (id && !sessionStorage.getItem("evaluation-unified-pending")) {
+      setSubmitting(true);
+      router.replace(`/runs/${encodeURIComponent(id)}`);
+    }
+    return () => { mounted.current = false; };
+  }, [router]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -303,67 +268,25 @@ export function Evaluate() {
     if (!draftValid) return;
     setSubmitting(true);
     setSubmitError("");
-    let id = "";
     try {
       const body = JSON.stringify({ serviceKey: service, question: trimmed, ...attachmentSelection(files), ...(source ? { questionId: source.id, datasetVersion: source.datasetVersion, sourceType: source.sourceType } : {}) });
-      id = await createUnifiedRun(body);
-      runId.current = id;
+      const id = await createUnifiedRun(body);
       sessionStorage.setItem("evaluation-unified-run", id);
       sessionStorage.removeItem("evaluation-unified-pending");
       setHasPendingRequest(false);
       window.dispatchEvent(new Event("evaluation-unified-change"));
-      setRun({ id, question: trimmed, service, answer: "", status: "running", result: files.length ? { inputFiles: files } : null, scores: null, scoreError: "", truncated: false });
-      setFiles([]);
+      if (mounted.current) router.replace(`/runs/${encodeURIComponent(id)}`);
     } catch (error) {
-      if (id && runId.current !== id) return;
-      const uncertain = Boolean(sessionStorage.getItem("evaluation-unified-pending"));
-      setSubmitError(`${message(error)}${runId.current ? " 可根据已有运行 ID 恢复。" : uncertain ? " 请先核对运行记录后再重试。" : ""}`);
-    } finally { if (!id || runId.current === id) { setHasPendingRequest(Boolean(sessionStorage.getItem("evaluation-unified-pending"))); setSubmitting(false); } }
+      const pending = Boolean(sessionStorage.getItem("evaluation-unified-pending"));
+      setHasPendingRequest(pending);
+      setSubmitError(`${message(error)}${pending ? " 请先核对运行记录后再重试。" : ""}`);
+      setSubmitting(false);
+    }
   }
 
   const draftError = files.length && !supportsInputFiles ? "请切换到支持附件的服务，或移除本题附件。" : !sourceMatchesService
     ? "这道题仅适用于原服务，请切回对应服务或重新选题。"
     : "";
-
-  if (run) {
-    const name = run.serviceLabel || services.find(item => item.key === run.service)?.label || run.service;
-    const tone = run.status === "done" ? "done" : run.status === "cancelled" ? "cancelled" : run.status === "error" ? "error" : uncertain ? "" : "running";
-    return <div className="chat-view">
-      <div className="chat-top run-detail-top">
-        <h1 className="run-detail-title" title={run.question}>{runTitle(run.question) || "运行详情"}</h1><span className={`run-dot ${tone}`} />
-        <span>{runStatusLabel(run.status, run.snapshotOnly ? "snapshot_only" : undefined)} · {name}</span>
-        <div className="run-detail-actions"><span className="run-files-anchor" ref={setFilesHost} />
-          {run.canEnd && <EndRunButton runId={run.id} onEnded={() => setRecoveryRetry(value => value + 1)} />}
-        </div>
-      </div>
-      <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout" data-followups={run.canFollowUp || undefined}>
-        <RunConversation key={run.id} runId={run.id} conversationRef={conversationRef} run={run.result} filesHost={filesHost} question={run.question} answer={run.answer} serviceName={name}
-          available={run.researchTurnsAvailable} canSend={run.canFollowUp} canAttachFiles={run.canAttachFiles} fixedMaterial={run.service === "new-material"}>
-          <div className="run-question-wrap"><p className="run-question">{run.question}</p>
-            <RunInputFileChips files={readInputFilesFromRun(run.result)} />
-            <RunCopyButton label="提问" getText={() => run.question} />
-          </div>
-          <section className="run-answer-block">
-            <div className="run-answer-head"><strong>{name}</strong><span>回答</span><RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.result, following)} /></div>
-            <div className="run-answer"><ConversationAnswer files={<TurnFilesLink round={1} />} content={run.answer} run={run.result} streaming={!uncertain && (run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>
-            <RunServiceDetails run={run.result} runId={run.id} canReply={run.canReply} snapshotOnly={run.snapshotOnly} />
-            {run.truncated && <p className="run-score-note">恢复的回答已截断。</p>}
-            {submitError && <InlineAlert tone="danger" className="eval-alert" action={<Button type="button" variant="secondary" size="sm" onClick={() => setRecoveryRetry(value => value + 1)}>重试读取运行</Button>}>{submitError}</InlineAlert>}
-          </section>
-        </RunConversation>
-        <aside className="run-panel">
-          <div className="run-panel-head run-panel-head-row">
-            <h2>{run.researchTurnsAvailable ? "首轮评分" : "评分"}</h2>
-            {run.comparisonAvailable && <Button href={`/runs/${encodeURIComponent(run.id)}/answer-comparison?from=/evaluate`} size="sm">对比模型回答</Button>}
-          </div>
-          {uncertain && <p className="run-score-note">这是已保存的运行快照，当前进程无法确认远端任务是否仍在执行，也无法结束它；已保存的内容仍可查看。</p>}
-          {run.scoreError && <p className="run-score-note">{run.scoreError}</p>}
-          {uncertain && (["queued", "running"].includes(run.executionStatus || run.status) || !run.scores) ? <p className="run-score-note">当前没有可确认的评分结果。</p> : <UnifiedScores scores={run.scores} run={run.result} executionStatus={run.executionStatus || "running"} />}
-          <div className="run-review-actions"><Button href={`/runs/${encodeURIComponent(run.id)}?from=${encodeURIComponent("/evaluate")}`} variant="secondary">查看完整详情</Button><Button type="button" variant="secondary" disabled={submitting && !run.id} onClick={resetRun}>新建测评</Button></div>
-        </aside>
-      </div></div></div>
-    </div>;
-  }
 
   if (!canWrite) return <main className="eval-page"><EmptyState state="forbidden" title="发起测评需要写权限" description="你仍可查看有权限的题库和运行记录。" action={<Button href="/runs" variant="secondary">查看运行记录</Button>} /></main>;
 
@@ -469,13 +392,12 @@ export function Evaluate() {
         </form>
 
         {hasPendingRequest && <div className="eval-pending-recovery"><p>上次提交可能已创建任务，请先核对运行记录。允许新建不会取消已发出的运行。</p><div className="run-review-actions"><Button href="/runs" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm">查看运行记录</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => { sessionStorage.removeItem("evaluation-unified-pending"); setHasPendingRequest(false); setSubmitError(""); if (unsupportedPending) { setService(preferredEvaluationService(services, "mission-material")); setSource(null); setDraft(""); } }}>已核对记录，允许新建</Button></div></div>}
-        {submitError && runId.current && !run && <Button type="button" variant="secondary" onClick={() => setRecoveryRetry(value => value + 1)}>重试读取运行</Button>}
         {submitError ? (
           <InlineAlert tone="danger" className="eval-alert">{submitError}</InlineAlert>
         ) : draftError ? (
           <InlineAlert tone="danger" className="eval-alert">{draftError}</InlineAlert>
         ) : null}
-        {(recovering || submitting) && <p className="eval-hint" role="status">{recovering ? "正在恢复最近一次运行…" : "正在创建运行…"}</p>}
+        {submitting && <p className="eval-hint" role="status">正在打开运行详情…</p>}
       </div>
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
