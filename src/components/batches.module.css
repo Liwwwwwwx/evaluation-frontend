@@ -274,12 +274,6 @@
 .sideChip i[data-tone="info"] { background: var(--color-info); }
 .sideChip b { color: var(--color-fg); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sideNote { margin: 0; color: var(--color-fg-muted); font-size: 10.5px; line-height: 16px; }
-.sideRows { display: grid; }
-.sideRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--batch-line); font-size: 11.5px; line-height: 17px; }
-.sideRow:first-child { padding-top: 0; border-top: 0; }
-.sideRow:last-child { padding-bottom: 0; }
-.sideRow span { flex: none; color: var(--color-fg-muted); }
-.sideRow b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .judgeCard { display: grid; gap: 4px; min-width: 0; }
 .judgeCard + .judgeCard { padding-top: 12px; border-top: 1px solid var(--batch-line); }
 .judgeHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -379,7 +373,10 @@
 .runActions { display: flex; justify-content: flex-end; }
 .runAction { min-height: 30px; padding: 0 6px; border: 0; background: transparent; color: var(--color-fg-subtle); font-size: 12px; }
 .runAction:disabled { color: var(--color-fg-muted); opacity: .8; }
-.coverage { flex: none; margin: 8px 0 0; padding: 10px 0 16px; border-top: 1px solid var(--batch-line); color: var(--color-fg-muted); font-size: 11.5px; line-height: 18px; }
+.coverage { flex: none; margin: 0; padding: 12px 0 16px; color: var(--color-fg-muted); font-size: 11.5px; line-height: 18px; }
+.coverage p { margin: 4px 0 0; }
+.usageSummary { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.usageSummary b { color: var(--color-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 环比视图 */
 .modeBanner {
@@ -424,7 +421,7 @@
 
 @media (max-width: 1499px) {
   .detailLayout { flex-direction: column; gap: 14px; }
-  .detailSide { width: auto; order: -1; display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 12px; overflow: visible; padding: 0; }
+  .detailSide { width: auto; order: -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; overflow: visible; padding: 0; }
   .sideCard { padding: 14px 16px; }
   .sideChips { display: flex; flex-wrap: wrap; }
   .sideChip { flex: 1 1 120px; }

@@ -156,7 +156,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
     <header className={styles.header}>
       <div>
         <div className={styles.titleRow}><h1 id="batch-detail-title">{detail.batch.date} {detail.batch.source === "manual" ? "手动组合测评" : "夜间测评"}</h1><BatchStatus state={detail.batch.state} /></div>
-        <p className={styles.subtitle}>{sourceLabel(detail.batch.source)} · {detail.batch.services.length} 个服务 · 计划 {detail.batch.planned} 次{detail.batch.scheme ? ` · 方案 ${detail.batch.scheme.name} v${detail.batch.scheme.version}` : ""} · 更新 {formatDateTime(detail.batch.updatedAt)}</p>
+        <p className={styles.subtitle}>{sourceLabel(detail.batch.source)} · {detail.batch.services.length} 个服务 · 计划 {detail.batch.planned} 次 · 方案 {detail.batch.scheme ? `${detail.batch.scheme.name} v${detail.batch.scheme.version}` : "内置默认配置"} · 更新 {formatDateTime(detail.batch.updatedAt)}</p>
       </div>
       <div className={styles.headerActions}>
         <BackLink href={backHref}>{backLabel}</BackLink>
@@ -198,7 +198,8 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
 
     <div className={styles.detailLayout}>
     <div className={styles.detailLayoutMain}>
-    {tab === "services" ? <div className={styles.tabPanel} id={tabPanelId("batch-view", "services")} role="tabpanel" aria-labelledby={tabButtonId("batch-view", "services")}>
+    <div className={styles.tabPanel} id={tabPanelId("batch-view", tab)} role="tabpanel" aria-labelledby={tabButtonId("batch-view", tab)}>
+    {tab === "services" ?
       <div className={styles.serviceListWrap}>
       <div className={styles.serviceList}>
         <div className={styles.serviceHead} aria-hidden="true"><span>服务</span><span>完成进度</span><span>双评委均分</span><span>待关注</span><span /></div>
@@ -225,8 +226,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
       </div>
       <div className={styles.listFade} aria-hidden="true" />
       </div>
-      <p className={styles.coverage}>{detail.coverage.note} 计划 {detail.coverage.planned}，已持久化 {detail.coverage.persisted}，缺少 {detail.coverage.missing}。{detail.services.some(item => (item.manufacturingExpected || 0) > 0) && " 1109 的服务汇总包含配比题和制备专项；可在问题清单按题型查看单条记录。"}</p>
-    </div> : <div className={styles.tabPanel} id={tabPanelId("batch-view", "problems")} role="tabpanel" aria-labelledby={tabButtonId("batch-view", "problems")}>
+    : <>
       {runsError ? <EmptyState state="error" title="无法读取批次运行" description={runsError} action={<Button variant="secondary" onClick={() => setRunsRetry((value) => value + 1)}>重试</Button>} /> : !runsData ? <EmptyState state="loading" title="正在读取运行记录…" /> : pageRuns.length === 0 ? <EmptyState state="empty" title="没有匹配的运行记录。" action={filtersActive ? <Button variant="secondary" onClick={() => { setService(""); setExecution(""); setPage(1); }}>清除筛选</Button> : undefined} /> : <>
         <div className={styles.runsPanel}>
         <div className={styles.runsListWrap}>
@@ -250,8 +250,16 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
         </div>
         <Pagination page={safePage} pages={pages} total={runsData.total} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </>}
-      <p className={styles.coverage}>{detail.coverage.note} 计划 {detail.coverage.planned}，已持久化 {detail.coverage.persisted}，缺少 {detail.coverage.missing}。</p>
-    </div>}
+    </>}
+      <footer className={styles.coverage}>
+        <div className={styles.usageSummary}>
+          <span>评分预估费用 <b>{formatScoringCost(detail.scoringUsage, detail.totals.total)}</b></span>
+          <span>评分 token <b>{formatScoringTokens(detail.scoringUsage)}</b></span>
+          {detail.scoringUsage && <span>已记录 {detail.scoringUsage.evaluations} / {detail.totals.total} 次运行的评分用量</span>}
+        </div>
+        <p>{detail.coverage.note} 计划 {detail.coverage.planned}，已持久化 {detail.coverage.persisted}，缺少 {detail.coverage.missing}。{tab === "services" && detail.services.some(item => (item.manufacturingExpected || 0) > 0) && " 1109 的服务汇总包含配比题和制备专项；可在问题清单按题型查看单条记录。"}</p>
+      </footer>
+    </div>
     </div>
 
     <aside className={styles.detailSide} aria-label="批次概览">
@@ -277,19 +285,6 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
         <div className={styles.sideHead}><span>双评委均分</span></div>
         <JudgeCard name="DeepSeek" judge={detail.scores.deepSeek} />
         <JudgeCard name="千问" judge={detail.scores.qwen} />
-      </section>
-      <section className={styles.sideCard}>
-        <div className={styles.sideHead}><span>批次信息</span></div>
-        <div className={styles.sideRows}>
-          <div className={styles.sideRow}><span>来源</span><b>{sourceLabel(detail.batch.source)}</b></div>
-          <div className={styles.sideRow}><span>方案</span><b title={detail.batch.scheme ? `${detail.batch.scheme.name} v${detail.batch.scheme.version}` : "内置默认配置"}>{detail.batch.scheme ? `${detail.batch.scheme.name} v${detail.batch.scheme.version}` : "内置默认配置"}</b></div>
-          <div className={styles.sideRow}><span>评分预估费用</span><b>{formatScoringCost(detail.scoringUsage, detail.totals.total)}</b></div>
-          <div className={styles.sideRow}><span>评分 token</span><b>{formatScoringTokens(detail.scoringUsage)}</b></div>
-          {detail.scoringUsage && <p className={styles.sideNote}>已记录 {detail.scoringUsage.evaluations} / {detail.totals.total} 次运行的评分用量</p>}
-          <div className={styles.sideRow}><span>计划</span><b>{detail.totals.planned} 次</b></div>
-          <div className={styles.sideRow}><span>记录</span><b>{detail.totals.total} / {detail.totals.planned}</b></div>
-          <div className={styles.sideRow}><span>更新</span><b>{formatDateTime(detail.batch.updatedAt)}</b></div>
-        </div>
       </section>
     </aside>
     </div>
