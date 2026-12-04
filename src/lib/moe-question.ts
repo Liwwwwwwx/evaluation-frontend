@@ -26,6 +26,15 @@ export function moeQuestionTitle(question: string, confirmedTopic?: string | nul
   return body.map(stripLabels).find(Boolean) || subject || "题目";
 }
 
+// 指令式题面先显示要模拟的对象；独立题名沿用原文。
+export function moeQuestionCardTitle(question: string, confirmedTopic?: string | null) {
+  const title = moeQuestionTitle(question, confirmedTopic);
+  const instruction = /^请用[^，。]+?自编(?:一个)?(.+)$/u.exec(title);
+  if (!instruction) return title;
+  const target = /[，,]\s*(模拟[^，,。]+)/u.exec(instruction[1]);
+  return target?.[1] || instruction[1];
+}
+
 export function moeQuestionPreview(question: string, title: string) {
   const text = question.trim();
   const firstLine = /^([^。？！\r\n]+)[。？！\r\n]+\s*/u.exec(text);

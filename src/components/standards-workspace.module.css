@@ -1,6 +1,6 @@
 .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .top { flex: none; width: 100%; max-width: 1000px; margin: 0 auto; padding: 24px 24px 0; }
-.top > a { display: inline-flex; margin: 0 0 12px; }
+.heading { display: flex; align-items: center; gap: 12px; }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-bottom: 8px; }
 .hero h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; }
 .hero p { margin: 8px 0 0; color: var(--color-fg-muted); font-size: 13.5px; line-height: 20px; }

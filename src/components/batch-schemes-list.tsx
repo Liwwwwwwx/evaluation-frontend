@@ -104,7 +104,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
                   <span className={styles.schemeActionSpacer} />
                   <Button size="sm" variant="secondary" onClick={() => onHistory(nightlyItem.id, nightlyItem.name)}>执行记录</Button>
                   {nightlyItem.createdBy === catalog.userId && catalog.canRun && <Button size="sm" variant="secondary" onClick={() => onOpen("launch", nightlyItem.id)}>发起测评</Button>}
-                  {nightlyItem.createdBy === catalog.userId && catalog.canManage && <details className={styles.schemeMore}>
+                  {nightlyItem.createdBy === catalog.userId && catalog.canManage && <details data-popover="" className={styles.schemeMore}>
                     <summary>更多</summary>
                     <div className={styles.schemeMoreMenu}>
                       <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onOpen("edit", nightlyItem.id); }}>编辑</button>
@@ -137,7 +137,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
                 <span className={styles.schemeActionSpacer} />
                 <Button size="sm" variant="secondary" onClick={() => onHistory(item.id, item.name)}>执行记录</Button>
                 {own && catalog.canRun && <Button size="sm" variant="secondary" onClick={() => onOpen("launch", item.id)}>发起测评</Button>}
-                {showMore && <details className={styles.schemeMore}>
+                {showMore && <details data-popover="" className={styles.schemeMore}>
                   <summary>更多</summary>
                   <div className={styles.schemeMoreMenu}>
                     {own && catalog.canManage && <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onOpen("edit", item.id); }}>编辑</button>}

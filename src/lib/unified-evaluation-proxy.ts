@@ -26,6 +26,12 @@ export async function proxyUnified(request: NextRequest, path: string, options: 
     if (!authorization) headers.set("Origin", origin);
     headers.set("Content-Type", "application/json");
     if (!authorization) headers.set("Idempotency-Key", request.headers.get("Idempotency-Key") || "");
+  } else if (request.method !== "GET") {
+    // 删除等无正文的写操作同样带上来源，供后端做同源校验。
+    if (!authorization) {
+      if (!origin || request.headers.get("origin") !== origin || request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.json({ error: "请求来源无效" }, { status: 403 });
+      headers.set("Origin", origin);
+    }
   }
   try {
     const upstream = await fetch(new URL(path, backendOrigin()), { method: request.method, headers, body, cache: "no-store", redirect: "error", signal: request.signal });

@@ -19,11 +19,16 @@ export function StandardsWorkspace({ returnTo }: { returnTo?: string }) {
   }
   return <div className={styles.workspace}>
     <header className={styles.top}>
-      {returnTo && <BackLink href={returnTo} onClick={event => {
-        if ((assistant.current?.hasWork() || direct.current?.hasWork()) && !window.confirm("返回后，助手中未保存的内容和评分结果将丢失。确定返回？")) event.preventDefault();
-      }}>{returnTo.startsWith("/question-bank/") ? "返回题目详情" : "返回题库"}</BackLink>}
       <div className={styles.hero}>
-        <div><h1>测评助手</h1><p>生成可审阅的题目标准，或对已有回答做独立评分。</p></div>
+        <div>
+          <div className={styles.heading}>
+            {returnTo && <BackLink href={returnTo} onClick={event => {
+              if ((assistant.current?.hasWork() || direct.current?.hasWork()) && !window.confirm("返回后，助手中未保存的内容和评分结果将丢失。确定返回？")) event.preventDefault();
+            }}>{returnTo.startsWith("/question-bank/") ? "返回题目详情" : "返回题库"}</BackLink>}
+            <h1>测评助手</h1>
+          </div>
+          <p>生成可审阅的题目标准，或对已有回答做独立评分。</p>
+        </div>
       </div>
       <div className={styles.tabsRow}>
         <Tabs variant="underline" items={items} value={tab} onChange={value => { if (value === "generate" || value === "direct") setTab(value); }} ariaLabel="测评助手" idBase="standards-workspace" />

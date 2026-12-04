@@ -1,0 +1,166 @@
+.conversation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.history { grid-area: 1 / 2; scrollbar-gutter: stable; }
+.turn { display: flex; flex-direction: column; min-width: 0; flex: none; gap: 16px; }
+.actions { display: flex; align-items: center; gap: 2px; margin-top: -4px; }
+.iconAction {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-fg-muted);
+  cursor: pointer;
+}
+.iconAction:hover { background: var(--color-bg-hover); color: var(--color-fg); }
+.iconAction:disabled { background: transparent; color: var(--color-fg-subtle); cursor: default; }
+.iconAction:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.iconAction svg { width: 16px; height: 16px; }
+.iconAction .eval-spinner { width: 16px; height: 16px; }
+
+@media (max-width: 767px) {
+  .iconAction { width: 44px; height: 44px; }
+}
+
+.sentConditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+  color: var(--color-fg-muted);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.sentConditions code, .sentConditions strong { color: var(--color-fg); }
+
+.footer {
+  grid-area: 2 / 2;
+  margin-top: 8px;
+  padding-inline-end: 16px;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.entry {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 3px 3px 3px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-elevated);
+}
+
+.entry textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: min(144px, 34dvh);
+  field-sizing: content;
+  margin: 0;
+  padding: 10px 0;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.entry textarea:focus { outline: none; box-shadow: none; }
+.entry textarea::placeholder { color: var(--color-fg-placeholder); opacity: 1; }
+
+.entry .send {
+  flex: none;
+  border-radius: var(--radius-full);
+  --color-bg-hover: transparent;
+}
+
+.sendIcon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--color-action);
+  color: var(--color-action-fg);
+}
+
+.send:not(:disabled):hover .sendIcon { background: var(--color-action-hover); }
+.send:disabled .sendIcon { background: var(--color-bg-disabled); color: var(--color-fg-muted); }
+.send[aria-busy="true"] { cursor: progress; }
+.sendIcon svg { width: 16px; height: 16px; }
+
+.sendError {
+  margin: 6px 0 0;
+  color: var(--color-danger);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.loadError {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-bottom: 8px;
+}
+
+.firstTurn { display: flex; flex: none; flex-direction: column; gap: 40px; min-width: 0; }
+.nav { grid-area: 1 / 1; display: flex; flex-direction: column; position: relative; align-self: center; flex: none; max-height: 100%; margin-inline-end: 6px; z-index: 2; }
+.marks { display: grid; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.marks button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.marks button::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--color-border);
+}
+
+.marks button:first-child::before { inset-block-start: 50%; }
+.marks button:last-child::before { inset-block-end: 50%; }
+
+.marks button span {
+  position: relative;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-fg-subtle);
+}
+
+.marks button:is(:hover, :focus-visible) span { background: var(--color-fg); }
+.marks button[aria-current] span { height: 12px; background: var(--color-accent); }
+.marks button:focus-visible { outline-offset: -2px; }
+.turnPreview { position: absolute; left: 100%; transform: translateY(-50%); width: min(280px, 62vw); padding: 12px 14px; color: var(--color-fg); background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--elev-2); pointer-events: none; }
+.turnPreview small, .turnPreview p { color: var(--color-fg-muted); }
+.turnPreview strong, .turnPreview p { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
+.turnPreview strong { margin-top: 3px; -webkit-line-clamp: 1; }
+.turnPreview p { margin: 4px 0 0; -webkit-line-clamp: 2; }

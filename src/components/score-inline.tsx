@@ -9,7 +9,7 @@ function itemText(item: ScoreSummaryValue[string] | undefined) {
   return stateNames[item.status || ""] || (item.status ? "状态未知" : "未评分");
 }
 
-function itemDetail(item: ScoreSummaryValue[string] | undefined) {
+export function formatJudgeScore(item: ScoreSummaryValue[string] | undefined) {
   if (!item) return "无评分";
   if (item.status === "ready" && typeof item.total === "number" && Number.isFinite(item.total) && item.total >= 0 && item.total <= 100) return `${item.total} / 100${item.provisional ? "（参考）" : ""}`;
   return itemText(item);
@@ -21,7 +21,7 @@ export function ScoreInline({ scores }: { scores?: ScoreSummaryValue | null }) {
   const items = [deepSeek, qwen].filter((item): item is NonNullable<typeof item> => Boolean(item));
   const task = [deepSeek?.taskStatus, qwen?.taskStatus].find((value) => value && value in taskNames);
   const review = [deepSeek, qwen].some((item) => (item?.reviewCount || 0) > 0);
-  const full = `DeepSeek ${itemDetail(deepSeek)} · 千问 ${itemDetail(qwen)}${task ? ` · ${taskNames[task!]}` : ""}${review ? " · 待复核" : ""}`;
+  const full = `DeepSeek ${formatJudgeScore(deepSeek)} · 千问 ${formatJudgeScore(qwen)}${task ? ` · ${taskNames[task!]}` : ""}${review ? " · 待复核" : ""}`;
   if (!items.length) return <span className="score-inline" title={full}><span>未评分</span></span>;
   if (items.every((item) => item.status === "skipped")) return <span className="score-inline" title={full}><span>不适用</span></span>;
   if (items.every((item) => item.status === "pending")) return <span className="score-inline" title={full}><span>评分中</span></span>;

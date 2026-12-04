@@ -1,6 +1,6 @@
 .page { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: var(--color-bg-subtle); color: var(--color-fg); }
 .inner { width: min(100%, 1120px); margin: 0 auto; padding: 24px clamp(16px, 3vw, 40px) 64px; overflow-wrap: anywhere; }
-.backRow { margin-bottom: 4px; }
+.heading { display: flex; align-items: center; gap: 12px; }
 
 .header { margin: 16px 0 24px; }
 .eyebrow { margin: 0 0 6px; font-size: 11px; line-height: 18px; font-weight: 600; letter-spacing: .12em; color: var(--color-fg-subtle); }
@@ -103,12 +103,6 @@
 .insight li::marker { color: var(--color-fg-subtle); }
 .insightEmpty { margin: 0; color: var(--color-fg-subtle); font-size: 12.5px; line-height: 19px; }
 .subDetails { margin-top: 12px; border-top: 1px solid var(--color-border); }
-.subDetails > summary { display: flex; align-items: center; gap: 6px; padding: 9px 0 3px; font-size: 12.5px; line-height: 19px; font-weight: 600; cursor: pointer; list-style: none; }
-.subDetails > summary::-webkit-details-marker { display: none; }
-.subDetails > summary::before { content: "›"; display: inline-block; color: var(--color-fg-subtle); transition: transform var(--motion-fast) var(--ease-out); }
-.subDetails[open] > summary::before { transform: rotate(90deg); }
-.subDetails[open] > summary { margin-bottom: 8px; }
-.subDetails > summary:focus-visible, .answers > summary:focus-visible, .answerRow > summary:focus-visible, .rubric > summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .tableWrap { overflow-x: auto; }
 .dimensionTable { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 19px; font-variant-numeric: tabular-nums; }
 .dimensionTable th, .dimensionTable td { padding: 8px 10px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
@@ -129,14 +123,8 @@
 .splitNote strong { color: var(--color-fg); font-weight: 600; white-space: nowrap; }
 
 .answers { margin-top: 32px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); overflow: hidden; }
-.answers > summary { display: flex; align-items: center; gap: 10px; padding: 16px 20px; font-size: 14px; line-height: 22px; font-weight: 600; cursor: pointer; list-style: none; }
-.answers > summary::-webkit-details-marker, .answerRow > summary::-webkit-details-marker { display: none; }
-.answers > summary::before, .answerRow > summary::before { content: "›"; display: inline-block; color: var(--color-fg-subtle); transition: transform var(--motion-fast) var(--ease-out); }
-.answers[open] > summary::before, .answerRow[open] > summary::before { transform: rotate(90deg); }
-.answers > summary:hover, .answerRow > summary:hover { background: var(--color-bg-hover); }
 .answers > summary small { margin-left: auto; color: var(--color-fg-subtle); font-size: 12.5px; font-weight: 400; }
 .answerRow { border-top: 1px solid var(--color-border); }
-.answerRow > summary { display: flex; align-items: center; gap: 10px; padding: 13px 20px; font-size: 13.5px; line-height: 21px; cursor: pointer; list-style: none; }
 .answerModel { font-family: var(--mono); font-size: 11.5px; color: var(--color-fg-subtle); }
 .answerLength { margin-left: auto; color: var(--color-fg-subtle); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .answerBody { max-height: 620px; overflow: auto; padding: 6px 24px 22px 46px; border-top: 1px solid var(--color-border); background: var(--color-bg-surface); }
@@ -144,10 +132,6 @@
 .mutedText { color: var(--color-fg-subtle); font-size: 13px; }
 
 .rubric { margin-top: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-surface); scroll-margin-top: 20px; }
-.rubric > summary { padding: 13px 16px; font-size: 13px; line-height: 21px; font-weight: 600; cursor: pointer; list-style: none; }
-.rubric > summary::-webkit-details-marker { display: none; }
-.rubric > summary::before { content: "›"; display: inline-block; margin-right: 6px; color: var(--color-fg-subtle); transition: transform var(--motion-fast) var(--ease-out); }
-.rubric[open] > summary::before { transform: rotate(90deg); }
 .rubric ol { margin: 0; padding: 0 16px 16px 34px; }
 .rubric li { margin: 4px 0; color: var(--color-fg-muted); font-size: 13px; line-height: 21px; }
 .footnote { margin: 18px 2px 0; color: var(--color-fg-subtle); font-size: 12px; line-height: 19px; }

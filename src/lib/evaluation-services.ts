@@ -1,9 +1,10 @@
-export type EvaluationService = { key: string; label: string; enabled: boolean };
+export type EvaluationService = { key: string; label: string; enabled: boolean; supportsInputFiles?: boolean };
 
 // 新建测评只使用独立后端支持的服务；历史记录仍保留各自的服务名称。
 export const evaluationServiceCatalog: EvaluationService[] = [
   { key: "mission-material", label: "Mission 主服务", enabled: false },
   { key: "advanced_research", label: "Mission 高级研究", enabled: false },
+  { key: "physics-moe", label: "Physics MoE", enabled: false },
   { key: "alpha-rsi", label: "材料配比 RSI", enabled: false },
   { key: "alpha-combined-rsi", label: "配比+制备 RSI", enabled: false },
   { key: "literature", label: "文献检索", enabled: false },
@@ -15,12 +16,19 @@ export const evaluationServiceCatalog: EvaluationService[] = [
 export const historicalServiceLabels: Record<string, string> = { alloy: "合金材料", synthesis: "合成制备", "physics-moe": "Physics MoE" };
 
 export function isEvaluationService(key: string) {
-  return evaluationServiceCatalog.some(item => item.key === key);
+  return evaluationServiceCatalog.some(item => item.key === key) || /^custom-[a-z0-9][a-z0-9-]{0,62}$/.test(key);
 }
 
 export function availableEvaluationServices(items: unknown): EvaluationService[] {
-  return evaluationServiceCatalog.map(item => ({ ...item, enabled: Array.isArray(items)
-    && items.some(value => value && value.key === item.key && value.enabled === true) }));
+  if (!Array.isArray(items)) return [];
+  const services: EvaluationService[] = [];
+  for (const item of items) {
+    if (!item || typeof item.key !== "string" || !isEvaluationService(item.key)) continue;
+    const label = (typeof item.label === "string" && item.label.trim()) || evaluationServiceCatalog.find(service => service.key === item.key)?.label;
+    if (label) services.push({ key: item.key, label, enabled: item.enabled === true,
+      ...(item.supportsInputFiles === true ? { supportsInputFiles: true } : {}) });
+  }
+  return services;
 }
 
 export function preferredEvaluationService(services: EvaluationService[], current: string) {

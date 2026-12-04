@@ -47,3 +47,17 @@ test('新旧两个新材料服务分别读取启用状态', () => {
   assert.equal(services.find(item => item.key === 'new-material')?.enabled, false);
   assert.deepEqual(services.find(item => item.key === 'new-material-rsi'), { key: 'new-material-rsi', label: '新材料 RSI', enabled: true });
 });
+
+test('Physics MoE 可作为新建测评服务直接提问', () => {
+  const services = availableEvaluationServices([{ key: 'physics-moe', enabled: true }, { key: 'mission-material', enabled: true }]);
+  assert.deepEqual(services.find(item => item.key === 'physics-moe'), { key: 'physics-moe', label: 'Physics MoE', enabled: true });
+  assert.equal(isEvaluationService('physics-moe'), true);
+  assert.equal(availableEvaluationServices([{ key: 'physics-moe', enabled: false }]).find(item => item.key === 'physics-moe')?.enabled, false);
+});
+
+test('新建测评使用配置中的名称、开关与自定义服务，不再补回已删除服务', () => {
+  const items = [{ key: 'mission-material', enabled: false, label: '科研协作' }, { key: 'custom-example', enabled: true, label: '应用研究' }];
+  assert.deepEqual(availableEvaluationServices(items), items);
+  assert.equal(isEvaluationService('custom-example'), true);
+  assert.equal(preferredEvaluationService(availableEvaluationServices(items), 'literature'), 'custom-example');
+});

@@ -12,6 +12,13 @@ export function runStatusLabel(status?: string, recoveryState?: string) {
   return isUncertainRun(status, recoveryState) ? "状态待确认" : labels[status || ""] || "状态未知";
 }
 
+const RUN_TITLE_MAX = 32;
+
+export function runTitle(question?: string | null) {
+  const chars = Array.from(question || "");
+  return chars.length > RUN_TITLE_MAX ? `${chars.slice(0, RUN_TITLE_MAX).join("")}…` : chars.join("");
+}
+
 type RunTiming = { startedAt?: string | null; finishedAt?: string | null };
 
 export function formatRunTotalDuration(timing?: RunTiming | null) {

@@ -217,7 +217,7 @@ export function RunComparison({ comparison, preview = false, backHref = "/runs",
         <p>{left.serviceLabel} 与 {right.serviceLabel} 的同一题目结果 · 规则「{comparison.rule.name}」v{comparison.rule.version} · {formatDate(comparison.createdAt)}</p>
       </div>
       <div className={styles.headerActions}>
-        <details className={styles.exportMenu}>
+        <details data-popover="" className={styles.exportMenu}>
           <summary>导出</summary>
           <div className={styles.exportMenuBody}>
             <button type="button" onClick={(event) => { exportComparisonFiles(comparison, { preview }); closeExport(event); }}>全部导出（3 个文件）</button>

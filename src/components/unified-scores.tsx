@@ -13,6 +13,7 @@ const requirementStates: Record<string, string> = { met: "已满足", partial: "
 const checkStates: Record<string, string> = { passed: "通过", observe: "有提示", failed: "未通过", not_evaluable: "无法评估", consistent: "一致", issue: "有疑点", unclear: "无法判断", not_applicable: "不适用" };
 const understandingStates: Record<string, string> = { on_target: "贴合题面", partial: "部分贴合", off_target: "偏离题面", unclear: "无法判断" };
 const qualificationStates: Record<string, string> = { qualified: "合格", not_qualified: "未达标", unclear: "无法判断" };
+const modeLabels: Record<string, string> = { model_inference: "模型直接推理", code_execution: "写代码执行", model_training: "训练模型", mixed: "推理与代码/训练混合", unclear: "无法判断" };
 
 function ResultBlock({ title, status, children }: { title: string; status: string; children?: React.ReactNode }) {
   return <div className="run-score"><div className="run-score-head"><strong>{title}</strong><span className="run-score-value">{status}</span></div>{children}</div>;
@@ -195,6 +196,10 @@ function JudgeCard({ value, name, moeCritical, expand = false }: { value: unknow
   const qualification = object(quality?.qualification);
   const gaps = stringList(quality?.gaps); const suggestions = stringList(quality?.suggestions);
   const source = object(quality?.source);
+  const mode = object(quality?.answerMode);
+  const contentQuality = object(quality?.contentQuality);
+  const performance = object(quality?.performance);
+  const performanceMetrics = Array.isArray(performance?.metrics) ? performance.metrics.map(object).filter((item): item is RecordValue => !!item) : [];
   const truncated = source?.truncated === true;
   const imageCoverage = imageCoverageLabel(source?.imageCoverage);
   const attachmentCoverage = attachmentCoverageLabel(source?.attachmentCoverage);
@@ -235,6 +240,9 @@ function JudgeCard({ value, name, moeCritical, expand = false }: { value: unknow
     {ready && score === null && <p className="run-score-note">评分结果缺少有效的总分。</p>}
     {ready && task && <p className="score-card-task">任务完成度 · {taskStates[text(task.status)] || "无法确认"}</p>}
     {ready && qualification && <p className="score-card-task">内容判定 · {qualification.passScore === null ? "未设合格线" : qualificationStates[text(qualification.status)] || "无法判断"}{typeof qualification.passScore === "number" && Number.isFinite(qualification.passScore) ? ` · 合格线 ${Number(qualification.passScore)} 分` : ""}</p>}
+    {ready && mode && <p className="run-score-note">输出方式 · {modeLabels[text(mode.kind)] || "无法判断"}{text(mode.note) && ` — ${text(mode.note)}`}</p>}
+    {ready && contentQuality && <p className="run-score-note">内容质量 · {typeof contentQuality.score === "number" ? `${contentQuality.score} / 100` : "未评分"}{text(contentQuality.note) && ` — ${text(contentQuality.note)}`}</p>}
+    {ready && performanceMetrics.length > 0 && <div className="run-score-note"><strong>性能指标</strong><ul className="run-list">{performanceMetrics.map((metric, index) => <li key={index}>{text(metric.name)}：{text(metric.value)}{text(metric.unit) && ` ${text(metric.unit)}`}{metric.verified === true ? "（已核对证据）" : "（未核对证据）"}{text(metric.note) && ` — ${text(metric.note)}`}</li>)}</ul></div>}
     {ready && imageCoverage && <p className="run-score-note">{imageCoverage}</p>}
     {ready && attachmentCoverage && <p className="run-score-note">{attachmentCoverage}</p>}
     {ready && qualification?.status === "not_qualified" && <div className="score-qualification"><strong>未达标原因</strong>{failures.length ? <ul>{failures.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>当前记录未保存可明确展示的触发原因，请核对本次评判标准与评委结果。</p>}</div>}

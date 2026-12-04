@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
-import { FollowupAnswer, InlineProcess, RecommendationCard, TeamOutputBlock } from "@/components/conversation-blocks";
+import { FollowupAnswer, FollowupDraftContext, InlineProcess, RecommendationCard, TeamOutputBlock } from "@/components/conversation-blocks";
 import { record, records, text } from "@/lib/structured-results";
 import { conversationTimeline } from "@/lib/conversation-layout";
 
@@ -11,7 +11,8 @@ function eventBody(event: Record<string, unknown>) {
 }
 
 // 实时与历史共用：后端已按 event_id / seq 归并，展示层不再猜测或拼接协议帧。
-export function ConversationAnswer({ content, run, streaming = false, uncertain = false }: { content: string; run: unknown; streaming?: boolean; uncertain?: boolean }) {
+export function ConversationAnswer({ content, run, files, streaming = false, uncertain = false }: { content: string; run: unknown; files?: ReactNode; streaming?: boolean; uncertain?: boolean }) {
+  const fillDraft = useContext(FollowupDraftContext);
   const details = record(record(run)?.details);
   const events = useMemo(() => records(details?.displayEvents), [details?.displayEvents]);
   const steps = useMemo(() => events.filter((event) => text(event.type) === "display.process.step"), [events]);
@@ -24,7 +25,7 @@ export function ConversationAnswer({ content, run, streaming = false, uncertain 
   return <div className="conversation-answer">
     {timeline.map((segment, index) => {
       if (segment.kind === "text") return segment.content.trim() ? <AnswerMarkdown key={segment.key} content={segment.content} streaming={streaming && index === lastText} empty="" /> : null;
-      if (segment.kind === "steps") return <InlineProcess key={segment.key} steps={segment.steps} uncertain={uncertain} />;
+      if (segment.kind === "steps") return <InlineProcess key={segment.key} steps={segment.steps} uncertain={uncertain} live={streaming} />;
       if (segment.kind === "team") return <TeamOutputBlock key={segment.key} event={segment.event} live={streaming} uncertain={uncertain} />;
       return <FollowupAnswer key={segment.key} event={segment.event} />;
     })}
@@ -36,11 +37,13 @@ export function ConversationAnswer({ content, run, streaming = false, uncertain 
         {event.fence_risk === true ? <pre>{body}</pre> : <AnswerMarkdown content={body} streaming={streaming && !ended} />}
       </section>;
     })}
+    {!content.trim() && !teams.length && !steps.length && !finals.length && <p className="run-score-note">{streaming ? "等待服务输出…" : "暂无正文输出。"}</p>}
+    {files}
     {notes.map((event, index) => {
       const type = text(event.type);
       const key = text(event.event_id) || index;
       if (type === "display.followups" || type === "display.recommendations") {
-        return <RecommendationCard key={key} title={type === "display.followups" ? text(event.question) || "追问推荐" : "后续建议"} items={records(event.items)} />;
+        return <RecommendationCard key={key} title={type === "display.followups" ? text(event.question) || "追问推荐" : "后续建议"} items={records(event.items)} onSelect={fillDraft} />;
       }
       if (type === "display.followup_request") {
         const questions = records(event.questions).map((question, i) => ({ ...question, id: question.id ?? i, text: question.question }));
@@ -53,6 +56,5 @@ export function ConversationAnswer({ content, run, streaming = false, uncertain 
         {text(event.question) && <p>{text(event.question)}</p>}
       </section>;
     })}
-    {!content.trim() && !teams.length && !steps.length && !finals.length && <p className="run-score-note">{streaming ? "等待服务输出…" : "暂无正文输出。"}</p>}
   </div>;
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { message } from "antd";
 import { type ScoreSummaryValue } from "@/components/score-summary";
 import { useRouter } from "next/navigation";
+import { useGenerationServices } from "@/lib/use-generation-services";
 import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineAlert, Input, Pagination, Select, Tabs, Textarea, ToastStack, useToasts, tabButtonId, tabPanelId } from "@/components/ui";
 import { questionDomains as domains } from "@/lib/question-domains";
 import { parseXlsxFirstSheet } from "@/lib/xlsx-parser";
@@ -47,12 +48,12 @@ function canWrite(permissions: unknown) {
   if (permissions && typeof permissions === "object") { const p = permissions as Record<string, unknown>; return p["team-services:write"] === true || p["teamServices:manage"] === true; }
   return false;
 }
-function validate(items: Draft[]) {
+function validate(items: Draft[], labels: Record<string, string> = serviceNames) {
   if (!items.length || items.length > 100) return "一次需要导入 1–100 条题目。";
   const seen = new Set<string>();
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    if (!item || (!!item.domainKey === !!item.serviceKey) || (item.domainKey ? !Object.hasOwn(domains, item.domainKey) : !Object.hasOwn(serviceNames, item.serviceKey || ""))) return `第 ${i + 1} 条领域或服务无效。`;
+    if (!item || (!!item.domainKey === !!item.serviceKey) || (item.domainKey ? !Object.hasOwn(domains, item.domainKey) : !Object.hasOwn(labels, item.serviceKey || ""))) return `第 ${i + 1} 条领域或服务无效。`;
     const max = item.serviceKey === "synthesis" ? 200 : 500;
     if (typeof item.question !== "string" || item.question.trim().length < 8 || item.question.trim().length > max) return `第 ${i + 1} 条题目需要 8–${max} 个字符。`;
     const key = `${item.domainKey || item.serviceKey}\n${item.question.trim()}`;
@@ -100,7 +101,7 @@ function taskText(row: QuestionScoreRow) {
   return "";
 }
 
-function ScoreLine({ row, listHref }: { row: QuestionScoreRow; listHref: string }) {
+function ScoreLine({ row, listHref, labels }: { row: QuestionScoreRow; listHref: string; labels: Record<string, string> }) {
   const deepSeek = row.scores.deepSeekScore;
   const qwen = row.scores.qwenScore;
   const items = [deepSeek, qwen].filter(Boolean);
@@ -109,24 +110,25 @@ function ScoreLine({ row, listHref }: { row: QuestionScoreRow; listHref: string 
       : items.every((item) => item.status === "pending") ? "评分中"
         : `DS ${scoreText(deepSeek)} · QW ${scoreText(qwen)}`;
   const task = taskText(row);
-  const service = serviceNames[row.serviceKey] || row.serviceKey;
+  const service = labels[row.serviceKey] || row.serviceKey;
+  const shortLabel = service === serviceNames[row.serviceKey] ? shortServiceNames[row.serviceKey] : service;
   const full = `${service} · DeepSeek ${scoreDetail(deepSeek)} · 千问 ${scoreDetail(qwen)}${task ? ` · ${task}` : ""}`;
   return <Link className="score-bank-line" href={appendFrom(`/runs/${row.runId}`, listHref)} title={full}>
-    <span className="score-bank-service">{shortServiceNames[row.serviceKey] || service}</span>
+    <span className="score-bank-service">{shortLabel || service}</span>
     <span className="score-bank-values">{summary}</span>
     {task && <span className="score-bank-task">{task}</span>}
   </Link>;
 }
 
-function QuestionScores({ rows, state, listHref }: { rows: QuestionScoreRow[]; state: string; listHref: string }) {
+function QuestionScores({ rows, state, listHref, labels }: { rows: QuestionScoreRow[]; state: string; listHref: string; labels: Record<string, string> }) {
   if (state !== "ready") return <span className="run-score-note">{state === "failed" ? "评分读取失败" : "读取中…"}</span>;
   if (!rows.length) return <span className="run-score-note">未评分</span>;
   const ordered = [...rows].sort((a,b) => (Date.parse(b.startedAt || "") || 0) - (Date.parse(a.startedAt || "") || 0) || b.runId.localeCompare(a.runId));
   return <div className="score-bank-cell">
-    <ScoreLine row={ordered[0]} listHref={listHref} />
-    {ordered.length > 1 && <details className="score-bank-more">
+    <ScoreLine labels={labels} row={ordered[0]} listHref={listHref} />
+    {ordered.length > 1 && <details data-popover="" className="score-bank-more">
       <summary>+{ordered.length - 1}</summary>
-      <div className="score-bank-more-list">{ordered.slice(1).map((row) => <ScoreLine key={row.runId} row={row} listHref={listHref} />)}</div>
+      <div className="score-bank-more-list">{ordered.slice(1).map((row) => <ScoreLine labels={labels} key={row.runId} row={row} listHref={listHref} />)}</div>
     </details>}
   </div>;
 }
@@ -155,6 +157,11 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   const [importMode, setImportMode] = useState<"manual" | "excel" | "generate">("manual");
   const [importTarget, setImportTarget] = useState<"fixed" | "random">("fixed");
   const [importOpen, setImportOpen] = useState(false);
+  const generationCatalog = useGenerationServices();
+  const generationEntry = generationCatalog.services.find(item => item.key === generationService) ?? generationCatalog.services[0];
+  const [scenarioChoice, setScenarioChoice] = useState("");
+  const selectedScenario = generationEntry?.scenarios.find(item => item.id === scenarioChoice);
+  const labels = { ...serviceNames, ...Object.fromEntries(generationCatalog.services.map(item => [item.key, item.label])) };
   const [importing, setImporting] = useState(false);
   const importMessageContainer = useRef<HTMLDivElement>(null);
   const detailMessageContainer = useRef<HTMLDivElement>(null);
@@ -325,18 +332,18 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
 
   function openImport(mode: "manual" | "excel" | "generate") { setImportTarget(source); setImportMode(mode); setDrafts([]); setDraftQuestion(""); importMessage.destroy(); setImportOpen(true); }
   async function readFile(file: File) { importMessage.destroy(); try { const items = await parseXlsxFirstSheet(file); const cleaned = items.map(item => ({ domainKey: Object.entries(domains).find(([key, label]) => key === item.domainKey.trim() || label === item.domainKey.trim())?.[0] || item.domainKey.trim(), question: item.question.trim() })); const problem = validate(cleaned); if (problem) throw new Error(problem); setDrafts(cleaned); } catch (err) { setDrafts([]); void importMessage.error(getMessage(err)); } }
-  function addDraft() { const next = [...drafts, { domainKey: draftDomain, question: draftQuestion.trim() }]; const problem = validate(next); if (problem) { void importMessage.error(problem); return; } setDrafts(next); setDraftQuestion(""); importMessage.destroy(); }
+  function addDraft() { const next = [...drafts, { domainKey: draftDomain, question: draftQuestion.trim() }]; const problem = validate(next, labels); if (problem) { void importMessage.error(problem); return; } setDrafts(next); setDraftQuestion(""); importMessage.destroy(); }
   async function generateDrafts() {
-    if (generating || (generationMode === "domain" && focus === "custom" && !topic.trim())) return;
+    if (generating || (generationMode === "service" && !generationEntry?.scenarios.length) || (generationMode === "domain" && focus === "custom" && !topic.trim())) return;
     setGenerating(true); importMessage.destroy(); setDrafts([]);
     try {
       const request = generationMode === "service"
-        ? { generationMode: "service", serviceKey: generationService, ...(serviceTopic.trim() ? { topic: serviceTopic.trim() } : {}), count: generateCount }
+        ? { generationMode: "service", serviceKey: generationEntry?.key, ...(selectedScenario ? { scenarioId: selectedScenario.id } : {}), ...(serviceTopic.trim() ? { topic: serviceTopic.trim() } : {}), count: generateCount }
         : { domainKey: draftDomain, focus, ...(focus === "custom" ? { topic: topic.trim() } : {}), count: generateCount };
       const data = await jsonRequest("/api/question-bank/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) });
       if (!Array.isArray(data.items)) throw new Error("生成结果格式异常");
-      const problem = validate(data.items); if (problem) throw new Error(problem);
-      if (data.items.some((item: Draft) => generationMode === "service" ? item.serviceKey !== generationService : item.domainKey !== draftDomain)) throw new Error("生成结果与所选领域或服务不一致，请重试。");
+      const problem = validate(data.items, labels); if (problem) throw new Error(problem);
+      if (data.items.some((item: Draft) => generationMode === "service" ? item.serviceKey !== generationEntry?.key : item.domainKey !== draftDomain)) throw new Error("生成结果与所选领域或服务不一致，请重试。");
       setDrafts(data.items); if (data.items.length < generateCount) void importMessage.warning(`模型返回了 ${data.items.length} 道有效题目，少于所请求数量。`);
     } catch (err) { void importMessage.error(getMessage(err)); } finally { setGenerating(false); }
   }
@@ -357,7 +364,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       setDetail(null); setEditMode(false); toast("success", "题目已更新，历史记录保留原版本。"); setTick(value => value + 1);
     } catch (err) { setEditError(getMessage(err)); } finally { setEditBusy(false); }
   }
-  async function submitImport() { const problem = validate(drafts); if (problem) { void importMessage.error(problem); return; } setImporting(true); importMessage.destroy(); try { const data = await jsonRequest(importTarget === "random" ? "/api/question-bank/random-save" : "/api/question-bank/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: drafts }) }); if (!Array.isArray(data.items)) throw new Error("保存结果格式异常，请刷新列表核实，避免重复提交。"); setImportOpen(false); toast("success", importTarget === "random" ? `已保存 ${data.created} 道随机题，复用 ${data.reused} 道已有题目。` : `已导入 ${data.items.length} 道固定题。`); setSource(importTarget); setService(""); setInput(""); setSearch(""); if (page !== 0) setPage(0); else setTick((value) => value + 1); }
+  async function submitImport() { const problem = validate(drafts, labels); if (problem) { void importMessage.error(problem); return; } setImporting(true); importMessage.destroy(); try { const data = await jsonRequest(importTarget === "random" ? "/api/question-bank/random-save" : "/api/question-bank/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: drafts }) }); if (!Array.isArray(data.items)) throw new Error("保存结果格式异常，请刷新列表核实，避免重复提交。"); setImportOpen(false); toast("success", importTarget === "random" ? `已保存 ${data.created} 道随机题，复用 ${data.reused} 道已有题目。` : `已导入 ${data.items.length} 道固定题。`); setSource(importTarget); setService(""); setInput(""); setSearch(""); if (page !== 0) setPage(0); else setTick((value) => value + 1); }
     catch (err) { void importMessage.error(`${getMessage(err)} 若连接中断，请先刷新列表核实结果，避免重复导入。`); } finally { setImporting(false); } }
 
   return <section className="bank-page" aria-labelledby="bank-title">
@@ -436,9 +443,9 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
             return <tr key={key} className={checked ? "selected" : ""}>
               {canManage && status === "active" && <td className="col-check"><Checkbox checked={checked} onChange={() => toggleRow(row)} aria-label={`选择题目：${title.slice(0, 24)}`} /></td>}
               <td className="col-question"><button type="button" className="row-question" title={title} onClick={() => openDetail(row)}>{title}</button></td>
-              <td className="col-service">{domainLabel(row)}{row.serviceKey && <> · 服务：{serviceNames[row.serviceKey] || row.serviceKey}</>}{row.testSet && <> · {row.testSet}</>}</td>
+              <td className="col-service">{domainLabel(row)}{row.serviceKey && <> · 服务：{labels[row.serviceKey] || row.serviceKey}</>}{row.testSet && <> · {row.testSet}</>}</td>
               <td className="col-time">{formatDate(row.createdAt)}</td>
-              <td className="col-score"><QuestionScores rows={scoreRows.filter(v => v.questionId === row.id && v.datasetVersion === row.datasetVersion)} state={scoresState} listHref={listHref} /></td>
+              <td className="col-score"><QuestionScores labels={labels} rows={scoreRows.filter(v => v.questionId === row.id && v.datasetVersion === row.datasetVersion)} state={scoresState} listHref={listHref} /></td>
               <td className="col-action"><button type="button" className="icon-button bank-row-more" aria-label={`更多操作：${title.slice(0, 24)}`} aria-haspopup="menu" aria-expanded={rowMenu?.row === row} onClick={(event) => openRowMenu(event, row)}><Icon name="more" /></button></td>
             </tr>;
           })}</tbody>
@@ -509,7 +516,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       busy={importing || generating}
       footer={<>
         <Button type="button" variant="secondary" disabled={importing || generating} onClick={() => setImportOpen(false)}>取消</Button>
-        {importMode === "generate" && <Button type="button" variant="secondary" onClick={() => void generateDrafts()} disabled={generating || importing || (generationMode === "domain" && focus === "custom" && !topic.trim()) || !Number.isInteger(generateCount) || generateCount < 1 || generateCount > 10}>{generating ? "正在生成…" : "生成题目"}</Button>}
+        {importMode === "generate" && <Button type="button" variant="secondary" onClick={() => void generateDrafts()} disabled={generating || importing || (generationMode === "service" && !generationEntry?.scenarios.length) || (generationMode === "domain" && focus === "custom" && !topic.trim()) || !Number.isInteger(generateCount) || generateCount < 1 || generateCount > 10}>{generating ? "正在生成…" : "生成题目"}</Button>}
         <Button type="button" variant="primary" disabled={importing || generating || !drafts.length} onClick={() => void submitImport()}>{importing ? "保存中…" : `${importTarget === "random" ? "保存随机题" : "确认导入"}${drafts.length ? `（${drafts.length}）` : ""}`}</Button>
       </>}
     >
@@ -550,14 +557,18 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
               ]} />
               {focus === "custom" && <Textarea label="自定义主题" value={topic} onChange={event => setTopic(event.target.value)} maxLength={500} disabled={generating || importing} placeholder="例如：高温合金的强度与成分比较" />}
             </> : <>
-              <Select block label="被测服务" value={generationService} onChange={setGenerationService} disabled={generating || importing} options={Object.entries(serviceNames).map(([value, label]) => ({ value, label }))} />
+              <Select block label="被测服务" value={generationEntry?.key || ""} onChange={key => { setGenerationService(key); setScenarioChoice(""); }} disabled={generating || importing} options={generationCatalog.services.map(({ key, label }) => ({ value: key, label }))} />
+              {generationCatalog.error && <InlineAlert tone="danger" action={<Button type="button" size="sm" onClick={generationCatalog.retry}>重试</Button>}>{generationCatalog.error}</InlineAlert>}
+              {generationEntry && generationEntry.scenarios.length === 0 && <InlineAlert tone="warning">该服务尚未配置出题场景。</InlineAlert>}
+              {Boolean(generationEntry?.scenarios.length) && <Select block label="出题场景" value={selectedScenario?.id || ""} onChange={setScenarioChoice}
+                disabled={generating || importing} options={[{ value: "", label: "自动选择场景" }, ...(generationEntry?.scenarios || []).map(({ id, name }) => ({ value: id, label: name }))]} />}
               <Textarea label="主题（选填）" value={serviceTopic} onChange={event => setServiceTopic(event.target.value)} maxLength={500} disabled={generating || importing} placeholder="例如：航空发动机高温合金的文献检索" />
               <p className="import-intro">题目保存后绑定所选服务，用于该服务的测评。</p>
             </>}
             <Input label="生成数量" type="number" min={1} max={10} value={generateCount} onChange={event => setGenerateCount(Number(event.target.value))} disabled={generating || importing} />
           </div>
           : <div className="excel-guide"><p>1. 在 Excel 第一张工作表中填写以下两列：</p><div className="example-table"><div><strong>领域</strong><strong>题目</strong></div><div><span>材料研发</span><span>填写需要评测的题目内容</span></div></div><p>2. 保存为 .xlsx 文件，选择文件后检查预览。</p><p className="excel-hint">一次最多 100 条、10 MB；重新选择文件会替换当前预览。</p><details className="service-guide"><summary>查看支持的领域</summary><div>{Object.entries(domains).map(([key, label]) => <span key={key}><strong>{label}</strong><code>{key}</code></span>)}</div></details><label className="secondary-button file-button">选择 Excel 文件<input type="file" accept=".xlsx" disabled={importing} onChange={event => { const file = event.target.files?.[0]; if (file) void readFile(file); event.target.value = ""; }} /></label></div>}
-        {drafts.length > 0 && <div className="import-preview"><h3>保存预览 · {drafts.length} 条</h3>{drafts.map((item, index) => <div className="preview-row" key={`${index}-${item.domainKey || item.serviceKey}`}><span>{item.domainKey ? domains[item.domainKey] : `服务：${serviceNames[item.serviceKey || ""]}`}</span><p>{item.question}</p><Button type="button" variant="ghost" size="sm" disabled={importing} onClick={() => setDrafts(drafts.filter((_, i) => i !== index))}>移除</Button></div>)}</div>}
+        {drafts.length > 0 && <div className="import-preview"><h3>保存预览 · {drafts.length} 条</h3>{drafts.map((item, index) => <div className="preview-row" key={`${index}-${item.domainKey || item.serviceKey}`}><span>{item.domainKey ? domains[item.domainKey] : `服务：${labels[item.serviceKey || ""] || item.serviceKey}`}</span><p>{item.question}</p><Button type="button" variant="ghost" size="sm" disabled={importing} onClick={() => setDrafts(drafts.filter((_, i) => i !== index))}>移除</Button></div>)}</div>}
       </div>
     </Dialog>
 
