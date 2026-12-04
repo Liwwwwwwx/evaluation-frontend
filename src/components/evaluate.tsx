@@ -32,8 +32,8 @@ type BankQuestion = {
 
 type IconName = "book" | "sparkles" | "close" | "check" | "search" | "chevron" | "arrow-up";
 
-const MAX = 500;
-const MIN = 8;
+const GENERATED_MAX = 500;
+const GENERATED_MIN = 8;
 const PAGE_SIZE = 20;
 
 function Icon({ name }: { name: IconName }) {
@@ -123,13 +123,10 @@ export function Evaluate() {
 
   const trimmed = draft.trim();
   const length = draft.length;
-  const max = service === "synthesis" ? 200 : MAX;
-  const min = files.length ? 1 : MIN;
   const unsupportedPending = hasPendingRequest && !isEvaluationService(service);
   const sourceMatchesService = !source?.serviceKey || source.serviceKey === service;
-  const over = trimmed.length > max;
   const supportsInputFiles = services.some(item => item.key === service && item.enabled && item.supportsInputFiles);
-  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length >= min && !over && !submitting && !randomBusy && !recovering;
+  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy && !recovering;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const serviceLabel = services.find((item) => item.key === service)?.label ?? "暂未接入的服务";
   const busy = submitting || randomBusy;
@@ -287,8 +284,8 @@ export function Evaluate() {
         body: JSON.stringify({ generationMode: "service", serviceKey: service, count: 1, focus: "general", ...(scenarioId ? { scenarioId } : {}) }),
       });
       const row = data?.items?.[0];
-      const generatedMax = service === "synthesis" ? 200 : MAX;
-      if (!row || row.serviceKey !== service || typeof row.question !== "string" || row.question.trim().length < MIN || row.question.trim().length > generatedMax) {
+      const generatedMax = service === "synthesis" ? 200 : GENERATED_MAX;
+      if (!row || row.serviceKey !== service || typeof row.question !== "string" || row.question.trim().length < GENERATED_MIN || row.question.trim().length > generatedMax) {
         throw new Error("生成结果不符合当前服务或字数要求，请重试。");
       }
       setDraft(row.question.trim());
@@ -326,9 +323,7 @@ export function Evaluate() {
 
   const draftError = files.length && !supportsInputFiles ? "请切换到支持附件的服务，或移除本题附件。" : !sourceMatchesService
     ? "这道题仅适用于原服务，请切回对应服务或重新选题。"
-    : over
-    ? `题目超过 ${max} 个字符，请精简后再发起。`
-    : trimmed && trimmed.length < min ? `题目过短，至少需要 ${min} 个字符。` : "";
+    : "";
 
   if (run) {
     const name = run.serviceLabel || services.find(item => item.key === run.service)?.label || run.service;
@@ -397,7 +392,6 @@ export function Evaluate() {
           <textarea
             id="eval-question"
             value={draft}
-            maxLength={800}
             disabled={busy || unsupportedPending}
             placeholder="输入测评题目…"
             onChange={(event) => {
@@ -466,7 +460,7 @@ export function Evaluate() {
             </div>
 
             <div className="eval-actions">
-              {length > 0 && <span className={`eval-count${over ? " over" : ""}`}>{length} / {max}</span>}
+              {length > 0 && <span className="eval-count">{length} 字</span>}
               <button type="submit" className="eval-send" aria-label="开始测评" disabled={!draftValid}>
                 {submitting ? <span className="eval-spinner" aria-hidden="true" /> : <Icon name="arrow-up" />}
               </button>
