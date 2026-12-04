@@ -29,6 +29,7 @@ type TestResult = {
   frames: string[];
   request: string;
   previewsTruncated: boolean;
+  ignoredTextFrames?: number;
 };
 
 export function ServiceConnectionEditor({ serviceKey, address, protocol, legacyLabel, readOnly, saving, testing, onChange, onTestingChange }: {
@@ -101,15 +102,16 @@ export function ServiceConnectionEditor({ serviceKey, address, protocol, legacyL
         hint={'连接成功后发送一次。{{question}} 填入题目，{{taskId}} 自动生成；{{history}} 可作为整个字段值填入历史数组。'} />
       <Input label="回答字段" value={protocol.textPath} maxLength={200} disabled={disabled}
         placeholder="例如 data.answer" onChange={event => update({ textPath: event.target.value })}
-        hint="填写实际回包里的文字字段；嵌套字段用点连接，JSON 本身是字符串时填 $。" />
+        hint="JSON 回答填字段路径，如 data.answer；纯文本或 JSON 字符串回答填 $。混合回包中的其他 JSON 事件不会拼入纯文本回答。" />
       <Select label="回答接收方式" value={protocol.textMode} disabled={disabled}
         onChange={value => update({ textMode: value as ServiceProtocol["textMode"] })}
         options={[{ value: "append", label: "逐段追加（每次只返回新增文字）" }, { value: "replace", label: "整段替换（每次返回完整答案）" }]} />
       <Input label="结束字段" value={protocol.donePath} maxLength={200} disabled={disabled}
-        placeholder="例如 done 或 status" onChange={event => update({ donePath: event.target.value })} />
+        placeholder="例如 done 或 status" onChange={event => update({ donePath: event.target.value })}
+        hint="JSON 回包填结束字段；独立的文本结束帧填 $。" />
       <Input label="结束值（JSON）" value={protocol.doneValueJson} maxLength={1000} disabled={disabled}
         placeholder={'例如 true 或 "done"'} onChange={event => update({ doneValueJson: event.target.value })}
-        hint={'需要与对方回包的值和类型一致。例如 {"done":true} 填 true；{"status":"done"} 填 "done"。'} />
+        hint={'需要与回包的值和类型一致。例如 true、"done"。文本结束帧 [end] 填 "[end]"，此时独立的 [start] 开始帧会被忽略。'} />
       <Input label="错误字段（可选）" value={protocol.errorPath} maxLength={200} disabled={disabled}
         placeholder="例如 error，没有可留空" onChange={event => update({ errorPath: event.target.value })}
         hint="该字段返回非空错误内容时，本次运行按失败结束。" />
@@ -125,12 +127,14 @@ export function ServiceConnectionEditor({ serviceKey, address, protocol, legacyL
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
       {currentResult && <div className={styles.testResult} aria-live="polite">
         <InlineAlert tone={currentResult.status === "done" ? "success" : "warning"}>
-          {currentResult.status === "done" ? "测试通过：已收到完整回答和结束标记。" : currentResult.error || "测试未通过。"}
+          {currentResult.status === "done" ? "测试通过：已收到完整回答和结束标记。" : currentResult.connected && currentResult.messageCount > 0 ? "连通性通过：已连接并收到回包；完整问答未通过。" : "连通性未通过。"}
         </InlineAlert>
+        {currentResult.status !== "done" && currentResult.error && <p>{currentResult.error}</p>}
+        {!!currentResult.ignoredTextFrames && <p>收到 {currentResult.ignoredTextFrames} 条文本帧，当前回答字段只提取 JSON。若回答是纯文本，请将回答字段填为 $。</p>}
         <p>{currentResult.connected ? "已建立连接" : "未建立连接"} · 收到 {currentResult.messageCount} 条消息 · {(currentResult.elapsedMs / 1000).toFixed(1)} 秒</p>
         <details><summary>实际发送的 JSON（预览最多 8000 字符）</summary><pre>{currentResult.request}</pre></details>
         <details open><summary>实际回包（常见密钥字段已隐藏）</summary>
-          {currentResult.frames.length ? currentResult.frames.map((frame, index) => <pre key={index}>{frame}</pre>) : <p>没有收到可显示的 JSON 回包。</p>}
+          {currentResult.frames.length ? currentResult.frames.map((frame, index) => <pre key={index}>{frame}</pre>) : <p>尚未收到可显示的文本或 JSON 回包。</p>}
           {currentResult.previewsTruncated && <p>回包预览已截断。</p>}
         </details>
         <details><summary>提取的回答（预览最多 8000 字符）</summary><pre>{currentResult.answer || "没有提取到回答"}</pre></details>
