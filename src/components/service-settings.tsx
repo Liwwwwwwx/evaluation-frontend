@@ -19,6 +19,8 @@ import { MoreActions } from "@/components/ui/more-actions";
 import { createRequestKey } from "@/lib/request-key";
 import pageStyles from "./account-manager.module.css";
 import styles from "./service-settings.module.css";
+import { ServiceConnectionEditor, newServiceProtocol, type ServiceProtocol } from "./service-connection-editor";
+import { ServiceWorkbookImport } from "./service-workbook-import";
 
 type QuestionKind = "composition" | "manufacturing";
 type EditorTab = "basic" | "generation";
@@ -39,6 +41,9 @@ type Service = {
   address: string | null;
   defaultAddress: string | null;
   generation: Generation;
+  protocol: ServiceProtocol | null;
+  maxConcurrency: number | null;
+  concurrencyCeiling: number | null;
 };
 type Adapter = { key: string; label: string };
 type Settings = {
@@ -109,6 +114,9 @@ function normalizeService(value: Partial<Service>, index: number): Service {
     address: typeof value.address === "string" ? value.address : null,
     defaultAddress: typeof value.defaultAddress === "string" ? value.defaultAddress : null,
     generation: normalizeGeneration(value.generation),
+    protocol: value.protocol || null,
+    maxConcurrency: value.generationOnly ? null : value.maxConcurrency ?? (value.key === "literature-aircraft" ? 1 : 5),
+    concurrencyCeiling: value.generationOnly ? null : value.concurrencyCeiling ?? (value.key === "literature-aircraft" ? 1 : 5),
   };
 }
 
@@ -173,6 +181,8 @@ function servicePayload(service: Service, extra: Record<string, boolean> = {}) {
     address: service.address?.trim() || null,
     enabled: service.enabled,
     generation: service.generation,
+    ...(service.protocol ? { protocol: service.protocol } : {}),
+    ...(!service.generationOnly ? { maxConcurrency: service.maxConcurrency } : {}),
     ...extra,
   };
 }
@@ -203,6 +213,8 @@ export function ServiceSettings() {
   const [expandedScenarios, setExpandedScenarios] = useState<Set<string>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -269,11 +281,11 @@ export function ServiceSettings() {
 
   function openCreate() {
     if (!settings) return;
-    const adapter = settings.adapters[0];
     const draft = normalizeService({
       key: createCustomKey(),
       label: "新测评服务",
-      adapterKey: adapter?.key || "generic",
+      adapterKey: "custom-json",
+      protocol: newServiceProtocol(),
       enabled: false,
       generation: emptyGeneration(),
     }, 0);
@@ -285,7 +297,7 @@ export function ServiceSettings() {
   }
 
   function closeEditor() {
-    if (!saving) setEditor(null);
+    if (!saving && !testing) setEditor(null);
   }
 
   function updateEditor(next: Partial<Service>) {
@@ -385,7 +397,7 @@ export function ServiceSettings() {
   }
 
   function discardEditorAndReload() {
-    if (saving) return;
+    if (saving || testing) return;
     setEditor(null);
     setError("");
     setSettings(null);
@@ -394,7 +406,7 @@ export function ServiceSettings() {
 
   async function saveEditor(event?: FormEvent) {
     event?.preventDefault();
-    if (!settings?.storageReady || !editor || saving) return;
+    if (!settings?.storageReady || !editor || saving || testing) return;
     if (!editor.service.label.trim()) {
       setError("请填写服务名称。");
       return;
@@ -470,7 +482,6 @@ export function ServiceSettings() {
   }
 
   const editorService = editor?.service;
-  const editorIsBuiltIn = editorService ? !editorService.key.startsWith("custom-") : false;
   const editorGenerationOnly = editorService?.generationOnly === true;
   const editorSupportsQuestionKind = editorService ? supportsQuestionKind(editorService.adapterKey) : false;
 
@@ -481,7 +492,10 @@ export function ServiceSettings() {
           <div>
             <h1>测评服务</h1>
           </div>
-          <Button variant="primary" onClick={openCreate}>＋ 新增服务</Button>
+          <div className={styles.testActions}>
+            <Button variant="secondary" disabled={!settings?.storageReady} onClick={() => setImportOpen(true)}>Excel 导入</Button>
+            <Button variant="primary" onClick={openCreate}>＋ 新增服务</Button>
+          </div>
         </header>
 
         {!editor && !deleteTarget && (
@@ -558,7 +572,7 @@ export function ServiceSettings() {
                   </thead>
                   <tbody>
                     {visible.map(item => {
-                      const adapterLabel = settings.adapters.find(adapter => adapter.key === item.adapterKey)?.label;
+                      const adapterLabel = item.protocol ? "自定义 WebSocket" : settings.adapters.find(adapter => adapter.key === item.adapterKey)?.label;
                       const exampleCount = item.generation.scenarios.reduce((sum, scenario) => sum + scenario.examples.length, 0);
                       return (
                         <tr key={item.key}>
@@ -624,18 +638,25 @@ export function ServiceSettings() {
           </div>
         )}
 
+        {importOpen && settings && <ServiceWorkbookImport version={settings.version} onClose={() => setImportOpen(false)}
+          onRefresh={async () => { setSettings(await settingsRequest()); }}
+          onImport={async (items, version) => {
+            const next = await settingsRequest({ method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ version, items }) });
+            setSettings(next); setNotice(`已导入 ${items.length} 个服务配置。`); setError("");
+          }} />}
+
         <Dialog
           open={!!editor}
           onClose={closeEditor}
           title={editor?.mode === "new" ? "新增测评服务" : editor?.service.label || "服务详情"}
-          description={editor?.detail ? undefined : "保存后用于新的出题和测评。"}
+          description={editor?.detail ? undefined : "可先发送测试，再保存配置。保存后用于新的出题和测评。"}
           className={styles.drawerDialog}
           contentClassName={styles.drawerContent}
           footerSticky
           footer={editor && !editor.detail ? (
             <>
-              <Button variant="secondary" disabled={saving} onClick={closeEditor}>取消</Button>
-              <Button variant="primary" loading={saving} disabled={!settings?.storageReady} onClick={() => void saveEditor()}>
+              <Button variant="secondary" disabled={saving || testing} onClick={closeEditor}>取消</Button>
+              <Button variant="primary" loading={saving} disabled={!settings?.storageReady || testing} onClick={() => void saveEditor()}>
                 保存修改
               </Button>
             </>
@@ -699,26 +720,22 @@ export function ServiceSettings() {
                         label="服务地址"
                         value={editorService.address || ""}
                         placeholder={editorService.defaultAddress || "ws://公网 IPv4:端口/start"}
-                        disabled={editor.detail || saving}
+                        disabled={editor.detail || saving || testing}
                         onChange={event => updateEditor({ address: event.target.value || null })}
                         maxLength={MAX_ADDRESS}
                         autoComplete="off"
                         spellCheck={false}
+                        hint="支持 ws://、wss:// 公网 IPv4 地址和路径，不包含账号、密码或查询参数。已有服务可留空沿用默认地址。"
                       />
-                      {editorIsBuiltIn ? (
-                        <div className={styles.infoGrid}>
-                          <span>接入协议</span>
-                          <strong>{settings?.adapters.find(adapter => adapter.key === editorService.adapterKey)?.label || "未指定"}</strong>
-                        </div>
-                      ) : (
-                        <Select
-                          label="接入协议"
-                          value={editorService.adapterKey}
-                          disabled={editor.detail || saving}
-                          onChange={value => updateEditor({ adapterKey: value })}
-                          options={settings?.adapters.map(adapter => ({ value: adapter.key, label: adapter.label })) || []}
-                        />
-                      )}
+                      <ServiceConnectionEditor key={editorService.key} serviceKey={editorService.key}
+                        address={editorService.address || editorService.defaultAddress || ""} protocol={editorService.protocol}
+                        legacyLabel={settings?.adapters.find(adapter => adapter.key === editorService.adapterKey)?.label || "已有服务"}
+                        readOnly={editor.detail} saving={saving} testing={testing} onTestingChange={setTesting}
+                        onChange={protocol => updateEditor({ protocol })} />
+                      <Input label="最大并发" type="number" min={1} max={editorService.concurrencyCeiling || 5} step={1}
+                        value={editorService.maxConcurrency ?? ""} disabled={editor.detail || saving || testing}
+                        onChange={event => updateEditor({ maxConcurrency: event.target.value === "" ? null : Number(event.target.value) })}
+                        hint={`同时执行的任务上限，超过后排队。可填 1–${editorService.concurrencyCeiling || 5}，还受平台总并发限制。`} />
                     </>
                   )}
                   {!editor.detail && !editorGenerationOnly && (
