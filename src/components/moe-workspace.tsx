@@ -127,13 +127,14 @@ function OutcomeLabel({ outcome, retry = false, judges = null }: { outcome: Outc
   const duration = showDuration ? formatRunTotalDuration(outcome.timing) : null;
   const ds = judgeTotal(judges?.deepSeekScore); const qw = judgeTotal(judges?.qwenScore);
   const mode = judges?.deepSeekScore?.mode || judges?.qwenScore?.mode || null;
-  const contentScores = [judges?.deepSeekScore?.contentQuality, judges?.qwenScore?.contentQuality].filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-  const contentQuality = contentScores.length ? Math.round(contentScores.reduce((sum, value) => sum + value, 0) / contentScores.length) : null;
   const acceptedUncertain = outcome.reviewDecision === "accepted" && outcome.status === "unscored";
   return <div className={styles.rowStatus}>
     {judges && <span className={styles.judgeInline}>DS {ds ?? "—"} / QW {qw ?? "—"}</span>}
     {mode && <span className={styles.muted}>{modeLabels[mode] || "输出方式未知"}</span>}
-    {contentQuality !== null && <span className={styles.muted}>内容质量 {contentQuality}</span>}
+    {judges && ([["DeepSeek", "deepSeekScore"], ["千问", "qwenScore"]] as const).map(([name, key]) => {
+      const value = judges[key]?.contentQuality;
+      return <span className={styles.judgeInline} key={key}>{name} 内容质量 {typeof value === "number" && Number.isFinite(value) ? `${value} / 100` : "未提供"}</span>;
+    })}
     <span className={styles.status} data-status={outcome.status}>
       {!judges && (outcome.score === null ? "" : `${outcome.score} / 100${isReference ? "（参考）" : ""} · `)}{acceptedUncertain ? "已采信·待补证" : labels[outcome.status] || "状态未知"}
     </span>
