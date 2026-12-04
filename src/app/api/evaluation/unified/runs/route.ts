@@ -27,5 +27,5 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return proxyUnified(request, "/api/evaluation/unified/runs");
+  return proxyUnified(request, "/api/evaluation/unified/runs", { maxBodyBytes: 1024 * 1024 });
 }

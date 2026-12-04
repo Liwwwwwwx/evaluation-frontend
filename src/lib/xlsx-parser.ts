@@ -79,9 +79,81 @@ async function readZipEntry(_buffer: ArrayBuffer, zip: ReturnType<typeof readEnt
 }
 
 function xmlText(bytes: Uint8Array) {
-  const document = new DOMParser().parseFromString(new TextDecoder("utf-8").decode(bytes), "application/xml");
+  const source = new TextDecoder("utf-8").decode(bytes);
+  if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw new Error("Excel 包含不支持的 XML 声明");
+  const document = new DOMParser().parseFromString(source, "application/xml");
   if (document.querySelector("parsererror")) throw new Error("Excel XML 内容损坏");
   return document;
+}
+
+export type XlsxValue = string | number | boolean | null;
+export type XlsxRow = { row: number; cells: XlsxValue[] };
+
+// 服务维护需要按工作表名称读取，保留行号及数值类型。旧题库入口仍使用原来的两列解析。
+export async function parseXlsxNamedSheets(file: File, names: string[]): Promise<Record<string, XlsxRow[]>> {
+  if (file.size > MAX_FILE_BYTES) throw new Error("Excel 文件不能超过 10 MB");
+  if (!/\.xlsx$/i.test(file.name)) throw new Error("请上传 .xlsx 格式的 Excel 文件");
+  const buffer = await file.arrayBuffer();
+  let zip: ReturnType<typeof readEntries>;
+  try { zip = readEntries(buffer); } catch { throw new Error("Excel 压缩包结构损坏"); }
+  if (zip.entries.length > 2048 || new Set(zip.entries.map(entry => entry.name)).size !== zip.entries.length) throw new Error("Excel 条目过多或重复");
+  const byName = new Map(zip.entries.map(entry => [entry.name, entry]));
+  let loaded = 0;
+  const read = async (path: string) => {
+    const entry = byName.get(path);
+    if (!entry) throw new Error(`Excel 缺少 ${path}`);
+    const bytes = await readZipEntry(buffer, zip, entry);
+    loaded += bytes.length;
+    if (loaded > 30 * 1024 * 1024) throw new Error("Excel 解压内容过大");
+    return xmlText(bytes);
+  };
+  const workbook = await read("xl/workbook.xml");
+  const rels = await read("xl/_rels/workbook.xml.rels");
+  const sharedStrings = byName.has("xl/sharedStrings.xml")
+    ? [...(await read("xl/sharedStrings.xml")).querySelectorAll("si")].map(item => [...item.querySelectorAll("t")].map(part => part.textContent ?? "").join("")) : [];
+  const result: Record<string, XlsxRow[]> = {};
+  for (const name of names) {
+    const matches = [...workbook.querySelectorAll("sheets > sheet")].filter(sheet => sheet.getAttribute("name") === name);
+    if (matches.length !== 1) throw new Error(`需要且只能有一张“${name}”工作表`);
+    const relationId = matches[0].getAttribute("r:id");
+    const relation = [...rels.querySelectorAll("Relationship")].find(item => item.getAttribute("Id") === relationId);
+    const target = relation?.getAttribute("Target");
+    if (!target || relation?.getAttribute("TargetMode") === "External") throw new Error(`${name}工作表链接无效`);
+    const path = new URL(target, "https://xlsx.invalid/xl/");
+    if (path.host !== "xlsx.invalid" || !path.pathname.startsWith("/xl/worksheets/")) throw new Error(`${name}工作表路径无效`);
+    const sheet = await read(path.pathname.slice(1));
+    const rows = new Map<number, XlsxValue[]>();
+    for (const cell of sheet.querySelectorAll("sheetData row c")) {
+      const reference = cell.getAttribute("r") || "";
+      if (!/^[A-Z]+[1-9]\d*$/.test(reference)) throw new Error(`${name}存在无效单元格位置`);
+      const position = resolveCellReference(reference);
+      if (position.column > 64 || position.row >= 10000) throw new Error(`${name}工作表范围过大`);
+      if (cell.querySelector("f")) throw new Error(`${name}!${reference} 包含公式，请粘贴为值后再导入`);
+      const type = cell.getAttribute("t");
+      const raw = cell.querySelector("v")?.textContent ?? "";
+      let value: XlsxValue;
+      if (type === "inlineStr") value = [...cell.querySelectorAll("is t")].map(part => part.textContent ?? "").join("");
+      else if (type === "s") {
+        const index = Number(raw);
+        if (!Number.isInteger(index) || index < 0 || index >= sharedStrings.length) throw new Error(`${name}!${reference} 文本索引无效`);
+        value = sharedStrings[index];
+      } else if (type === "b") value = raw === "1";
+      else if (type === "e") throw new Error(`${name}!${reference} 含 Excel 错误值`);
+      else if (type === "str") value = raw;
+      else if (!raw) value = null;
+      else {
+        value = Number(raw);
+        if (!Number.isFinite(value)) throw new Error(`${name}!${reference} 数值无效`);
+      }
+      if (typeof value === "string" && value.length > 32767) throw new Error(`${name}!${reference} 文本过长`);
+      const row = rows.get(position.row + 1) || [];
+      if (Object.hasOwn(row, position.column)) throw new Error(`${name}!${reference} 单元格重复`);
+      row[position.column] = value;
+      rows.set(position.row + 1, row);
+    }
+    result[name] = [...rows].sort(([a], [b]) => a - b).map(([row, cells]) => ({ row, cells }));
+  }
+  return result;
 }
 
 function resolveCellReference(reference: string) {
