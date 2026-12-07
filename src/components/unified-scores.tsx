@@ -273,6 +273,9 @@ export function UnifiedScores({ scores, run, executionStatus, expand = false }: 
   const scoring = object(details?.scoring);
   const items = object(scores);
   const evidenceScore = object(items?.quality);
+  if (executionStatus === "failed" && !items?.deepSeekScore && !items?.qwenScore && (!evidenceScore || evidenceScore.status === "absent")) {
+    return <p className="run-score-note">本轮执行失败，未生成评分。</p>;
+  }
   const evidenceMethod = object(evidenceScore?.quality)?.method;
   if (evidenceMethod === "self-iteration-evidence") {
     return <div className="score-board">
