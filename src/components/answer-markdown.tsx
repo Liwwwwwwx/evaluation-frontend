@@ -259,9 +259,22 @@ const components: NonNullable<React.ComponentProps<typeof Markdown>["components"
 
 const sharedComponents: typeof components = {
   ...components,
-  a: ({ children }) => <>{children}</>,
-  img: ({ alt }) => alt ? <span>{alt}</span> : null,
+  a: SharedMarkdownLink,
+  img: SharedMarkdownImage,
 };
+
+function SharedMarkdownLink({ children, href }: ComponentProps<"a">) {
+  const artifacts = useContext(ArtifactLinkContext);
+  const path = href && artifacts?.get(href);
+  return path ? <a href={path} target="_blank" rel="noreferrer noopener">{children}</a> : <>{children}</>;
+}
+
+function SharedMarkdownImage({ src, alt, title, width, height }: ComponentProps<"img">) {
+  const artifacts = useContext(ArtifactLinkContext);
+  const path = typeof src === "string" && artifacts?.get(src);
+  if (path) return <RegisteredImage key={path} src={path} alt={alt} title={title} width={width} height={height} />;
+  return alt ? <span>{alt}</span> : null;
+}
 
 export const AnswerMarkdown = memo(function AnswerMarkdown({ content, streaming = false, breaks = false, empty = "暂无回答。", readOnlyShare = false }: { content: string; streaming?: boolean; breaks?: boolean; empty?: string; readOnlyShare?: boolean }) {
   const display = useMemo(() => promoteSingleLineDisplayMath(normalizeAnswerMarkdown(content, { streaming })), [content, streaming]);
