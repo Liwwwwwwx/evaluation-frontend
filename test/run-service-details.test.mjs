@@ -43,6 +43,20 @@ function loadSource(relative) {
 const { RunServiceDetails } = await import(loadSource('../src/components/run-service-details.tsx'));
 const render = (details, props = {}) => renderToStaticMarkup(React.createElement(RunServiceDetails, { run: { details }, runId: 'test', ...props }));
 
+test('服务执行错误和求解交付问题按实际情况展示', () => {
+  assert.match(render(null, { error: 'WebSocket 连接失败' }), /role="alert">WebSocket 连接失败/);
+  const html = render({ result: { type: 'openfoam_result', status: 'completed',
+    summary: { final_time: 0.2, reached_end_time: true, delivery_status: 'incomplete' } } });
+  assert.match(html, /求解状态 · 已完成/);
+  assert.match(html, /最后物理时间 · 0.2 s/);
+  assert.match(html, /上游报告产物交付不完整/);
+  const failed = render({ result: { type: 'turn_complete', status: 'SUCCEEDED', finalContentAvailable: false } },
+    { error: '结束回包缺少答案' });
+  assert.match(failed, /SUCCEEDED/);
+  assert.match(failed, /未收到最终正文/);
+  assert.match(failed, /role="alert">结束回包缺少答案/);
+});
+
 test('材料候选、工艺阶段和服务自报状态可读，零数量不当缺失，不再显示服务进度', () => {
   const html = render({ result: { status: 'partially_completed', all_candidates: [{ candidate_id: 'ALU001' }] }, protocolFrames: [{ stage_id: 'S1', title: '过滤', input_count: 10, output_count: 0 }], progress: [{ title: '材料配方设计', phase: 'complete' }] });
   for (const value of ['部分完成', '服务自报状态', 'ALU001', '工艺阶段', '过滤', '输出0']) assert.ok(html.includes(value), value);

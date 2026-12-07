@@ -2,7 +2,7 @@
 import { RunActionIcon } from "@/components/ui/icons";
 import { createRequestKey } from "@/lib/request-key";
 import { useId, useRef, useState } from "react";
-export function RescoreButton({ runId, allowed, revision, onRefresh, judge, className }: { runId: string; allowed?: boolean; judge?: "qwenScore"; className?: string; revision: string; onRefresh: () => void }) {
+export function RescoreButton({ runId, allowed, revision, onRefresh, judge, label, className }: { runId: string; allowed?: boolean; judge?: "qwenScore"; label?: string; className?: string; revision: string; onRefresh: () => void }) {
   const hintId = useId();
   const hint = judge ? "只用千问重评这条记录的已保存答案，保留 DeepSeek 评分" : "使用已保存的答案，不重新运行服务";
   const key = useRef<string | null>(null); const [busy, setBusy] = useState(false); const [accepted, setAccepted] = useState<string | null>(null); const [error, setError] = useState("");
@@ -21,7 +21,7 @@ export function RescoreButton({ runId, allowed, revision, onRefresh, judge, clas
   return <>
     <button type="button" className={className || "run-action-item"} title={hint} aria-label={judge ? "只用千问重新评分" : undefined} aria-describedby={hintId} disabled={busy || !allowed || accepted === revision} onClick={() => void rescore()}>
       <RunActionIcon action="rescore" />
-      <span>{busy ? "正在提交…" : accepted === revision ? "已提交重评" : judge ? "重试" : "重新评分"}</span>
+      <span>{busy ? "正在提交…" : accepted === revision ? "已提交重评" : label || (judge ? "重试" : "重新评分")}</span>
     </button>
     <span id={hintId} className="sr-only">{hint}。</span>
     {error && <p role="alert" className="run-score-note score-rescore-error">{error}</p>}

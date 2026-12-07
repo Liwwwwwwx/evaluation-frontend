@@ -108,6 +108,10 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   if (!run) return <div className="chat-state">{error ? <><p role="alert">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>重试</button></> : "正在读取运行…"}</div>;
   const native = run.run && typeof run.run === "object" ? run.run as Record<string, unknown> : null;
   const cleared = Boolean(native?.outputClearedAt);
+  const qwenScore = run.scores && typeof run.scores === "object" && "qwenScore" in run.scores ? run.scores.qwenScore : null;
+  const retryQwen = Boolean(run.serviceKey === "self-iteration" && run.status === "done" && run.canRescore &&
+    qwenScore && typeof qwenScore === "object" && "status" in qwenScore && qwenScore.status === "failed");
+  const scoringRevision = JSON.stringify(native?.scoring ?? null);
   const replacement = typeof native?.replacementRunId === "string" ? native.replacementRunId : null;
   const ended = isTerminalRun(run.status);
   const duration = ended ? formatRunTotalDuration(run) : null;
@@ -121,7 +125,8 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
             {run.comparisonAvailable && <Link className="run-action-item" href={appendFrom(`/runs/${encodeURIComponent(runId)}/answer-comparison`, selfHref)} onClick={closeMore}><RunActionIcon action="compare" />对比模型回答</Link>}
           </div>}
           <div className="run-menu-group">
-            <RescoreButton runId={run.runId} allowed={run.canRescore} revision={JSON.stringify(native?.scoring ?? null)} onRefresh={() => setRetry(value => value + 1)} />
+            {retryQwen && <RescoreButton runId={run.runId} allowed judge="qwenScore" label="只重评千问" revision={scoringRevision} onRefresh={() => setRetry(value => value + 1)} />}
+            <RescoreButton runId={run.runId} allowed={run.canRescore} revision={scoringRevision} onRefresh={() => setRetry(value => value + 1)} />
             <RerunButton runId={runId} allowed={run.canRerun} onSelect={closeMore} preservesOutput={run.rerunPreservesOutput === true} onCreated={id => {
               try { sessionStorage.setItem("evaluation-unified-run", id); } catch { /* 仍可通过新运行地址查看结果。 */ }
               setRun(null); setError("");
@@ -148,7 +153,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
             {run.comparisonGroupId && <Link className="run-score-details-link" href={appendFrom(`/compare/${encodeURIComponent(run.comparisonGroupId)}`, selfHref || `/runs/${encodeURIComponent(runId)}`)}>双服务对比</Link>}
             {!cleared && <RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.run, following)} />}</div>
           {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer files={<TurnFilesList round={1} />} content={run.answer} run={run.run} streaming={!uncertain && (run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
-          <RunServiceDetails run={run.run} runId={run.runId} canReply={run.canReply} snapshotOnly={run.recoveryState === "snapshot_only"} onRefresh={() => setRetry(value => value + 1)} />
+          <RunServiceDetails run={run.run} runId={run.runId} error={run.error} canReply={run.canReply} snapshotOnly={run.recoveryState === "snapshot_only"} onRefresh={() => setRetry(value => value + 1)} />
           {run.answerTruncated && <p className="run-score-note">保存的回答已截断。</p>}
           {error && <div role="alert"><p className="eval-error">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>重试读取运行</button></div>}
         </section>
@@ -158,7 +163,6 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
         {ended && <p className="run-score-note">{duration ? `总耗时 ${duration}` : "总耗时未记录"}</p>}
         <p className="run-score-note">{run.scoringUsage ? <>已记录评分用量（token） {formatScoringTokens(run.scoringUsage)} · 预估费用 {formatScoringCost(run.scoringUsage)}</> : "暂无评分用量记录"}</p>
         {uncertain && <p className="run-score-note">这是已保存的运行快照，当前进程无法确认远端任务是否仍在执行，也无法结束它；已保存的内容仍可查看。</p>}
-        {run.error && <p className="run-score-note">{run.error}</p>}
         {run.persistenceError && <p role="alert" className="run-score-note">评分保存失败，当前仅显示内存结果，请稍后重试读取。</p>}
         {run.scoreError && <p className="run-score-note">{run.scoreError}</p>}
         {cleared ? <p className="run-score-note">本次评分已清除。</p> : uncertain && (["queued", "running"].includes(run.executionStatus || run.status) || !run.scores) ? <p className="run-score-note">当前没有可确认的评分结果。</p> : <UnifiedScores scores={run.scores} run={run.run} executionStatus={run.executionStatus} />}
