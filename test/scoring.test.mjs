@@ -24,6 +24,11 @@ const { UnifiedScores } = await import(loadSource('../src/components/unified-sco
 const { ScoreSummary } = await import(loadSource('../src/components/score-summary.tsx'));
 const { validateRuleForm,ruleDocument } = await import(loadSource('../src/lib/scoring-rules.ts'));
 function render(scores, run) { return renderToStaticMarkup(React.createElement(UnifiedScores, { scores, run })); }
+test('服务失败且没有评分时明确显示未评分，已有评委结果仍可见', () => {
+ const renderFailed = scores => renderToStaticMarkup(React.createElement(UnifiedScores, { scores, executionStatus: 'failed', run: { scoring: { version: 'evaluation-v1' } } }));
+ assert.match(renderFailed({ quality: { status: 'absent' } }), /本轮执行失败，未生成评分/);
+ assert.match(renderFailed({ qwenScore: { status: 'failed', error: '仅取得 2\/3 份有效评分' } }), /仅取得 2\/3 份有效评分/);
+});
 const quality = { version: 'evaluation-v1', total: 0, dimensions: { readability: { label: '可读性', score: 0, weight: .5, applicable: true, note: '信息不足' }, visualAids: { label: '图文辅助', score: null, weight: 0, applicable: false, note: '不需要配图' } }, comment: '<script>unsafe</script>', highlights: ['单位清楚'], gaps: ['条件缺失'], suggestions: ['补充温度条件'], taskCompletion: { status: 'partial', qualified: false, requirements: [{ id: 'R1', critical: true, status: 'missing', requirement: '报告温度条件', evidence: '原文片段' }] }, source: { truncated: true }, limitations: ['未独立科学核验'] };
 test('评分展示零分、不适用、参考分、不足与两家不同状态，不执行HTML', () => {
  const html = render({ deepSeekScore: { status: 'ready', model: 'deepseek-test', quality }, qwenScore: { status: 'failed', error: '模型超时' } }, { scoring: { version: 'evaluation-v1', attemptId: 'round-1' }, markdownSyntax: { status: 'failed', coverage: 'full', issues: [{ line: 3, severity: 'error', detail: '公式无法渲染', snippet: '$bad$', suggestion: '检查括号' }] } });

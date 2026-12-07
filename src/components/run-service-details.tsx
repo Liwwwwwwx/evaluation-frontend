@@ -43,9 +43,11 @@ function ReviewForm({ review, runId, onRefresh }: { review: ObjectValue; runId: 
   </form>;
 }
 
-export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly = false, onRefresh }: { run: unknown; runId: string; canReply?: boolean; snapshotOnly?: boolean; onRefresh?: () => void }) {
+export function RunServiceDetails({ run, runId, error, canReply = false, snapshotOnly = false, onRefresh }: { run: unknown; runId: string; error?: string | null; canReply?: boolean; snapshotOnly?: boolean; onRefresh?: () => void }) {
   const nativeRun = object(run); const details = object(nativeRun?.details);
-  if (!details) return text(nativeRun?.error) ? <p className="eval-error" role="alert">{text(nativeRun?.error)}</p> : null;
+  const failure = text(nativeRun?.error) || error;
+  const failureNotice = failure ? <p className="eval-error" role="alert">{failure}</p> : null;
+  if (!details) return failureNotice;
   const pending = object(details.pendingReview);
   const snapshot = object(details.snapshot); const result = object(snapshot?.data) || object(details.result);
   const reviews = Array.isArray(details.review) ? details.review : [];
@@ -64,13 +66,14 @@ export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly =
   const nativeStatus = text(result?.status);
   const selfIterationResult = result?.type === "turn_complete" ? result : null;
   const selfIterationProgress = object(details.selfIterationProgress);
+  const openFoam = result?.type === "openfoam_result" ? object(result.summary) : null;
   const resultStates: Record<string, string> = { completed: "已完成", partially_completed: "部分完成", pending_validation: "待验证", waiting_for_input: "等待补充信息", failed: "失败", done: "已结束", success: "成功", ok: "成功", SOLVED: "已证明", UNSOLVED: "未证出", PARTIAL: "部分完成", BLOCKED: "受阻", FAILED: "失败", UNKNOWN: "无法确认" };
   const leanChecks = result?.type === "nexus_result" ? object(result.verification) : null;
   return <div className="run-service-details">
     {automaticReplies > 0 && <p className="run-score-note" role="status">测评平台已自动答复继续（{automaticReplies}次）。</p>}
     {decisions.length > 0 && <ul className="run-score-note" aria-label="自动确认结果">{decisions.map((item, index) => <li key={index}>{text(item?.summary)}</li>)}</ul>}
     {supplements.map((item, index) => <details key={index} className="run-score-note"><summary>{item?.delivery === "sent" ? "查看自动补充的条件" : "查看未发送的自动补充"}{text(item?.model) ? `（${text(item?.model)}）` : ""}</summary>{(Array.isArray(item?.answers) ? item.answers : []).map((answer, answerIndex) => <p key={answerIndex}>{text(object(answer)?.answer)}</p>)}</details>)}
-    {text(nativeRun?.error) && <p className="eval-error" role="alert">{text(nativeRun?.error)}</p>}
+    {failureNotice}
     {retry && <>
       {retryInputError
         ? <p className="eval-error" role="alert">该服务不支持修改问题后继续回答：{text(retry.title)}。本轮不会自动补充或重发；请调整题面后重新发起测评。</p>
@@ -86,9 +89,19 @@ export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly =
     {pending && <section className="run-service-section" aria-label="运行条件确认"><h3>{text(pending.title) || "请确认运行条件"}</h3><p className="run-score-note">服务正在等待答复，尚未自动接受建议条件。</p><details><summary>查看服务提出的条件</summary><pre>{JSON.stringify(pending.data, null, 2)}</pre></details>{canReply && !snapshotOnly ? <ReviewForm key={text(pending.requestId)} review={pending} runId={runId} onRefresh={onRefresh} /> : <p className="run-score-note">仅发起人可在原运行进程中答复；当前显示的记录无法提交确认。</p>}</section>}
     {confirmation?.state === "pending" && <p className="run-score-note" role="status">结果待确认。15 分钟时服务仍有排队或计算进度，平台会按原任务 ID 继续查询。</p>}
     {confirmation?.state === "confirmed" && <p className="run-score-note" role="status">已取回原任务结果。材料服务的验证结论为<strong>{verificationLabels[text(confirmation.verification)]}</strong>。</p>}
-    {selfIterationResult && <p className="run-score-note">上游终态 · <strong>{nativeStatus || "未报告状态"}</strong></p>}
+    {selfIterationResult && <p className="run-score-note">上游终态 · <strong>{nativeStatus || "未报告状态"}</strong>{selfIterationResult.finalContentAvailable === false && " · 未收到最终正文"}</p>}
     {!selfIterationResult && text(selfIterationProgress?.stage) && <p className="run-score-note" role="status">上游阶段 · {text(selfIterationProgress?.stage)}</p>}
-    {!selfIterationResult && !confirmation && nativeStatus && <p className="run-score-note">服务结果：{resultStates[nativeStatus] || nativeStatus}。这是服务自报状态。</p>}
+    {!selfIterationResult && !openFoam && !confirmation && nativeStatus && <p className="run-score-note">服务结果：{resultStates[nativeStatus] || nativeStatus}。这是服务自报状态。</p>}
+    {openFoam && <section className="run-service-section" aria-label="OpenFoam 求解与交付">
+      <h3>OpenFoam 求解与交付</h3>
+      <ul className="run-list">
+        <li>求解状态 · {resultStates[nativeStatus] || "未知"}</li>
+        {text(openFoam.final_time) && <li>最后物理时间 · {text(openFoam.final_time)} s</li>}
+        {openFoam.reached_end_time === true && <li>已到达目标物理时间</li>}
+        {openFoam.reached_end_time === false && <li>上游未确认到达目标物理时间</li>}
+      </ul>
+      {openFoam.delivery_status === "incomplete" && <p className="eval-error">上游报告产物交付不完整。已返回的文件仍可查看和下载。</p>}
+    </section>}
     {leanChecks && <section className="run-service-section" aria-label="Lean 验证结果">
       <h3>Lean 验证结果</h3>
       {text(object(result?.target)?.name) && <p>{text(object(result?.target)?.name)}{text(leanChecks.leanVersion) && ` · Lean ${text(leanChecks.leanVersion)}`}</p>}
