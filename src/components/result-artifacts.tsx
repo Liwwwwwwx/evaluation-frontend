@@ -40,8 +40,9 @@ function ImagePreview({ src, title }: { src: string; title: string }) {
   return <img className="result-preview-image" src={`${src}?previewAttempt=${attempt}`} alt={title} loading="lazy" onError={() => setError(true)} />;
 }
 
-function FilePreview({ src, extension, title }: { src: string; extension: string; title: string }) {
+function FilePreview({ src, extension, title, readOnlyShare = false }: { src: string; extension: string; title: string; readOnlyShare?: boolean }) {
   const [content, setContent] = useState<Uint8Array | null>(null); const [error, setError] = useState("");
+  const [mediaType, setMediaType] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -52,29 +53,46 @@ function FilePreview({ src, extension, title }: { src: string; extension: string
           throw Error(text(record(result?.error)?.message) || "文件暂无法读取，请重试。");
         }
         if (!response.body) throw Error("文件暂无法读取，请重试。");
+        const mime = response.headers.get("content-type")?.split(";")[0] || "";
+        if (!extension && !/^image\/(?:png|jpeg|gif|webp|avif|bmp)$/.test(mime) &&
+            !["text/csv", "text/tab-separated-values", "text/plain", "application/json", "application/pdf"].includes(mime)) {
+          await response.body.cancel();
+          throw Error("该格式暂不支持在线预览，请下载文件。");
+        }
         if (Number(response.headers.get("content-length")) > 20 * 1024 * 1024) throw Error("文件超过 20 MiB 预览上限，请下载查看。");
         const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
         try {
           while (true) { const part = await reader.read(); if (part.done) break; size += part.value.byteLength; if (size > 20 * 1024 * 1024) throw Error("文件超过 20 MiB 预览上限，请下载查看。"); chunks.push(part.value); }
         } finally { await reader.cancel().catch(() => {}); }
         const data = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
-        if (!controller.signal.aborted) setContent(data);
+        if (!controller.signal.aborted) { setContent(data); setMediaType(mime); }
       } catch (err) { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "文件读取失败。"); }
     }
     void load();
     return () => controller.abort();
-  }, [src]);
+  }, [src, extension]);
   if (error) return <p className="run-score-note" role="status">{error}</p>;
   if (!content) return <p className="run-score-note" role="status">正在读取文件内容…</p>;
-  if (extension === "pdf") return <PdfPreview content={content} title={title} />;
+  if (!extension && mediaType.startsWith("image/")) return <ImageFilePreview content={content} mediaType={mediaType} title={title} />;
+  if (extension === "pdf" || mediaType === "application/pdf") return <PdfPreview content={content} title={title} />;
   let value = new TextDecoder().decode(content);
-  if (extension === "md" || extension === "markdown") return <div className="run-answer result-preview-markdown"><AnswerMarkdown content={value} /></div>;
-  if (extension === "csv" || extension === "tsv") {
-    const table = parsePreviewTable(value, extension === "tsv" ? "\t" : ",");
+  if (extension === "md" || extension === "markdown") return <div className="run-answer result-preview-markdown"><AnswerMarkdown content={value} readOnlyShare={readOnlyShare} /></div>;
+  if (["csv", "tsv"].includes(extension) || ["text/csv", "text/tab-separated-values"].includes(mediaType)) {
+    const table = parsePreviewTable(value, extension === "tsv" || mediaType === "text/tab-separated-values" ? "\t" : ",");
     return <div className="result-preview-table">{table.truncated && <p className="run-score-note">仅展示前 500 行、100 列，请下载查看完整文件。</p>}<div className="result-preview-table-scroll"><table><tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => i === 0 ? <th key={j}>{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div></div>;
   }
-  if (extension === "json") { try { value = JSON.stringify(JSON.parse(value), null, 2); } catch { /* 保留原始文本。 */ } }
+  if (extension === "json" || mediaType === "application/json") { try { value = JSON.stringify(JSON.parse(value), null, 2); } catch { /* 保留原始文本。 */ } }
   return <pre className="result-preview-text">{value}</pre>;
+}
+
+function ImageFilePreview({ content, mediaType, title }: { content: Uint8Array; mediaType: string; title: string }) {
+  const ref = useCallback((image: HTMLImageElement | null) => {
+    if (!image) return;
+    const url = URL.createObjectURL(new Blob([content as BlobPart], { type: mediaType }));
+    image.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [content, mediaType]);
+  return <img ref={ref} alt={title} className="result-preview-image" />;
 }
 
 function PdfPreview({ content, title }: { content: Uint8Array; title: string }) {
@@ -110,8 +128,19 @@ function fileEntries(values: unknown, prefix: string) {
   });
 }
 
+export type SharedArtifact = { index: number; name: string; extension: string; size?: number };
+
+function sharedFileEntries(values: SharedArtifact[], prefix: string): ReturnType<typeof fileEntries> {
+  return values.filter(file => Number.isInteger(file?.index) && file.index >= 0 && file.index < 1000).map(file => {
+    const src = `${prefix}/artifacts/${file.index}`;
+    const extension = DOWNLOAD_EXTENSIONS.has(file.extension) ? file.extension : "";
+    return { src, original: "", storageIdentity: src, extension, size: previewType(file),
+      title: text(file.name) || `文件 ${file.index + 1}` };
+  });
+}
+
 type Group = { round: number; files: ReturnType<typeof fileEntries> };
-const FilesContext = createContext<{ groups: Group[]; open: (group: Group) => void } | null>(null);
+const FilesContext = createContext<{ groups: Group[]; open: (group: Group) => void; preview: (src: string) => void } | null>(null);
 
 export function TurnFilesLink({ round }: { round: number }) {
   const context = useContext(FilesContext);
@@ -123,16 +152,41 @@ export function TurnFilesLink({ round }: { round: number }) {
   </button>;
 }
 
-export function ResultArtifacts({ run, runId, turns, headerHost, children }: {
-  run: unknown; runId: string; turns: { artifacts?: unknown }[]; headerHost: HTMLElement | null; children: ReactNode;
+export function TurnFilesList({ round }: { round: number }) {
+  const context = useContext(FilesContext);
+  const group = context?.groups.find(item => item.round === round);
+  if (!group || !context) return null;
+  return <ul className="run-turn-file-list" aria-label={`第 ${round} 轮生成文件`}>
+    {group.files.map(file => <li className="run-turn-file" key={file.src}>
+      <button type="button" className="run-file-row run-turn-file-preview" aria-haspopup="dialog"
+        aria-label={`预览 ${file.title}`} onClick={() => context.preview(file.src)}>
+        <span className="run-turn-file-icon"><RunActionIcon action="details" /></span>
+        <span className="result-artifact-body">
+          <strong title={file.title}>{file.title}</strong>
+          <span>{[file.extension.toUpperCase() || "文件", file.size].filter(Boolean).join(" · ")}</span>
+        </span>
+      </button>
+      <a className="run-turn-file-download" href={file.src} download={file.title}
+        title={`下载 ${file.title}`} aria-label={`下载 ${file.title}`}><RunActionIcon action="export" /></a>
+    </li>)}
+  </ul>;
+}
+
+export function ResultArtifacts({ run, runId, turns, headerHost, children, share }: {
+  run?: unknown; runId?: string; turns: { artifacts?: unknown }[]; headerHost: HTMLElement | null; children: ReactNode;
+  share?: { id: string; artifacts: SharedArtifact[]; turns: { id: string; artifacts: SharedArtifact[] }[] };
 }) {
   const native = record(run);
-  const base = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}`;
-  const groups = [
+  const base = `/api/evaluation/unified/runs/${encodeURIComponent(runId || "")}`;
+  const shareBase = share ? `/api/evaluation/unified/shared-runs/${encodeURIComponent(share.id)}` : "";
+  const groups = (share ? [
+    { round: 1, files: sharedFileEntries(share.artifacts, shareBase) },
+    ...share.turns.map((turn, i) => ({ round: i + 2, files: sharedFileEntries(turn.artifacts, `${shareBase}/turns/${encodeURIComponent(turn.id)}`) })),
+  ] : [
     { round: native?.taskId || native?.serviceAddressSource === "run" ? 1 : 0,
       files: fileEntries(record(native?.details)?.artifacts, base) },
     ...turns.map((turn, i) => ({ round: i + 2, files: fileEntries(turn.artifacts, `${base}/turns/${i + 2}`) })),
-  ].filter(group => group.files.length);
+  ]).filter(group => group.files.length);
   const valid = groups.flatMap(group => group.files);
   const artifactLinks = new Map<string, string>();
   for (const file of valid) {
@@ -158,7 +212,7 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children }: {
   const headerButton = <Button type="button" size="sm" aria-haspopup="dialog" onClick={() => setDrawerRound(0)}>
     <RunActionIcon action="files" />文件 {valid.length}
   </Button>;
-  return <FilesContext.Provider value={{ groups, open: group => {
+  return <FilesContext.Provider value={{ groups, preview: setActiveSrc, open: group => {
     if (group.files.length === 1) setActiveSrc(group.files[0].src);
     else setDrawerRound(group.round);
   } }}>
@@ -203,8 +257,8 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children }: {
         {IMAGE_EXTENSIONS.includes(activeExtension) && <ImagePreview src={activeSrc} title={activeTitle} />}
         {activeExtension === "glb" && <ModelPreview src={activeSrc} title={activeTitle} />}
         {activeExtension === "stl" && <ArtifactStlPreview src={activeSrc} />}
-        {(activeExtension === "pdf" || TEXT_EXTENSIONS.includes(activeExtension)) && <FilePreview src={activeSrc} extension={activeExtension} title={activeTitle} />}
-        {!IMAGE_EXTENSIONS.includes(activeExtension) && !["glb", "stl", "pdf"].includes(activeExtension) && !TEXT_EXTENSIONS.includes(activeExtension) && <p className="run-score-note">该格式暂不支持在线预览，请下载文件或打开原始地址。</p>}
+        {(activeExtension === "pdf" || TEXT_EXTENSIONS.includes(activeExtension) || (share && !activeExtension)) && <FilePreview src={activeSrc} extension={activeExtension} title={activeTitle} readOnlyShare={!!share} />}
+        {(!share || activeExtension) && !IMAGE_EXTENSIONS.includes(activeExtension) && !["glb", "stl", "pdf"].includes(activeExtension) && !TEXT_EXTENSIONS.includes(activeExtension) && <p className="run-score-note">该格式暂不支持在线预览，请下载文件{activeOriginal ? "或打开原始地址" : ""}。</p>}
       </div>}
     </Dialog>
   </FilesContext.Provider>;

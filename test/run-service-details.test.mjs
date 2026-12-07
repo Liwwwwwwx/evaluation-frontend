@@ -111,6 +111,31 @@ test('各模块正文的同一对象使用稳定的文件入口，保留外链�
   }
 });
 
+test('分享页沿用对话和评分布局，只呈现同一分享授权的文件和图片', async () => {
+  const { SharedRunContent } = await import(loadSource('../src/components/shared-run.tsx'));
+  const shareId = '11111111-1111-4111-8111-111111111111';
+  const turnId = '22222222-2222-4222-8222-222222222222';
+  const root = `/api/evaluation/unified/shared-runs/${shareId}`;
+  const fixture = {
+    question:'首轮问题', serviceKey:'self-iteration', status:'done',
+    answer:`![运行图](${root}/artifacts/1) [统计表](${root}/artifacts/2) ![外链图](https://example.test/image.png) [跨分享链接](${root.replace(shareId,turnId)}/artifacts/1)`,
+    artifacts:[{ index:1,name:'运行图',extension:'png' }, { index:2,name:'统计表',extension:'csv' }],
+    turns:[{ id:turnId, question:'追问问题', answer:'追问答复', status:'done', artifacts:[{index:0,name:'结果.txt',extension:'txt'}] }],
+    sections:[], truncated:false, expiresAt:'2030-10-01T00:00:00Z',
+    scores:{ deepSeekScore:{status:'ready',total:85} },
+  };
+  const html=renderToStaticMarkup(React.createElement(SharedRunContent,{shareId,result:fixture}));
+  assert.match(html,/class="run-question">首轮问题/);
+  assert.match(html,/<strong>自我迭代<\/strong>/);
+  assert.match(html,/class="run-panel [^"]+" tabindex="0" aria-label="评分"/);
+  assert.match(html,/85 \/ 100/);
+  assert.ok(html.includes(`src="${root}/artifacts/1" alt="运行图"`));
+  assert.ok(html.includes(`href="${root}/artifacts/2" download="统计表"`));
+  assert.ok(html.includes(`href="${root}/turns/${turnId}/artifacts/0" download="结果.txt"`));
+  assert.doesNotMatch(html,/href="[^"]*example\.test|src="[^"]*example\.test|重新测评|重新评分|新建测评/);
+  assert.ok(!html.includes(`href="${root.replace(shareId,turnId)}/artifacts/1"`));
+});
+
 const { RunServiceInfo } = await import(loadSource('../src/components/run-service-info.tsx'));
 test('运行信息展示服务与地址，并区分当前配置和未记录，地址不泄露认证参数', () => {
   const info = run => renderToStaticMarkup(React.createElement(RunServiceInfo, { serviceName: '新材料', run }));
