@@ -14,7 +14,13 @@ function load(relative, aliases = {}) {
 }
 const helperUrl = load('../src/lib/shared-daily-report.ts');
 const { readSharedDailyReport } = await import(helperUrl);
-const markdownUrl = load('../src/components/answer-markdown.tsx', { '@/lib/answer-markdown': load('../src/lib/answer-markdown.ts'), '@/lib/clipboard': load('../src/lib/clipboard.ts') });
+const markdownUrl = load('../src/components/answer-markdown.tsx', {
+  '@/lib/answer-markdown': load('../src/lib/answer-markdown.ts'),
+  '@/lib/clipboard': load('../src/lib/clipboard.ts'),
+  '@/components/artifact-link-context': load('../src/components/artifact-link-context.ts', {
+    '@/lib/structured-results': load('../src/lib/structured-results.ts'),
+  }),
+});
 const { SharedDailyReport } = await import(load('../src/components/shared-daily-report.tsx', {
   '@/components/answer-markdown': markdownUrl,
   '@/components/ui/empty-state': load('../src/components/ui/empty-state.tsx', { './icons': load('../src/components/ui/icons.tsx') }),

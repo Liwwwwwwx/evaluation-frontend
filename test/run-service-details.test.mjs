@@ -92,6 +92,25 @@ test('未提供快照和采集截断分别提示，合成候选来自阶段帧',
   assert.match(html, /cand-001/); assert.match(html, /不提供任务快照/); assert.match(html, /当前记录不完整/);
 });
 
+test('各模块正文的同一对象使用稳定的文件入口，保留外链和其他版本', async () => {
+  const { ResultArtifacts, TurnFilesLink } = await import(loadSource('../src/components/result-artifacts.tsx'));
+  const { AnswerMarkdown } = await import(loadSource('../src/components/answer-markdown.tsx'));
+  for (const path of ['jupyterfile-shell/moe/same-task', 'jupyterfile-science-evaluation/agent_outputs/task-1', 'materials-literature-results/agent_outputs/task-hash/file-hash']) {
+    const object = `https://www.science42.tech/minio/${path}/plot.png`;
+    const original = object + '?Expires=1&Signature=fixture&versionId=1';
+    const alias = object + '?versionId=1&X-Amz-Signature=second';
+    const run = { taskId:'task-1', details:{ artifacts:[{ name:'plot.png', url:original }] } };
+    const content = `![运行图](${alias}) [原图](${original}) [另一版本](${object}?versionId=2) ![外部图](https://example.test/external.png)`;
+    const html = renderToStaticMarkup(React.createElement(ResultArtifacts, { run, runId:'run-1', turns:[], headerHost:null },
+      React.createElement(AnswerMarkdown, { content }), React.createElement(TurnFilesLink, { round:1 })));
+    assert.match(html, /src="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0" alt="运行图"/);
+    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0"[^>]*>原图/);
+    assert.match(html, /versionId=2"[^>]*>另一版本/);
+    assert.match(html, /src="https:\/\/example.test\/external.png"/);
+    assert.doesNotMatch(html, /Signature=fixture|Signature=second/);
+  }
+});
+
 const { RunServiceInfo } = await import(loadSource('../src/components/run-service-info.tsx'));
 test('运行信息展示服务与地址，并区分当前配置和未记录，地址不泄露认证参数', () => {
   const info = run => renderToStaticMarkup(React.createElement(RunServiceInfo, { serviceName: '新材料', run }));
