@@ -62,7 +62,10 @@ export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly =
   const confirmation = object(details.rsiConfirmation);
   const verificationLabels: Record<string, string> = { passed: "验证通过", failed: "验证失败", unverified: "未验证" };
   const nativeStatus = text(result?.status);
-  const resultStates: Record<string, string> = { completed: "已完成", partially_completed: "部分完成", pending_validation: "待验证", waiting_for_input: "等待补充信息", failed: "失败", done: "已结束", success: "成功", ok: "成功" };
+  const selfIterationResult = result?.type === "turn_complete" ? result : null;
+  const selfIterationProgress = object(details.selfIterationProgress);
+  const resultStates: Record<string, string> = { completed: "已完成", partially_completed: "部分完成", pending_validation: "待验证", waiting_for_input: "等待补充信息", failed: "失败", done: "已结束", success: "成功", ok: "成功", SOLVED: "已证明", UNSOLVED: "未证出", PARTIAL: "部分完成", BLOCKED: "受阻", FAILED: "失败", UNKNOWN: "无法确认" };
+  const leanChecks = result?.type === "nexus_result" ? object(result.verification) : null;
   return <div className="run-service-details">
     {automaticReplies > 0 && <p className="run-score-note" role="status">测评平台已自动答复继续（{automaticReplies}次）。</p>}
     {decisions.length > 0 && <ul className="run-score-note" aria-label="自动确认结果">{decisions.map((item, index) => <li key={index}>{text(item?.summary)}</li>)}</ul>}
@@ -83,7 +86,19 @@ export function RunServiceDetails({ run, runId, canReply = false, snapshotOnly =
     {pending && <section className="run-service-section" aria-label="运行条件确认"><h3>{text(pending.title) || "请确认运行条件"}</h3><p className="run-score-note">服务正在等待答复，尚未自动接受建议条件。</p><details><summary>查看服务提出的条件</summary><pre>{JSON.stringify(pending.data, null, 2)}</pre></details>{canReply && !snapshotOnly ? <ReviewForm key={text(pending.requestId)} review={pending} runId={runId} onRefresh={onRefresh} /> : <p className="run-score-note">仅发起人可在原运行进程中答复；当前显示的记录无法提交确认。</p>}</section>}
     {confirmation?.state === "pending" && <p className="run-score-note" role="status">结果待确认。15 分钟时服务仍有排队或计算进度，平台会按原任务 ID 继续查询。</p>}
     {confirmation?.state === "confirmed" && <p className="run-score-note" role="status">已取回原任务结果。材料服务的验证结论为<strong>{verificationLabels[text(confirmation.verification)]}</strong>。</p>}
-    {!confirmation && nativeStatus && <p className="run-score-note">服务结果：{resultStates[nativeStatus] || nativeStatus}。这是服务自报状态。</p>}
+    {selfIterationResult && <p className="run-score-note">上游终态 · <strong>{nativeStatus || "未报告状态"}</strong></p>}
+    {!selfIterationResult && text(selfIterationProgress?.stage) && <p className="run-score-note" role="status">上游阶段 · {text(selfIterationProgress?.stage)}</p>}
+    {!selfIterationResult && !confirmation && nativeStatus && <p className="run-score-note">服务结果：{resultStates[nativeStatus] || nativeStatus}。这是服务自报状态。</p>}
+    {leanChecks && <section className="run-service-section" aria-label="Lean 验证结果">
+      <h3>Lean 验证结果</h3>
+      {text(object(result?.target)?.name) && <p>{text(object(result?.target)?.name)}{text(leanChecks.leanVersion) && ` · Lean ${text(leanChecks.leanVersion)}`}</p>}
+      <ul className="run-list">
+        <li>Lean 编译 · {leanChecks.compilePassed === true ? "通过" : leanChecks.compilePassed === false ? "失败" : "未报告"}</li>
+        <li>证明占位符 · {leanChecks.hasSorry === false ? "无 sorry" : leanChecks.hasSorry === true ? "仍有 sorry" : "未报告"}</li>
+        <li>公理审计 · {leanChecks.axiomsAllowed === true ? "通过" : leanChecks.axiomsAllowed === false ? "有未允许公理" : "未报告"}</li>
+        <li>SafeVerify · {leanChecks.safeVerifyPassed === true ? "通过" : leanChecks.safeVerifyPassed === false ? "失败" : "未报告"}</li>
+      </ul>
+    </section>}
     <StructuredOutcomes details={details} />
   </div>;
 }
