@@ -271,7 +271,23 @@ export function UnifiedScores({ scores, run, executionStatus, expand = false }: 
   const details = object(run);
   const moe = object(details?.moe);
   const scoring = object(details?.scoring);
-  const items = object(scores); const isNew = scoring?.version === "evaluation-v1" || object(object(items?.deepSeekScore)?.quality)?.version === "evaluation-v1" || object(object(items?.qwenScore)?.quality)?.version === "evaluation-v1";
+  const items = object(scores);
+  const evidenceScore = object(items?.quality);
+  const evidenceMethod = object(evidenceScore?.quality)?.method;
+  if (evidenceMethod === "self-iteration-evidence") {
+    return <div className="score-board">
+      <p className="score-intro">按上游终态和本题的计算交付逐项核验。</p>
+      <JudgeCard name="自我迭代证据评分" value={evidenceScore} expand={expand} />
+    </div>;
+  }
+  if (evidenceMethod === "openfoam-artifact-check" || evidenceMethod === "lean-proof-check") {
+    const lean = evidenceMethod === "lean-proof-check";
+    return <div className="score-board">
+      <p className="score-intro">{lean ? "按原命题、服务返回的 Lean 验证记录和下载的证明文件核验。分数仅用于本题验收。" : "按本次任务的运行日志和下载产物逐项核验。分数仅用于本算例验收。"}</p>
+      <JudgeCard name={lean ? "Lean 证明证据评分" : "OpenFoam 证据评分"} value={evidenceScore} expand={expand} />
+    </div>;
+  }
+  const isNew = scoring?.version === "evaluation-v1" || object(object(items?.deepSeekScore)?.quality)?.version === "evaluation-v1" || object(object(items?.qwenScore)?.quality)?.version === "evaluation-v1";
   if (!isNew) return <LegacyScores scores={scores} run={run} />;
   return <div className="score-board">
     <p className="score-intro">{moe ? "两家模型按本题已确认的 MOE 标准独立评分，不取平均。" : "两家模型独立评分，不取平均；百分制只表示回答质量，不代表科学真实性。"}</p>

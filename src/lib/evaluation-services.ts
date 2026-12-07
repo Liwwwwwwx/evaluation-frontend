@@ -13,10 +13,10 @@ export const evaluationServiceCatalog: EvaluationService[] = [
   { key: "new-material-rsi", label: "新材料 RSI", enabled: false },
 ];
 
-export const historicalServiceLabels: Record<string, string> = { alloy: "合金材料", synthesis: "合成制备", "physics-moe": "Physics MoE" };
+export const historicalServiceLabels: Record<string, string> = { alloy: "合金材料", synthesis: "合成制备", "physics-moe": "Physics MoE", openfoam: "OpenFoam服务", "lean-proof": "数学形式化证明", "self-iteration": "自我迭代" };
 
 export function isEvaluationService(key: string) {
-  return evaluationServiceCatalog.some(item => item.key === key) || /^custom-[a-z0-9][a-z0-9-]{0,62}$/.test(key);
+  return ["openfoam", "lean-proof", "self-iteration"].includes(key) || evaluationServiceCatalog.some(item => item.key === key) || /^custom-[a-z0-9][a-z0-9-]{0,62}$/.test(key);
 }
 
 export function availableEvaluationServices(items: unknown): EvaluationService[] {
