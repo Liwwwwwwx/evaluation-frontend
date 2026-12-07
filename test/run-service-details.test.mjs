@@ -59,15 +59,21 @@ test('确认表单不把服务建议预填为用户答复，只在可答复时�
 });
 
 test('产物链接拒绝脚本、凭据和HTML注入，结构化内容按文本展示', async () => {
-  const { ResultArtifacts, TurnFilesLink } = await import(loadSource('../src/components/result-artifacts.tsx'));
+  const { ResultArtifacts, TurnFilesList } = await import(loadSource('../src/components/result-artifacts.tsx'));
   const details = { artifacts: [{ name: '<script>危险</script>', url: 'https://example.com/model.glb' }, { url: 'javascript:alert(1)' }, { url: 'https://user:password@example.com/a' }], result: { message: '<img src=x onerror=alert(1)>' } };
   const renderFiles = (run, turns = []) => renderToStaticMarkup(React.createElement(ResultArtifacts, { run, turns, runId: 'test', headerHost: null },
-    [1, 2, 3].map(round => React.createElement(TurnFilesLink, { key: round, round }))));
+    [1, 2, 3].map(round => React.createElement(TurnFilesList, { key: round, round }))));
   const html = renderFiles({ details, taskId: 'task-1' });
   assert.match(html, /&lt;script&gt;危险/);
-  const legacy = renderFiles({ details }, [{ files: [{ name: '输入附件' }] }, { artifacts: [details.artifacts[0], details.artifacts[0]] }]);
-  assert.match(legacy, /本轮生成了 2 个文件/);
-  assert.doesNotMatch(legacy, /&lt;script&gt;危险|输入附件/);
+  const turns = [{ files: [{ name: '输入附件' }] }, { artifacts: [
+    { name: 'result.json', url: 'https://example.com/result.json' }, { name: 'report.pdf', url: 'https://example.com/report.pdf' },
+  ] }];
+  const legacy = renderFiles({ details }, turns);
+  assert.match(legacy, /第 3 轮生成文件/);
+  assert.match(legacy, /预览 result.json/);
+  assert.match(legacy, /预览 report.pdf/);
+  assert.match(legacy, /href="[^"]+\/turns\/3\/artifacts\/1" download="report.pdf"/);
+  assert.doesNotMatch(legacy, /本轮生成了|第 1 轮生成文件|第 2 轮生成文件|输入附件/);
   assert.match(html, /生成文件 · 1/);
   assert.doesNotMatch(html, /javascript:|password@|<script>|result-artifact-card/);
   assert.doesNotMatch(render(details), /服务产物|<img src=x/);

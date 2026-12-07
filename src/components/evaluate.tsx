@@ -9,7 +9,8 @@ import { createUnifiedRun } from "@/lib/unified-run-request";
 import { availableEvaluationServices, evaluationServiceCatalog, isEvaluationService, preferredEvaluationService } from "@/lib/evaluation-services";
 import { useGenerationServices } from "@/lib/use-generation-services";
 import { RunInputFileChips, RunInputFilePicker } from "@/components/run-input-file-picker";
-import { attachmentSelection, INPUT_FILES_PATH, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
+import { attachmentSelection, INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
+import { isInputFileAccepted, uploadRunInputFile } from "@/lib/run-input-upload";
 
 type BankQuestion = {
   id: string;
@@ -20,7 +21,7 @@ type BankQuestion = {
   datasetVersion: string;
 };
 
-type IconName = "book" | "sparkles" | "close" | "check" | "search" | "chevron" | "arrow-up";
+type IconName = "book" | "sparkles" | "close" | "check" | "search" | "chevron" | "arrow-up" | "upload";
 
 const GENERATED_MAX = 500;
 const GENERATED_MIN = 8;
@@ -35,6 +36,7 @@ function Icon({ name }: { name: IconName }) {
     search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
     chevron: <path d="m6 9 6 6 6-6" />,
     "arrow-up": <path d="M12 19V5m-6 6 6-6 6 6" />,
+    upload: <><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M5 20h14" /></>,
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
@@ -72,10 +74,13 @@ export function Evaluate() {
   const catalog = useGenerationServices();
   const generationEntry = catalog.services.find(item => item.key === service);
   const scenarios = generationEntry?.scenarios || [];
-  const [scenarioPickerOpen, setScenarioPickerOpen] = useState(false);
+  const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
   const [domain, setDomain] = useState("");
   const [bankSource, setBankSource] = useState("");
   const [randomBusy, setRandomBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const dragDepth = useRef(0);
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -98,13 +103,16 @@ export function Evaluate() {
   const [picked, setPicked] = useState<BankQuestion | null>(null);
 
   const menuWrap = useRef<HTMLDivElement>(null);
+  const scenarioWrap = useRef<HTMLDivElement>(null);
+  const scenarioMenuRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const trimmed = draft.trim();
   const length = draft.length;
   const unsupportedPending = hasPendingRequest && !isEvaluationService(service);
   const sourceMatchesService = !source?.serviceKey || source.serviceKey === service;
   const supportsInputFiles = services.some(item => item.key === service && item.enabled && item.supportsInputFiles);
-  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy;
+  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy && !uploadingFiles;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const serviceLabel = services.find((item) => item.key === service)?.label ?? "暂未接入的服务";
   const busy = submitting || randomBusy;
@@ -192,6 +200,25 @@ export function Evaluate() {
   }, [menuOpen]);
 
   useEffect(() => {
+    if (!scenarioMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!scenarioWrap.current?.contains(target) && !scenarioMenuRef.current?.contains(target)) setScenarioMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setScenarioMenuOpen(false); };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
+  }, [scenarioMenuOpen]);
+
+  useEffect(() => {
+    const element = textareaRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, 200)}px`;
+  }, [draft]);
+
+  useEffect(() => {
     const timer = setTimeout(() => { setSearch(input.trim()); setPage(0); }, 250);
     return () => clearTimeout(timer);
   }, [input]);
@@ -239,7 +266,7 @@ export function Evaluate() {
 
   async function generateQuestion(scenarioId?: string) {
     if (busy || unsupportedPending || !scenarios.length) return;
-    setScenarioPickerOpen(false);
+    setScenarioMenuOpen(false);
     setRandomBusy(true);
     setSubmitError("");
     try {
@@ -284,6 +311,34 @@ export function Evaluate() {
     }
   }
 
+  async function handleDrop(event: React.DragEvent<HTMLFormElement>) {
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    const dropped = Array.from(event.dataTransfer.files || []);
+    if (!dropped.length) return;
+    if (!supportsInputFiles) { pushToast("error", "当前服务不支持附件，请切换服务后再添加。"); return; }
+    if (busy || hasPendingRequest || uploadingFiles) return;
+    setUploadingFiles(true);
+    let selected = files;
+    let added = 0;
+    for (const file of dropped) {
+      if (!isInputFileAccepted(file.name)) { pushToast("error", `不支持 ${file.name} 的格式，请选择 txt、md、csv、tsv、json、pdf 或 docx 文件。`); continue; }
+      if (selected.length >= MAX_RUN_INPUT_FILES || selected.reduce((bytes, item) => bytes + item.size, 0) + file.size > MAX_RUN_INPUT_TOTAL_BYTES) {
+        pushToast("error", "每次最多携带 6 个附件，合计不超过 12 MB。");
+        break;
+      }
+      try {
+        const stored = await uploadRunInputFile(file);
+        if (!selected.some(item => item.id === stored.id)) { selected = [...selected, stored]; setFiles(selected); added += 1; }
+      } catch (reason) {
+        pushToast("error", message(reason));
+      }
+    }
+    setUploadingFiles(false);
+    if (added) pushToast("success", `已添加 ${added} 个附件`);
+  }
+
   const draftError = files.length && !supportsInputFiles ? "请切换到支持附件的服务，或移除本题附件。" : !sourceMatchesService
     ? "这道题仅适用于原服务，请切回对应服务或重新选题。"
     : "";
@@ -295,9 +350,28 @@ export function Evaluate() {
       <div className="eval-inner">
         <section className="eval-intro eval-compose-heading">
           <h1>要测评什么？</h1>
+          <p>选择服务后直接输入题目；也可以从题库选题，或让 AI 按场景出题。</p>
         </section>
 
-        <form className="eval-composer eval-single" data-disabled={busy} onSubmit={handleSubmit}>
+        <form className="eval-composer eval-single" data-disabled={busy} data-dragging={dragging || undefined} onSubmit={handleSubmit}
+          onDragEnter={(event) => {
+            if (!event.dataTransfer.types.includes("Files") || !supportsInputFiles || busy || hasPendingRequest) return;
+            event.preventDefault();
+            dragDepth.current += 1;
+            setDragging(true);
+          }}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = dragDepth.current ? "copy" : "none";
+          }}
+          onDragLeave={() => {
+            if (!dragDepth.current) return;
+            dragDepth.current -= 1;
+            if (!dragDepth.current) setDragging(false);
+          }}
+          onDrop={(event) => void handleDrop(event)}
+        >
           {source && (
             <div className="eval-source">
               <span className="eval-chip">
@@ -311,8 +385,13 @@ export function Evaluate() {
             </div>
           )}
 
+          <div className="eval-attach-chips">
+            <RunInputFileChips files={files} disabled={busy || hasPendingRequest} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
+          </div>
+
           <label className="sr-only" htmlFor="eval-question">题目内容</label>
           <textarea
+            ref={textareaRef}
             id="eval-question"
             value={draft}
             disabled={busy || unsupportedPending}
@@ -324,10 +403,9 @@ export function Evaluate() {
             }}
           />
 
-          <RunInputFileChips files={files} disabled={busy || hasPendingRequest} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
           <div className="eval-bar">
             <div className="eval-tools">
-              {supportsInputFiles && <RunInputFilePicker files={files} onChange={setFiles} disabled={busy || hasPendingRequest} />}
+              {supportsInputFiles && <RunInputFilePicker iconOnly files={files} onChange={setFiles} disabled={busy || hasPendingRequest || uploadingFiles} />}
               <div className="eval-service" ref={menuWrap}>
                 <button
                   type="button"
@@ -336,7 +414,7 @@ export function Evaluate() {
                   aria-expanded={menuOpen}
                   aria-controls="eval-service-menu"
                   disabled={busy || unsupportedPending}
-                  onClick={() => setMenuOpen((value) => !value)}
+                  onClick={() => { setMenuOpen((value) => !value); setScenarioMenuOpen(false); }}
                 >
                   <span>{serviceLabel}</span>
                   <Icon name="chevron" />
@@ -351,10 +429,10 @@ export function Evaluate() {
                         aria-selected={item.key === service}
                         aria-disabled={!item.enabled}
                         disabled={!item.enabled}
-                        onClick={() => { setService(item.key); if (source?.serviceKey && source.serviceKey !== item.key) setSource(null); setMenuOpen(false); }}
+                        onClick={() => { setService(item.key); setScenarioMenuOpen(false); if (source?.serviceKey && source.serviceKey !== item.key) setSource(null); setMenuOpen(false); }}
                       >
                         <span className="check"><Icon name="check" /></span>
-                        <span>{item.label}</span>
+                        <span className="menu-option">{item.label}</span>
                         {!item.enabled && <span className="tag">{["new-material", "new-material-rsi"].includes(item.key) ? "暂停测评" : "未启用"}</span>}
                       </button>
                     ))}
@@ -362,33 +440,55 @@ export function Evaluate() {
                 )}
               </div>
 
+              <span className="eval-divider" aria-hidden="true" />
+
               <button type="button" className="eval-tool" aria-label="题库选题" title={service === "physics-moe" ? "Physics MoE 直接输入题目" : "题库选题"}
                 onClick={openPicker} disabled={busy || unsupportedPending || service === "physics-moe"}>
                 <Icon name="book" /><span>题库选题</span>
               </button>
-              <button type="button" className="eval-tool"
-                aria-label={catalog.error ? "重试读取出题配置" : "AI 出题"}
-                aria-haspopup={scenarios.length > 1 ? "dialog" : undefined}
-                title={catalog.error || (scenarios.length ? "AI 出题" : "暂无可用出题场景")}
-                disabled={busy || unsupportedPending || (!catalog.error && !scenarios.length)}
-                onClick={() => {
-                  if (catalog.error) catalog.retry();
-                  else if (scenarios.length > 1) setScenarioPickerOpen(true);
-                  else void generateQuestion();
-                }}
-              >
-                {randomBusy ? <span className="eval-spinner" aria-hidden="true" /> : <Icon name="sparkles" />}
-                <span>{catalog.error ? "重试出题配置" : randomBusy ? "出题中…" : "AI 出题"}</span>
-              </button>
+              <div className="eval-scenario" ref={scenarioWrap}>
+                <button type="button" className="eval-tool eval-ai"
+                  aria-label={catalog.error ? "重试读取出题配置" : randomBusy ? "AI 正在出题" : "AI 出题"}
+                  aria-haspopup={scenarios.length > 1 ? "menu" : undefined}
+                  aria-expanded={scenarios.length > 1 ? scenarioMenuOpen : undefined}
+                  aria-controls={scenarios.length > 1 ? "eval-scenario-menu" : undefined}
+                  aria-busy={randomBusy || undefined}
+                  title={catalog.error || (scenarios.length ? "AI 出题" : "暂无可用出题场景")}
+                  disabled={busy || unsupportedPending || (!catalog.error && !scenarios.length)}
+                  onClick={() => {
+                    if (catalog.error) catalog.retry();
+                    else if (scenarios.length > 1) { setMenuOpen(false); setScenarioMenuOpen((value) => !value); }
+                    else void generateQuestion();
+                  }}
+                >
+                  {randomBusy ? <span className="eval-spinner" aria-hidden="true" /> : <Icon name="sparkles" />}
+                  <span>{randomBusy ? "出题中…" : "AI 出题"}</span>
+                  {catalog.error && <span className="eval-ai-dot" aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             <div className="eval-actions">
+              {uploadingFiles && <span className="eval-count" role="status">正在上传附件…</span>}
               {length > 0 && <span className="eval-count">{length} 字</span>}
               <button type="submit" className="eval-send" aria-label="开始测评" disabled={!draftValid}>
                 {submitting ? <span className="eval-spinner" aria-hidden="true" /> : <Icon name="arrow-up" />}
               </button>
             </div>
           </div>
+          {scenarioMenuOpen && (
+            <div ref={scenarioMenuRef} className="eval-menu eval-scenario-menu" id="eval-scenario-menu" role="menu" aria-label="按场景出题">
+              <button type="button" role="menuitem" className="eval-menu-auto" onClick={() => void generateQuestion()}>
+                <Icon name="sparkles" /><span className="menu-option">自动选场景</span>
+              </button>
+              {scenarios.map(scenario => (
+                <button key={scenario.id} type="button" role="menuitem" onClick={() => void generateQuestion(scenario.id)}>
+                  <span className="menu-option">{scenario.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="eval-drop" aria-hidden="true"><Icon name="upload" />松开添加附件</div>
         </form>
 
         {hasPendingRequest && <div className="eval-pending-recovery"><p>上次提交可能已创建任务，请先核对运行记录。允许新建不会取消已发出的运行。</p><div className="run-review-actions"><Button href="/runs" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm">查看运行记录</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => { sessionStorage.removeItem("evaluation-unified-pending"); setHasPendingRequest(false); setSubmitError(""); if (unsupportedPending) { setService(preferredEvaluationService(services, "mission-material")); setSource(null); setDraft(""); } }}>已核对记录，允许新建</Button></div></div>}
@@ -400,16 +500,6 @@ export function Evaluate() {
         {submitting && <p className="eval-hint" role="status">正在打开运行详情…</p>}
       </div>
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
-
-      <Dialog open={scenarioPickerOpen} onClose={() => setScenarioPickerOpen(false)} title="按场景出题"
-        description={serviceLabel} className="eval-scenario-dialog">
-        <div className="eval-scenario-options">
-          <button type="button" onClick={() => void generateQuestion()}><Icon name="sparkles" />自动选场景</button>
-          {scenarios.map(scenario => (
-            <button key={scenario.id} type="button" onClick={() => void generateQuestion(scenario.id)}>{scenario.name}</button>
-          ))}
-        </div>
-      </Dialog>
 
       <Dialog
         open={pickerOpen}

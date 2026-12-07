@@ -99,7 +99,7 @@ export function ServiceConnectionEditor({ serviceKey, address, protocol, legacyL
       <p className={styles.fieldHint}>自定义接入用于单次问答，暂不支持附件和原服务专用的追问流程。</p>
       <Textarea label="请求 JSON" value={protocol.requestJson} rows={8} maxLength={65536} disabled={disabled}
         spellCheck={false} onChange={event => update({ requestJson: event.target.value })}
-        hint={'连接成功后发送一次。{{question}} 填入题目，{{taskId}} 自动生成；{{history}} 可作为整个字段值填入历史数组。'} />
+        hint={'连接成功后发送一次。{{question}} 填入题目，{{taskId}} 自动生成；服务支持附件时，可用 {{files}} 作为整个字段值，传入带限时下载地址的文件数组。'} />
       <Input label="回答字段" value={protocol.textPath} maxLength={200} disabled={disabled}
         placeholder="例如 data.answer" onChange={event => update({ textPath: event.target.value })}
         hint="JSON 回答填字段路径，如 data.answer；纯文本或 JSON 字符串回答填 $。混合回包中的其他 JSON 事件不会拼入纯文本回答。" />

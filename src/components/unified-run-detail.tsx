@@ -10,7 +10,7 @@ import { RunConversation } from "@/components/research-followups";
 import { RunInputFileChips } from "@/components/run-input-file-picker";
 import { readInputFilesFromRun } from "@/lib/run-input-files";
 import { ConversationAnswer } from "@/components/conversation-answer";
-import { TurnFilesLink } from "@/components/result-artifacts";
+import { TurnFilesList } from "@/components/result-artifacts";
 import { RunServiceDetails } from "@/components/run-service-details";
 import { RescoreButton } from "@/components/rescore-button";
 import { UnifiedScores } from "@/components/unified-scores";
@@ -147,7 +147,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
           <div className="run-answer-head"><strong>{serviceName}</strong><span>回答</span>
             {run.comparisonGroupId && <Link className="run-score-details-link" href={appendFrom(`/compare/${encodeURIComponent(run.comparisonGroupId)}`, selfHref || `/runs/${encodeURIComponent(runId)}`)}>双服务对比</Link>}
             {!cleared && <RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.run, following)} />}</div>
-          {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer files={<TurnFilesLink round={1} />} content={run.answer} run={run.run} streaming={!uncertain && (run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
+          {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer files={<TurnFilesList round={1} />} content={run.answer} run={run.run} streaming={!uncertain && (run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
           <RunServiceDetails run={run.run} runId={run.runId} canReply={run.canReply} snapshotOnly={run.recoveryState === "snapshot_only"} onRefresh={() => setRetry(value => value + 1)} />
           {run.answerTruncated && <p className="run-score-note">保存的回答已截断。</p>}
           {error && <div role="alert"><p className="eval-error">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>重试读取运行</button></div>}

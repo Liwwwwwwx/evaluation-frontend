@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, InlineAlert } from "@/components/ui";
+import { message } from "antd";
+import { Button, Dialog } from "@/components/ui";
 import { CloseIcon } from "@/components/ui/icons";
-import { INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_FILE_BYTES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
-import { createRequestKey } from "@/lib/request-key";
+import { INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
+import { INPUT_FILE_ACCEPT, isInputFileAccepted, uploadRunInputFile } from "@/lib/run-input-upload";
 import styles from "./run-input-file-picker.module.css";
 
 function FileIcon() {
@@ -13,19 +14,22 @@ function FileIcon() {
   </svg>;
 }
 
+function UploadIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M5 20h14" />
+  </svg>;
+}
+
+function DocIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z" /><path d="M14 3v4h4" />
+  </svg>;
+}
+
 async function readResponse(response: Response) {
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(typeof data?.error === "string" ? data.error : data?.error?.message || "附件请求失败");
   return data;
-}
-
-function encodeFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`无法读取 ${file.name}`));
-    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result.split(",", 2)[1]) : reject(new Error(`无法读取 ${file.name}`));
-    reader.readAsDataURL(file);
-  });
 }
 
 function sizeLabel(bytes: number) {
@@ -39,21 +43,28 @@ export function RunInputFileChips({ files, onRemove, disabled }: { files: RunInp
     {files.map(file => <li key={file.id} className={styles.chip}>
       <FileIcon />
       <a href={`${INPUT_FILES_PATH}/${file.id}`} download={file.name} title={file.name}>{file.name}</a>
+      {file.size > 0 && <small className={styles.size}>{sizeLabel(file.size)}</small>}
       {onRemove && <button type="button" aria-label={`移除 ${file.name}`} disabled={disabled} onClick={() => onRemove(file.id)}><CloseIcon /></button>}
     </li>)}
   </ul>;
 }
 
-export function RunInputFilePicker({ files, onChange, disabled, compact }: {
-  files: RunInputFile[]; onChange: (files: RunInputFile[]) => void; disabled?: boolean; compact?: boolean;
+function withinLimits(files: RunInputFile[], file: RunInputFile) {
+  return files.length < MAX_RUN_INPUT_FILES && files.reduce((bytes, item) => bytes + item.size, 0) + file.size <= MAX_RUN_INPUT_TOTAL_BYTES;
+}
+
+export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnly }: {
+  files: RunInputFile[]; onChange: (files: RunInputFile[]) => void; disabled?: boolean; compact?: boolean; iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [library, setLibrary] = useState<RunInputFile[] | null>(null);
-  const [deliveryReady, setDeliveryReady] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [zoneOver, setZoneOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const messageHost = useRef<HTMLDivElement>(null);
+  const [messageApi, messageHolder] = message.useMessage({ top: 16, getContainer: () => messageHost.current || document.body });
 
   useEffect(() => {
     if (!open) return;
@@ -62,67 +73,93 @@ export function RunInputFilePicker({ files, onChange, disabled, compact }: {
       .then(readResponse).then(data => {
         if (controller.signal.aborted) return;
         setLibrary(readInputFiles(data.files));
-        setDeliveryReady(data.deliveryReady === true);
+        if (data.deliveryReady === false) messageApi.warning({ content: "当前环境还未配置团队服务可访问的下载地址。文件可以保存，暂时无法随提问发送。", key: "input-file-delivery", duration: 5 });
       }).catch(reason => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "读取个人附件失败");
+        if (controller.signal.aborted) return;
+        const text = reason instanceof Error ? reason.message : "读取个人附件失败";
+        setError(text);
+        messageApi.error(text);
       });
     return () => controller.abort();
-  }, [open, refresh]);
+  }, [open, refresh, messageApi]);
 
-  function add(file: RunInputFile, selected: RunInputFile[]) {
-    if (selected.some(item => item.id === file.id)) return selected;
-    if (selected.length >= MAX_RUN_INPUT_FILES || selected.reduce((bytes, item) => bytes + item.size, file.size) > MAX_RUN_INPUT_TOTAL_BYTES) {
-      setError("每次最多携带 6 个附件，合计不超过 12 MB。文件已保存时，可稍后重新选择。");
-      return selected;
+  async function uploadMany(chosen: File[]) {
+    if (!chosen.length) return;
+    setBusy(true);
+    let selected = files;
+    let added = 0;
+    for (const file of chosen) {
+      if (!isInputFileAccepted(file.name)) {
+        messageApi.error(`不支持 ${file.name} 的格式，请选择 txt、md、csv、tsv、json、pdf 或 docx 文件。`);
+        continue;
+      }
+      if (!withinLimits(selected, { id: "", name: file.name, size: file.size })) {
+        messageApi.error("每次最多携带 6 个附件，合计不超过 12 MB。");
+        break;
+      }
+      try {
+        const stored = await uploadRunInputFile(file);
+        setLibrary(previous => [stored, ...(previous || []).filter(item => item.id !== stored.id)]);
+        if (!selected.some(item => item.id === stored.id)) { selected = [...selected, stored]; added += 1; }
+      } catch (reason) {
+        messageApi.error(reason instanceof Error ? reason.message : "附件上传失败");
+      }
     }
-    return [...selected, file];
+    onChange(selected);
+    setBusy(false);
+    if (added) messageApi.success(`已添加 ${added} 个附件`, 2);
   }
 
-  async function upload(chosen: File) {
-    setError("");
-    if (!chosen.size || chosen.size > MAX_RUN_INPUT_FILE_BYTES) { setError("请选一个内容非空且不超过 4 MB 的文件"); return; }
-    setBusy(true);
-    try {
-      const data = await readResponse(await fetch(INPUT_FILES_PATH, {
-        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
-        body: JSON.stringify({ name: chosen.name, content: await encodeFile(chosen) }),
-      }));
-      const [file] = readInputFiles([data.file]);
-      if (!file) throw new Error("上传结果不完整，请重新打开个人附件");
-      setLibrary(previous => [file, ...(previous || []).filter(item => item.id !== file.id)]);
-      onChange(add(file, files));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "上传失败");
-    } finally { setBusy(false); }
+  function toggle(file: RunInputFile, checked: boolean) {
+    if (!checked) { onChange(files.filter(item => item.id !== file.id)); return; }
+    if (!withinLimits(files, file)) { messageApi.error("每次最多携带 6 个附件，合计不超过 12 MB。"); return; }
+    onChange([...files.filter(item => item.id !== file.id), file]);
   }
 
   return <>
-    <button type="button" className={compact ? styles.compact : "eval-tool"} aria-label="添加附件" title="添加附件" disabled={disabled}
-      onClick={() => { setError(""); setLibrary(null); setDeliveryReady(null); setOpen(true); }}>
-      <FileIcon />{!compact && <span>附件</span>}
+    <button type="button" className={compact ? styles.compact : iconOnly ? styles.iconOnly : "eval-tool"} aria-label="添加附件" title="添加附件 · txt/md/csv/tsv/json/pdf/docx · 单个 ≤4MB" disabled={disabled}
+      onClick={() => { setError(""); setLibrary(null); setOpen(true); }}>
+      <FileIcon />{!compact && !iconOnly && <span>附件</span>}
     </button>
-    <Dialog open={open} onClose={() => setOpen(false)} busy={busy} title="我的附件"
-      description="上传的文件保存在你的账号下，可在其他提问中再次选择。单个文件最多 4 MB。"
+    <Dialog open={open} onClose={() => setOpen(false)} busy={busy} title="添加附件" className="attach-dialog"
+      description="文件保存在你的账号下，可在其他提问中再次选择。单个文件最多 4 MB，每次最多 6 个。"
+      footerStart={<span>{files.length ? `已选 ${files.length} 个 · ${sizeLabel(files.reduce((bytes, file) => bytes + file.size, 0))}` : "未选择附件"}</span>}
       footer={<Button type="button" variant="primary" disabled={busy} onClick={() => setOpen(false)}>完成</Button>}>
-      {deliveryReady === false && <InlineAlert tone="warning">当前环境还未配置团队服务可访问的下载地址。文件可以保存，暂时无法随提问发送。</InlineAlert>}
-      <Button type="button" disabled={library === null} loading={busy} onClick={() => input.current?.click()}>上传文件</Button>
-      <input ref={input} type="file" accept=".txt,.md,.csv,.tsv,.json,.pdf,.docx" className="sr-only" tabIndex={-1}
+      <div ref={messageHost} />
+      {messageHolder}
+      <div className={styles.dropzone} data-over={zoneOver || undefined} role="button" tabIndex={busy ? -1 : 0}
+        aria-label="上传附件，也可把文件拖到这里" aria-disabled={busy || undefined} aria-busy={busy || undefined}
+        onClick={() => { if (!busy) input.current?.click(); }}
+        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (!busy) input.current?.click(); } }}
+        onDragEnter={event => { event.preventDefault(); if (!busy) setZoneOver(true); }}
+        onDragOver={event => event.preventDefault()}
+        onDragLeave={() => setZoneOver(false)}
+        onDrop={event => { event.preventDefault(); setZoneOver(false); if (!busy) void uploadMany(Array.from(event.dataTransfer.files)); }}>
+        <span className={styles.dropIcon}>{busy ? <span className="eval-spinner" /> : <UploadIcon />}</span>
+        <p className={styles.dropTitle}>{busy ? "正在上传…" : "拖拽文件到此处，或点击上传"}</p>
+        <p className={styles.dropHint}>支持 txt / md / csv / tsv / json / pdf / docx · 单个 ≤4MB</p>
+      </div>
+      <input ref={input} type="file" accept={INPUT_FILE_ACCEPT} multiple className="sr-only" tabIndex={-1}
         aria-label="上传个人附件" disabled={busy} onChange={event => {
-          const file = event.currentTarget.files?.[0];
+          const chosen = Array.from(event.currentTarget.files || []);
           event.currentTarget.value = "";
-          if (file) void upload(file);
+          void uploadMany(chosen);
         }} />
-      {error && <InlineAlert tone="danger" action={library === null ? <Button type="button" size="sm" disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); }}>重新读取</Button> : undefined}>{error}</InlineAlert>}
-      {library === null && !error && <p role="status">正在读取附件…</p>}
-      {library?.length === 0 && <p>还没有保存的附件。</p>}
+
+      <div className={styles.libraryHead}><span>我的附件</span>{library?.length ? <span>{library.length} 个</span> : null}</div>
+      {library === null && !error && <p className={styles.libraryState} role="status">正在读取附件…</p>}
+      {library === null && error && <p className={styles.libraryState}>读取附件失败。<button type="button" className={styles.link} disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); }}>重新读取</button></p>}
+      {library?.length === 0 && <p className={styles.libraryState}>还没有保存的附件，上传后会显示在这里。</p>}
       {Boolean(library?.length) && <ul className={styles.library}>
         {library?.map(file => {
           const selected = files.some(item => item.id === file.id);
           return <li key={file.id}>
-            <label><input type="checkbox" checked={selected} disabled={busy} onChange={() => {
-              setError("");
-              onChange(selected ? files.filter(item => item.id !== file.id) : add(file, files));
-            }} /><span>{file.name}</span><small>{sizeLabel(file.size)}</small></label>
+            <label>
+              <input type="checkbox" checked={selected} disabled={busy} onChange={() => toggle(file, !selected)} />
+              <DocIcon />
+              <span>{file.name}</span>
+              <small>{sizeLabel(file.size)}</small>
+            </label>
           </li>;
         })}
       </ul>}
