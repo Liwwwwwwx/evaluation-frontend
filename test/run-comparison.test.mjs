@@ -9,7 +9,7 @@ const cache = new Map();
 const stub = code => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 const react = import.meta.resolve('react');
 const ui = stub(`import React from ${JSON.stringify(react)}; export function BackLink({children}){return React.createElement('a',null,children)}; export function StatusDot({children,tone}){return React.createElement('span',{'data-tone':tone},children)}; export function Tabs(){return null}`);
-const answer = stub(`export function AnswerMarkdown(){return null}; export function ConversationAnswer(){return null}`);
+const answer = stub(`export function AnswerMarkdown(){return null}; export function ConversationAnswer(){return null}; export function ResultArtifacts({children}){return children}`);
 const link = stub(`import React from ${JSON.stringify(react)}; export default function Link({children,...props}){return React.createElement('a',props,children)}`);
 function source(path) {
   if (cache.has(path)) return cache.get(path);
@@ -18,7 +18,7 @@ function source(path) {
   const code = compiled.replace(/import styles from "[^"]+\.module\.css";/g, 'const styles = new Proxy({}, { get: (_, key) => key });').replace(/from "([^"]+)"/g, (_, specifier) => {
     if (specifier === '@/components/ui') return `from "${ui}"`;
     if (specifier === 'next/link') return `from "${link}"`;
-    if (['@/components/answer-markdown','@/components/conversation-answer'].includes(specifier)) return `from "${answer}"`;
+    if (['@/components/answer-markdown','@/components/conversation-answer','@/components/result-artifacts'].includes(specifier)) return `from "${answer}"`;
     if (specifier.startsWith('@/')) return `from "${source('../src/' + specifier.slice(2) + '.ts')}"`;
     if (specifier.startsWith('.')) return `from "${source(new URL(specifier + '.ts', file).href)}"`;
     return `from "${import.meta.resolve(specifier)}"`;

@@ -6,6 +6,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useRe
 import { createPortal } from "react-dom";
 import { RunActionIcon } from "@/components/ui/icons";
 import { AnswerMarkdown } from "@/components/answer-markdown";
+import { ArtifactLinkContext, artifactStorageIdentity } from "@/components/artifact-link-context";
 import { ArtifactStlPreview } from "@/components/artifact-stl-preview";
 import { parsePreviewTable } from "@/lib/artifact-preview";
 import { Button, Dialog } from "@/components/ui";
@@ -13,6 +14,7 @@ import { record, safeHttpUrl, text } from "@/lib/structured-results";
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
 const TEXT_EXTENSIONS = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "tsv", "cif", "py", "js", "jsx", "ts", "tsx", "html", "css", "scss", "xml", "yaml", "yml", "sh", "sql", "toml", "ini", "c", "cpp", "h", "hpp", "m", "r", "jl", "f90", "lean"];
+const DOWNLOAD_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, ...TEXT_EXTENSIONS, "pdf", "glb", "gltf", "stl", "zip", "npz", "docx", "xlsx", "ipynb"]);
 
 function ModelPreview({ src, title }: { src: string; title: string }) {
   const [enabled, setEnabled] = useState(true); const [ready, setReady] = useState(false); const [loaded, setLoaded] = useState(false); const [error, setError] = useState(""); const [attempt, setAttempt] = useState(0);
@@ -45,7 +47,11 @@ function FilePreview({ src, extension, title }: { src: string; extension: string
     async function load() {
       try {
         const response = await fetch(src, { cache: "no-store", signal: controller.signal });
-        if (!response.ok || !response.body) throw Error("文件读取失败，请下载原文件。");
+        if (!response.ok) {
+          const result = record(await response.json().catch(() => null));
+          throw Error(text(record(result?.error)?.message) || "文件暂无法读取，请重试。");
+        }
+        if (!response.body) throw Error("文件暂无法读取，请重试。");
         if (Number(response.headers.get("content-length")) > 20 * 1024 * 1024) throw Error("文件超过 20 MiB 预览上限，请下载查看。");
         const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
         try {
@@ -94,8 +100,12 @@ function fileEntries(values: unknown, prefix: string) {
     const original = safeHttpUrl(file?.url);
     const localProofName = file?.source === "nexus_verified_source" ? text(file.name) : "";
     if (!original && !/^[a-zA-Z_][a-zA-Z0-9_]{0,119}\.(lean|json)$/.test(localProofName)) return [];
-    const extension = (original ? new URL(original).pathname : localProofName).split(".").pop()?.toLowerCase() || "";
-    return [{ src: `${prefix}/artifacts/${index}`, original, extension, size: previewType(file),
+    const source = original ? new URL(original) : null;
+    const filename = source?.pathname.split("/").pop() || localProofName;
+    let extension = "";
+    try { extension = decodeURIComponent(filename).split(".").pop()?.toLowerCase() || ""; } catch { /* 按未知格式展示。 */ }
+    const storageIdentity = DOWNLOAD_EXTENSIONS.has(extension) ? artifactStorageIdentity(original) : "";
+    return [{ src: `${prefix}/artifacts/${index}`, original, storageIdentity, extension, size: previewType(file),
       title: text(file?.name) || `文件 ${index + 1}` }];
   });
 }
@@ -124,13 +134,17 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children }: {
     ...turns.map((turn, i) => ({ round: i + 2, files: fileEntries(turn.artifacts, `${base}/turns/${i + 2}`) })),
   ].filter(group => group.files.length);
   const valid = groups.flatMap(group => group.files);
+  const artifactLinks = new Map<string, string>();
+  for (const file of valid) {
+    if (file.storageIdentity && !artifactLinks.has(file.storageIdentity)) artifactLinks.set(file.storageIdentity, file.src);
+  }
   const [drawerRound, setDrawerRound] = useState<number | null>(null);
   const [activeSrc, setActiveSrc] = useState("");
   const [expanded, setExpanded] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const position = valid.findIndex(file => file.src === activeSrc);
   const active = valid[position];
-  const activeOriginal = active?.original;
+  const activeOriginal = active?.storageIdentity ? "" : active?.original;
   const activeTitle = active?.title || "";
   const activeExtension = active?.extension || "";
   useEffect(() => {
@@ -148,7 +162,7 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children }: {
     if (group.files.length === 1) setActiveSrc(group.files[0].src);
     else setDrawerRound(group.round);
   } }}>
-    {children}
+    <ArtifactLinkContext.Provider value={artifactLinks.size ? artifactLinks : null}>{children}</ArtifactLinkContext.Provider>
     {headerHost && valid.length > 0 && createPortal(headerButton, headerHost)}
     {valid.length > 0 && <Dialog open={drawerRound !== null} onClose={() => setDrawerRound(null)} title={`生成文件 · ${valid.length}`}
       className="run-artifacts-dialog" contentClassName="run-artifacts-shell">
