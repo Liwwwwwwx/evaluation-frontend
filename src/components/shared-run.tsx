@@ -2,21 +2,76 @@
 
 import { useEffect, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
+import { ResultArtifacts, TurnFilesList, type SharedArtifact } from "@/components/result-artifacts";
 import { ScoreSummary, type ScoreSummaryValue } from "@/components/score-summary";
 import { UnifiedScores } from "@/components/unified-scores";
 import { Button, EmptyState } from "@/components/ui";
 import { serviceLabel } from "@/lib/batch-types";
-import { runStatusLabel } from "@/lib/run-status";
+import { historicalServiceLabels } from "@/lib/evaluation-services";
+import { formatRunTotalDuration, runStatusLabel } from "@/lib/run-status";
 import layout from "./shared-daily-report.module.css";
 import styles from "./shared-run.module.css";
 
 type Result = {
   question: string; serviceKey: string; status: string; answer: string; truncated: boolean;
   sections: { title: string; content: string }[]; scores: ScoreSummaryValue; expiresAt: string;
+  startedAt?: string | null; finishedAt?: string | null;
+  artifacts?: SharedArtifact[];
+  turns?: { id: string; question: string; answer: string; status: string; artifacts: SharedArtifact[] }[];
   scoreDetails?: { scores: unknown; scoring: unknown };
 };
 type View = { state: "loading" | "invalid" | "forbidden" | "login" | "error" } | { state: "ready"; result: Result };
 const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short", hour12: false });
+
+export function SharedRunContent({ shareId, result }: { shareId: string; result: Result }) {
+  const service = historicalServiceLabels[result.serviceKey] || serviceLabel(result.serviceKey);
+  const artifacts = Array.isArray(result.artifacts) ? result.artifacts : [];
+  const turns = Array.isArray(result.turns) ? result.turns : [];
+  const duration = formatRunTotalDuration(result);
+  return <main className={`chat-view ${styles.page}`}>
+    <header className={`chat-top ${styles.header}`}>
+      <h1>评测分享</h1>
+      <p>{service} · {runStatusLabel(result.status)} · 有效至 {time.format(new Date(result.expiresAt))}（北京时间）</p>
+    </header>
+    <div className={`run-layout ${styles.content}`}>
+      <div className={`run-chat ${styles.conversation}`} tabIndex={0} aria-label="对话内容">
+        <ResultArtifacts share={{ id: shareId, artifacts, turns }} turns={[]} headerHost={null}>
+          <div className="run-question-wrap"><p className="run-question">{result.question}</p></div>
+          <section className="run-answer-block" aria-label="首轮回答">
+            <div className="run-answer-head"><strong>{service}</strong><span>回答</span></div>
+            <div className="run-answer conversation-answer">
+              {(result.answer.trim() || !result.sections.length) && <AnswerMarkdown content={result.answer} readOnlyShare />}
+              {result.sections.map((section, index) => <section key={index} className={`conversation-final ${styles.output}`} aria-label={section.title}>
+                <h3>{section.title}</h3><AnswerMarkdown content={section.content} readOnlyShare />
+              </section>)}
+            </div>
+            <TurnFilesList round={1} />
+            {result.truncated && <p className="run-score-note">当前分享只包含部分回答。</p>}
+          </section>
+          {turns.map((turn, index) => <section key={turn.id} className={styles.turn} aria-label={`第 ${index + 2} 轮`}>
+            <div className="run-question-wrap"><p className="run-question">{turn.question}</p></div>
+            <div className="run-answer-block">
+              <div className="run-answer-head"><strong>{service}</strong><span>回答</span></div>
+              <div className="run-answer conversation-answer">
+                <AnswerMarkdown content={turn.answer} readOnlyShare />
+              </div>
+              <TurnFilesList round={index + 2} />
+            </div>
+          </section>)}
+        </ResultArtifacts>
+      </div>
+      <aside className={`run-panel ${styles.scores}`} tabIndex={0} aria-label="评分">
+        <div className="run-panel-head"><h2>{turns.length ? "首轮评分" : "评分"}</h2></div>
+        {duration && <p className="run-score-note">总耗时 {duration}</p>}
+        {result.scoreDetails
+          ? <UnifiedScores scores={result.scoreDetails.scores} run={{ scoring: result.scoreDetails.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
+          : result.status === "error" && !Object.keys(result.scores || {}).length
+            ? <p className="run-score-note">本轮执行失败，未生成评分。</p>
+            : <ScoreSummary scores={result.scores} />}
+      </aside>
+    </div>
+  </main>;
+}
 
 export function SharedRun({ shareId }: { shareId: string }) {
   const [view, setView] = useState<View>({ state: "loading" });
@@ -45,42 +100,18 @@ export function SharedRun({ shareId }: { shareId: string }) {
   }, [shareId, retry]);
 
   const result = view.state === "ready" ? view.result : null;
+  if (result) return <SharedRunContent shareId={shareId} result={result} />;
   const title = { loading: "正在读取评测结果…", invalid: "分享链接已失效", forbidden: "没有测评查看权限",
     login: "登录后查看分享", error: "暂时无法读取评测结果", ready: "" };
   return <main className={layout.page}>
     <header className={layout.header}>
       <p className={layout.brand}>Science 评测 · 团队分享</p>
       <h1>评测结果</h1>
-      {result && <p className={layout.meta}>{serviceLabel(result.serviceKey)} · {runStatusLabel(result.status)} · 有效至 {time.format(new Date(result.expiresAt))}（北京时间）</p>}
     </header>
-    {result ? <>
-      <section className={styles.section}>
-        <h2>题目</h2>
-        <p className={styles.question}>{result.question}</p>
-      </section>
-      <section className={styles.section}>
-        <h2>评分摘要</h2>
-        <ScoreSummary scores={result.scores} />
-        {result.scoreDetails && <details className={`score-criteria ${styles.scoreDetails}`}>
-          <summary>查看评分详情与标准</summary>
-          <div className={styles.scoreDetailsContent}>
-            <UnifiedScores scores={result.scoreDetails.scores} run={{ scoring: result.scoreDetails.scoring }} />
-          </div>
-        </details>}
-      </section>
-      <section className={styles.section}>
-        <h2>回答</h2>
-        {(result.answer.trim() || !result.sections.length) && <div className={`run-answer ${layout.report}`}><AnswerMarkdown content={result.answer} readOnlyShare /></div>}
-        {result.sections.map((section, index) => <div key={index} className={styles.output}>
-          <h3>{section.title}</h3>
-          <div className={`run-answer ${layout.report}`}><AnswerMarkdown content={section.content} readOnlyShare /></div>
-        </div>)}
-        {result.truncated && <p className="run-score-note">当前分享只包含部分回答。</p>}
-      </section>
-    </> : <EmptyState state={view.state === "loading" ? "loading" : view.state === "error" ? "error" : "forbidden"}
+    <EmptyState state={view.state === "loading" ? "loading" : view.state === "error" ? "error" : "forbidden"}
       title={title[view.state]}
       description={view.state === "invalid" ? "请联系分享人获取新链接。" : undefined}
       action={view.state === "error" ? <Button variant="secondary" onClick={() => { setView({ state: "loading" }); setRetry(value => value + 1); }}>重试</Button>
-        : view.state === "login" ? <Button href={`/login?next=${encodeURIComponent(`/shared/runs/${shareId}`)}`}>登录</Button> : undefined} />}
+        : view.state === "login" ? <Button href={`/login?next=${encodeURIComponent(`/shared/runs/${shareId}`)}`}>登录</Button> : undefined} />
   </main>;
 }

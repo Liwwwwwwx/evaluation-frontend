@@ -1,6 +1,6 @@
 "use client";
 
-import { isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isValidElement, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -11,6 +11,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { normalizeAnswerMarkdown } from "@/lib/answer-markdown";
 import { copyText } from "@/lib/clipboard";
+import { ArtifactLinkContext, artifactStorageIdentity } from "@/components/artifact-link-context";
 
 type MdNode = {
   type: string;
@@ -215,14 +216,33 @@ function findOpenFence(content: string): Fence | null {
   return { ...open, body: content.slice(open.start + firstLine.length) };
 }
 
+function MarkdownLink({ children, href, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+  delete props.node;
+  const artifacts = useContext(ArtifactLinkContext);
+  const artifact = artifacts?.get(artifactStorageIdentity(href));
+  return <a {...props} href={artifact || href} target="_blank" rel="noreferrer noopener">{children}</a>;
+}
+
+function RegisteredImage({ src, alt, title, width, height }: Pick<ComponentProps<"img">, "alt" | "title" | "width" | "height"> & { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span role="status">{alt ? `${alt} · ` : ""}图片暂无法读取。 <a href={src} target="_blank" rel="noreferrer noopener">查看文件</a></span>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt={alt ?? ""} title={title} width={width} height={height} loading="lazy" onError={() => setFailed(true)} />;
+}
+
+function MarkdownImage({ src, alt, title, width, height }: ComponentProps<"img">) {
+  const artifacts = useContext(ArtifactLinkContext);
+  if (typeof src !== "string" || !src) return null;
+  const artifact = artifacts?.get(artifactStorageIdentity(src));
+  if (artifact) return <RegisteredImage key={artifact} src={artifact} alt={alt} title={title} width={width} height={height} />;
+  if (!/^https?:\/\//i.test(src) && !/^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(src)) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt={alt ?? ""} title={title} width={width} height={height} loading="lazy" />;
+}
+
 const components: NonNullable<React.ComponentProps<typeof Markdown>["components"]> = {
-  a: ({ children, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener">{children}</a>,
-  img: ({ src, alt, title, width, height }) => {
-    if (typeof src !== "string" || !src) return null;
-    if (!/^https?:\/\//i.test(src) && !/^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(src)) return null;
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={alt ?? ""} title={title} width={width} height={height} loading="lazy" />;
-  },
+  a: MarkdownLink,
+  img: MarkdownImage,
   table: ({ children }) => <div className="run-table-wrap"><table>{children}</table></div>,
   code: ({ className, children }) => {
     const language = /language-([\w+.-]+)/.exec(className ?? "")?.[1];
@@ -239,9 +259,22 @@ const components: NonNullable<React.ComponentProps<typeof Markdown>["components"
 
 const sharedComponents: typeof components = {
   ...components,
-  a: ({ children }) => <>{children}</>,
-  img: ({ alt }) => alt ? <span>{alt}</span> : null,
+  a: SharedMarkdownLink,
+  img: SharedMarkdownImage,
 };
+
+function SharedMarkdownLink({ children, href }: ComponentProps<"a">) {
+  const artifacts = useContext(ArtifactLinkContext);
+  const path = href && artifacts?.get(href);
+  return path ? <a href={path} target="_blank" rel="noreferrer noopener">{children}</a> : <>{children}</>;
+}
+
+function SharedMarkdownImage({ src, alt, title, width, height }: ComponentProps<"img">) {
+  const artifacts = useContext(ArtifactLinkContext);
+  const path = typeof src === "string" && artifacts?.get(src);
+  if (path) return <RegisteredImage key={path} src={path} alt={alt} title={title} width={width} height={height} />;
+  return alt ? <span>{alt}</span> : null;
+}
 
 export const AnswerMarkdown = memo(function AnswerMarkdown({ content, streaming = false, breaks = false, empty = "暂无回答。", readOnlyShare = false }: { content: string; streaming?: boolean; breaks?: boolean; empty?: string; readOnlyShare?: boolean }) {
   const display = useMemo(() => promoteSingleLineDisplayMath(normalizeAnswerMarkdown(content, { streaming })), [content, streaming]);

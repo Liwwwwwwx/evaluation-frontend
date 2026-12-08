@@ -1,7 +1,14 @@
-.section { padding: 24px 0; border-top: 1px solid var(--color-border); }
-.section h2 { margin: 0 0 12px; font-size: 16px; line-height: 24px; font-weight: 600; }
-.question { margin: 0; font-size: 16px; line-height: 26px; white-space: pre-wrap; }
-.scoreDetails { margin-top: 12px; }
-.scoreDetailsContent { margin-top: 12px; }
-.output { margin: 20px 0 0; }
-.output h3 { margin: 0 0 8px; font-size: 14px; line-height: 22px; font-weight: 600; }
+.page { height: 100dvh; }
+.header { border-bottom: 1px solid var(--color-border); }
+.header p { margin: 0; overflow-wrap: anywhere; }
+.content { flex: 1; padding: 24px 32px; }
+.turn { display: flex; flex-direction: column; gap: 24px; }
+.output h3 { margin-top: 0; font-size: 14px; line-height: 22px; }
+
+@media (max-width: 767px) {
+  .page { height: auto; }
+  .header { height: auto; min-height: 48px; flex-wrap: wrap; gap: 4px 12px; padding-block: 10px; }
+  .content { grid-template-rows: auto auto; padding: 16px; }
+  .conversation, .scores { overflow: visible; }
+  .conversation { gap: 24px; padding-inline: 0; }
+}

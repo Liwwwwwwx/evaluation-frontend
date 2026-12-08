@@ -98,6 +98,51 @@ test('未提供快照和采集截断分别提示，合成候选来自阶段帧',
   assert.match(html, /cand-001/); assert.match(html, /不提供任务快照/); assert.match(html, /当前记录不完整/);
 });
 
+test('各模块正文的同一对象使用稳定的文件入口，保留外链和其他版本', async () => {
+  const { ResultArtifacts, TurnFilesList } = await import(loadSource('../src/components/result-artifacts.tsx'));
+  const { AnswerMarkdown } = await import(loadSource('../src/components/answer-markdown.tsx'));
+  for (const path of ['jupyterfile-shell/moe/same-task', 'jupyterfile-science-evaluation/agent_outputs/task-1', 'materials-literature-results/agent_outputs/task-hash/file-hash']) {
+    const object = `https://www.science42.tech/minio/${path}/plot.png`;
+    const original = object + '?Expires=1&Signature=fixture&versionId=1';
+    const alias = object + '?versionId=1&X-Amz-Signature=second';
+    const run = { taskId:'task-1', details:{ artifacts:[{ name:'plot.png', url:original }] } };
+    const content = `![运行图](${alias}) [原图](${original}) [另一版本](${object}?versionId=2) ![外部图](https://example.test/external.png)`;
+    const html = renderToStaticMarkup(React.createElement(ResultArtifacts, { run, runId:'run-1', turns:[], headerHost:null },
+      React.createElement(AnswerMarkdown, { content }), React.createElement(TurnFilesList, { round:1 })));
+    assert.match(html, /src="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0" alt="运行图"/);
+    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0"[^>]*>原图/);
+    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0" download="plot.png"/);
+    assert.match(html, /versionId=2"[^>]*>另一版本/);
+    assert.match(html, /src="https:\/\/example.test\/external.png"/);
+    assert.doesNotMatch(html, /Signature=fixture|Signature=second/);
+  }
+});
+
+test('分享页沿用对话和评分布局，只呈现同一分享授权的文件和图片', async () => {
+  const { SharedRunContent } = await import(loadSource('../src/components/shared-run.tsx'));
+  const shareId = '11111111-1111-4111-8111-111111111111';
+  const turnId = '22222222-2222-4222-8222-222222222222';
+  const root = `/api/evaluation/unified/shared-runs/${shareId}`;
+  const fixture = {
+    question:'首轮问题', serviceKey:'self-iteration', status:'done',
+    answer:`![运行图](${root}/artifacts/1) [统计表](${root}/artifacts/2) ![外链图](https://example.test/image.png) [跨分享链接](${root.replace(shareId,turnId)}/artifacts/1)`,
+    artifacts:[{ index:1,name:'运行图',extension:'png' }, { index:2,name:'统计表',extension:'csv' }],
+    turns:[{ id:turnId, question:'追问问题', answer:'追问答复', status:'done', artifacts:[{index:0,name:'结果.txt',extension:'txt'}] }],
+    sections:[], truncated:false, expiresAt:'2030-10-01T00:00:00Z',
+    scores:{ deepSeekScore:{status:'ready',total:85} },
+  };
+  const html=renderToStaticMarkup(React.createElement(SharedRunContent,{shareId,result:fixture}));
+  assert.match(html,/class="run-question">首轮问题/);
+  assert.match(html,/<strong>自我迭代<\/strong>/);
+  assert.match(html,/class="run-panel [^"]+" tabindex="0" aria-label="评分"/);
+  assert.match(html,/85 \/ 100/);
+  assert.ok(html.includes(`src="${root}/artifacts/1" alt="运行图"`));
+  assert.ok(html.includes(`href="${root}/artifacts/2" download="统计表"`));
+  assert.ok(html.includes(`href="${root}/turns/${turnId}/artifacts/0" download="结果.txt"`));
+  assert.doesNotMatch(html,/href="[^"]*example\.test|src="[^"]*example\.test|重新测评|重新评分|新建测评/);
+  assert.ok(!html.includes(`href="${root.replace(shareId,turnId)}/artifacts/1"`));
+});
+
 const { RunServiceInfo } = await import(loadSource('../src/components/run-service-info.tsx'));
 test('运行信息展示服务与地址，并区分当前配置和未记录，地址不泄露认证参数', () => {
   const info = run => renderToStaticMarkup(React.createElement(RunServiceInfo, { serviceName: '新材料', run }));
