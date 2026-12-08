@@ -25,6 +25,7 @@ const sourceTabs = [
   { value: "trial", label: "多服务随机题" },
   { value: "mission", label: "Mission 每日" },
   { value: "manual", label: "手动组合" },
+  { value: "open", label: "开放式测试" },
 ];
 
 type ListData = { items: BatchSummary[]; total: number; storageReady: boolean };

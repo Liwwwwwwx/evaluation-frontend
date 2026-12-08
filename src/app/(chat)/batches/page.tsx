@@ -2,7 +2,7 @@ import { BatchListPage } from "@/components/batch-list";
 import type { BatchSource, BatchState } from "@/lib/batch-types";
 import { pageNumber, readQuery } from "@/lib/navigation";
 
-const SOURCES: ("all" | "nightly" | BatchSource)[] = ["all", "nightly", "trial", "mission", "manual"];
+const SOURCES: ("all" | "nightly" | BatchSource)[] = ["all", "nightly", "trial", "mission", "manual", "open"];
 const STATES: ("all" | BatchState)[] = ["all", "done", "partial", "running", "failed"];
 const TABS = ["configs", "batches", "reports"] as const;
 
