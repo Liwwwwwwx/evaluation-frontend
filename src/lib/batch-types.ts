@@ -145,6 +145,10 @@ export const SERVICE_LABELS: Record<string, string> = {
   "new-material-rsi": "新材料 RSI",
   "alpha-rsi": "材料配比 RSI",
   "alpha-combined-rsi": "配比+制备 RSI",
+  openfoam: "OpenFoam服务",
+  "lean-proof": "数学形式化证明",
+  "self-iteration": "自我迭代",
+  "physics-moe": "Physics MoE",
 };
 
 export function serviceLabel(key: string) {

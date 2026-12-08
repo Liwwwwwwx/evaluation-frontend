@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-gate";
 import { Button, EmptyState, InlineAlert } from "@/components/ui";
@@ -31,7 +32,7 @@ export function EmailReportSettings() {
     const controller = new AbortController();
     void fetch(endpoint, { cache: "no-store", signal: controller.signal }).then(read)
       .then(value => { setData(value); setConfig(value.config); setRecipients(value.config.recipients.join("\n")); })
-      .catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "无法读取邮件配置"); });
+      .catch(reason => { if (!controller.signal.aborted) setError(describeError(reason, "无法读取邮件配置")); });
     return () => controller.abort();
   }, [canEdit]);
 
@@ -44,7 +45,7 @@ export function EmailReportSettings() {
     try {
       const next = await read(await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ version: data.version, config: { ...config, recipients: list } }) }));
       setData(next); setConfig(next.config); setRecipients(next.config.recipients.join("\n")); setNotice("邮件日报配置已保存。");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "保存邮件配置失败"); }
+    } catch (reason) { setError(describeError(reason, "保存邮件配置失败")); }
     finally { setSaving(false); }
   }
 

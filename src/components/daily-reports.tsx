@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { BackLink, Button, EmptyState, InlineAlert, Pagination } from "@/components/ui";
 import styles from "./daily-reports.module.css";
+import { describeError } from "@/lib/error-message";
 
 type Item = { date: string; status: string; analysisState: string; total: number; completed: number; unfinished: number; updatedAt: string };
 type Catalog = { items: Item[]; total: number; enabled: boolean; preferred: string; configured: boolean; storageReady: boolean; canGenerate: boolean };
@@ -35,14 +36,14 @@ export function DailyReportList({ embedded = false }: { embedded?: boolean } = {
     const controller = new AbortController();
     fetch(`${base}?page=${page}`, { cache: "no-store", signal: controller.signal }).then(readResponse)
       .then(value => { if (!Array.isArray(value.items)) throw new Error("报告列表格式异常。"); setData(value); setError(""); })
-      .catch(err => { if (!controller.signal.aborted) { setData(null); setError(err.message); } });
+      .catch(err => { if (!controller.signal.aborted) { setData(null); setError(describeError(err, "无法读取测评日报。")); } });
     return () => controller.abort();
   }, [page, retry]);
   async function submit() {
     if (!date || submitting) return;
     setSubmitting(true); setError("");
     try { await generate(date); router.push(`/daily-reports/${date}?generating=1`); }
-    catch (err) { setError(err instanceof Error ? err.message : "无法生成报告。"); }
+    catch (err) { setError(describeError(err, "无法生成报告。")); }
     finally { setSubmitting(false); }
   }
   const content = <>
@@ -66,6 +67,7 @@ export function DailyReportList({ embedded = false }: { embedded?: boolean } = {
           <div className={styles.reportStats}>
             <span><b>{item.total}</b> 已记录</span>
             <span><b>{item.completed}</b> 执行完成</span>
+            <span><b>{Math.max(0, item.total - item.completed - item.unfinished)}</b> 失败/超时</span>
             <span><b>{item.unfinished}</b> 未完成</span>
           </div>
           <div className={styles.reportFoot}><Button variant="secondary" size="sm" href={`/daily-reports/${item.date}`}>查看日报</Button></div>
@@ -96,14 +98,14 @@ export function DailyReportDetail({ date, pending = false, backHref = "/daily-re
         if (response.status === 404 && pending && Date.now() - started < 120000) { timer = setTimeout(read, 3000); return; }
         const value = await readResponse(response); setData(value); setError("");
         if (value.status === "generating") timer = setTimeout(read, 5000);
-      } catch (err) { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "读取失败。"); }
+      } catch (err) { if (!controller.signal.aborted) setError(describeError(err, "读取失败。")); }
     }
     void read(); return () => { controller.abort(); clearTimeout(timer); };
   }, [date, pending, retry]);
   async function resubmit() {
     setSubmitting(true); setError("");
     try { await generate(date); setRetry(v => v + 1); }
-    catch (err) { setError(err instanceof Error ? err.message : "无法重新生成。"); }
+    catch (err) { setError(describeError(err, "无法重新生成。")); }
     finally { setSubmitting(false); }
   }
   return <div className={styles.detailViewport} role="region" aria-label="测评日报内容" tabIndex={0}>

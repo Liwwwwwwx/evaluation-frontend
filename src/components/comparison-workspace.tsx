@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui";
 import { RunComparison } from "@/components/run-comparison";
@@ -48,7 +49,7 @@ export function ComparisonWorkspace({ groupId, backHref = "/runs", backLabel = "
       })
       .catch((err) => {
         if (!active || controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : "无法读取对比结果。");
+        setError(describeError(err, "无法读取对比结果。"));
         setLoading(false);
       });
     return () => {

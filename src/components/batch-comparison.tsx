@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { fetchBatchComparison } from "@/lib/batch-api";
 import { previewComparisonFor } from "@/lib/batch-preview";
@@ -45,7 +46,7 @@ export function BatchComparisonPage({ batchId, basePath, preview = false, backHr
       } catch (err) {
         if (!controller.signal.aborted) {
           setComparison(null);
-          setError(err instanceof Error ? err.message : "批次环比读取失败。");
+          setError(describeError(err, "批次环比读取失败。"));
         }
       }
     }
@@ -87,7 +88,8 @@ export function BatchComparisonPage({ batchId, basePath, preview = false, backHr
 
     {comparison.services.length === 0 ? <EmptyState
       state="empty"
-      title={comparison.reason || "暂无可比数据。"}
+      title="暂无可比数据"
+      description="可返回批次详情查看各服务的原始记录。"
       action={<Button href={`${basePath}/${batchId}`} variant="secondary">返回批次详情</Button>}
     /> : <>
       <section className={styles.section} aria-labelledby="comparison-services-title">

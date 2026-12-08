@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-gate";
@@ -80,7 +81,7 @@ export function ComparisonCreate() {
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : "无法读取可用服务。");
+        setError(describeError(err, "无法读取可用服务。"));
         setLoading(false);
       });
     return () => controller.abort();
@@ -105,7 +106,7 @@ export function ComparisonCreate() {
       if (data?.generationMode !== "comparison" || !Array.isArray(data.serviceKeys) || data.serviceKeys.length !== 2 || data.serviceKeys[0] !== left || data.serviceKeys[1] !== right || typeof generated !== "string" || generated.trim().length < 8 || generated.trim().length > max) throw new Error("生成结果不符合当前服务或字数要求，请重试。");
       setQuestion(generated.trim()); setSource(null); setGenerated(true);
       pushToast("success", "已生成对比题");
-    } catch (err) { pushToast("error", err instanceof Error ? err.message : "无法读取题库，请重试。"); }
+    } catch (err) { pushToast("error", describeError(err, "无法读取题库，请重试。")); }
     finally { setRandomBusy(false); }
   }
 
@@ -130,7 +131,7 @@ export function ComparisonCreate() {
       sessionStorage.removeItem(storageKey); setPending(null);
       router.push(`/compare/${encodeURIComponent(value.groupId)}?from=${encodeURIComponent("/compare")}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "无法创建对比测评，请稍后重试。");
+      setError(describeError(err, "无法创建对比测评，请稍后重试。"));
     } finally {
       setSubmitting(false);
     }

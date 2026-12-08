@@ -28,8 +28,9 @@ export function statusTone(state: BatchState): StatusTone {
   return "info";
 }
 
-export function BatchStatus({ state }: { state: BatchState }) {
-  return <StatusDot tone={statusTone(state)}>{stateLabel(state)}</StatusDot>;
+export function BatchStatus({ state, attention = false, attentionCount = 0 }: { state: BatchState; attention?: boolean; attentionCount?: number }) {
+  const label = state === "done" && attentionCount > 0 ? `已完成 · ${attentionCount} 异常` : stateLabel(state);
+  return <StatusDot tone={attention && state === "done" ? "warning" : statusTone(state)}>{label}</StatusDot>;
 }
 
 export function formatScore(value: number | null | undefined) {
@@ -79,9 +80,12 @@ export function formatDateTime(value: string | null) {
 
 export function formatElapsed(value: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "—";
-  if (value < 60000) return `${Math.max(1, Math.round(value / 1000))} 秒`;
-  const minutes = value / 60000;
-  return `${minutes >= 10 ? Math.round(minutes) : minutes.toFixed(1)} 分`;
+  const total = Math.max(0, Math.round(value / 1000));
+  if (total < 60) return `${total} 秒`;
+  const minutes = Math.floor(total / 60); const seconds = total % 60;
+  if (minutes < 60) return seconds ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分`;
+  const hours = Math.floor(minutes / 60); const rest = minutes % 60;
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
 }
 
 export function lowestScore(run: { scores: { deepSeek: number | null; qwen: number | null } }) {
@@ -117,7 +121,7 @@ function compactJudgeState(judge: JudgeSummary) {
 
 export function ScorePairSummary({ scores }: { scores: { deepSeek: JudgeSummary; qwen: JudgeSummary } }) {
   return <span className={styles.scorePair}>
-    {([["DS", scores.deepSeek], ["QW", scores.qwen]] as const).map(([key, judge]) => {
+    {([["DeepSeek", scores.deepSeek], ["千问", scores.qwen]] as const).map(([key, judge]) => {
       const state = compactJudgeState(judge);
       return <span key={key} title={judgeStateDescription(judge)}>{key} <b>{formatMean(judge)}</b>{state && <span className={styles.scoreState}>{state}</span>}</span>;
     })}
@@ -125,7 +129,7 @@ export function ScorePairSummary({ scores }: { scores: { deepSeek: JudgeSummary;
 }
 
 export function JudgeMeans({ scores }: { scores: { deepSeek: JudgeSummary; qwen: JudgeSummary } }) {
-  return <span className={styles.scorePair}><span>DS <b>{formatMean(scores.deepSeek)}</b>（{judgeStateDescription(scores.deepSeek)}）</span><span>QW <b>{formatMean(scores.qwen)}</b>（{judgeStateDescription(scores.qwen)}）</span></span>;
+  return <span className={styles.scorePair}><span>DeepSeek <b>{formatMean(scores.deepSeek)}</b>（{judgeStateDescription(scores.deepSeek)}）</span><span>千问 <b>{formatMean(scores.qwen)}</b>（{judgeStateDescription(scores.qwen)}）</span></span>;
 }
 
 export function PreviewNote() {

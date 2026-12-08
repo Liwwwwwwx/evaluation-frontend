@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { createRequestKey } from "@/lib/request-key";
 import { BackLink, Button } from "./ui";
@@ -36,7 +37,7 @@ export function AnswerComparison({ runId, backHref }: { runId: string; backHref:
         if (ctrl.signal.aborted) return;
         setResult(value); setError("");
         if (["answering", "scoring"].includes(value.status)) timer = setTimeout(load, 2500);
-      } catch (e) { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : "读取失败"); }
+      } catch (e) { if (!ctrl.signal.aborted) setError(describeError(e, "读取失败")); }
     }
     void load();
     return () => { ctrl.abort(); clearTimeout(timer); };
@@ -46,7 +47,7 @@ export function AnswerComparison({ runId, backHref }: { runId: string; backHref:
     try {
       const value = await requestComparison(endpoint, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: "{}" });
       setResult(value); setRevision(n => n + 1);
-    } catch (e) { setError(e instanceof Error ? e.message : "发起失败"); }
+    } catch (e) { setError(describeError(e, "发起失败")); }
     finally { setSending(false); }
   }
 

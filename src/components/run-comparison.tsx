@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { ConversationAnswer } from "@/components/conversation-answer";
+import { ResultArtifacts } from "@/components/result-artifacts";
 import { BackLink, StatusDot, Tabs, type StatusTone } from "@/components/ui";
 import type { Comparison, ComparisonJudge, ComparisonRun } from "@/lib/comparison-preview";
 import { comparisonRequirementRows, shortTopic } from "@/lib/comparison-api";
@@ -47,9 +48,12 @@ function deltaClass(value: number | null) {
 
 function formatElapsed(value: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return "—";
-  if (value < 60000) return `${Math.max(1, Math.round(value / 1000))} 秒`;
-  const minutes = value / 60000;
-  return minutes >= 10 ? `${Math.round(minutes)} 分` : `${minutes.toFixed(1)} 分`;
+  const total = Math.max(1, Math.round(value / 1000));
+  if (total < 60) return `${total} 秒`;
+  const minutes = Math.floor(total / 60); const seconds = total % 60;
+  if (minutes < 60) return seconds ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分`;
+  const hours = Math.floor(minutes / 60); const rest = minutes % 60;
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
 }
 
 function formatDate(value: string) {
@@ -340,7 +344,9 @@ export function RunComparison({ comparison, preview = false, backHref = "/runs",
             role="region"
             aria-label={`${run.serviceLabel} 的回答`}
           >
-            {run.answer ? (run.run ? <ConversationAnswer content={run.answer} run={run.run} streaming={run.executionStatus === "running"} /> : <AnswerMarkdown content={run.answer} />) : <p className={styles.readerEmpty}>没有可显示的回答。</p>}
+            {run.answer ? (run.run ? <ResultArtifacts run={run.run} runId={run.runId} turns={[]} headerHost={null}>
+              <ConversationAnswer content={run.answer} run={run.run} streaming={run.executionStatus === "running"} />
+            </ResultArtifacts> : <AnswerMarkdown content={run.answer} />) : <p className={styles.readerEmpty}>没有可显示的回答。</p>}
           </div>
         </article>)}
       </div>
