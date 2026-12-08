@@ -13,6 +13,7 @@ import { isTerminalRun } from "@/lib/run-status";
 import { copyText } from "@/lib/clipboard";
 import { appendFrom, listQuery } from "@/lib/navigation";
 import { isMoeQuestion, moeQuestionTitle, questionEditLimit } from "@/lib/moe-question";
+import { describeError } from "@/lib/error-message";
 
 type Question = { id: string; question: string; domainKey?: string | null; serviceKey: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; taskType?: string | null; applicableServices?: string[] | null; status?: string | null };
 type QuestionScoreRow = { questionId: string; datasetVersion: string; runId: string; serviceKey: string; startedAt?: string; scores: ScoreSummaryValue };
@@ -36,7 +37,7 @@ function Icon({ name }: { name: IconName }) {
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
-function getMessage(error: unknown) { return error instanceof Error ? error.message : "请求失败，请稍后重试。"; }
+function getMessage(error: unknown) { return describeError(error, "请求失败，请稍后重试。"); }
 async function jsonRequest(url: string, options?: RequestInit) {
   const response = await fetch(url, { ...options, cache: "no-store" });
   const data = await response.json().catch(() => ({}));
@@ -108,7 +109,7 @@ function ScoreLine({ row, listHref, labels }: { row: QuestionScoreRow; listHref:
   const summary = !items.length ? "未评分"
     : items.every((item) => item.status === "skipped") ? "不适用"
       : items.every((item) => item.status === "pending") ? "评分中"
-        : `DS ${scoreText(deepSeek)} · QW ${scoreText(qwen)}`;
+        : `DeepSeek ${scoreText(deepSeek)} · 千问 ${scoreText(qwen)}`;
   const task = taskText(row);
   const service = labels[row.serviceKey] || row.serviceKey;
   const shortLabel = service === serviceNames[row.serviceKey] ? shortServiceNames[row.serviceKey] : service;
@@ -140,7 +141,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   const [quickBusy, setQuickBusy] = useState(false);
   const [rows, setRows] = useState<Question[]>([]); const [total, setTotal] = useState(0);
   const [source, setSource] = useState<"fixed" | "random">(initialSource); const [service, setService] = useState(initialDomain);
-  const [testSet, setTestSet] = useState(initialTestSet); const [status, setStatus] = useState<"active" | "retired">(initialStatus); const [testSets, setTestSets] = useState<{ name: string; count: number }[]>([]);
+  const [testSet, setTestSet] = useState(initialTestSet); const [status, setStatus] = useState<"active" | "retired">(initialStatus); const [testSets, setTestSets] = useState<{ name: string; count: number }[]>([]); const [testSetsError, setTestSetsError] = useState(false);
   const [input, setInput] = useState(initialSearch); const [search, setSearch] = useState(initialSearch.trim()); const [page, setPage] = useState(Math.max(0, initialPage - 1)); const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(true); const [error, setError] = useState("");
   const [write, setWrite] = useState(false); const [permissionReady, setPermissionReady] = useState(false); const [permissionError, setPermissionError] = useState("");
@@ -177,8 +178,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     if (!permissionReady) return;
     const controller = new AbortController();
     jsonRequest("/api/question-bank/test-sets", { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted && Array.isArray(data.items)) setTestSets(data.items.filter((item: { name?: unknown; count?: unknown }) => typeof item?.name === "string" && typeof item?.count === "number"));
-    }).catch(() => { if (!controller.signal.aborted) setTestSets([]); });
+      if (!controller.signal.aborted && Array.isArray(data.items)) { setTestSets(data.items.filter((item: { name?: unknown; count?: unknown }) => typeof item?.name === "string" && typeof item?.count === "number")); setTestSetsError(false); }
+    }).catch(() => { if (!controller.signal.aborted) { setTestSets([]); setTestSetsError(true); } });
     return () => controller.abort();
   }, [permissionReady]);
 
@@ -406,9 +407,9 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
           label="筛选测试集"
           value={testSet}
           onChange={(value) => { setTestSet(value); setPage(0); }}
-          options={[{ value: "", label: testSets.length ? `全部测试集（${testSets.length}）` : "暂无测试集" }, ...testSets.map(set => ({ value: set.name, label: `${set.name}（${set.count}）` }))]}
+          options={[{ value: "", label: testSetsError ? "测试集读取失败" : testSets.length ? `全部测试集（${testSets.length}）` : "暂无测试集" }, ...testSets.map(set => ({ value: set.name, label: `${set.name}（${set.count}）` }))]}
         />}
-        {canManage && <Button type="button" variant="ghost" size="sm" onClick={() => { setStatus(status === "retired" ? "active" : "retired"); setPage(0); }}>
+        {canManage && <Button type="button" variant="ghost" onClick={() => { setStatus(status === "retired" ? "active" : "retired"); setPage(0); }}>
           {status === "retired" ? "返回有效题目" : "查看已停用"}
         </Button>}
       </div>

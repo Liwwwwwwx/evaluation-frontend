@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { message } from "antd";
 import { Button, ConfirmDialog, Dialog, InlineAlert, Input } from "@/components/ui";
@@ -32,7 +33,7 @@ export function AccountEditDialog({ account, mode, onClose, onSaved }: { account
       if (!response.ok) throw new Error(data.error?.message || "保存失败，请稍后重试。");
       if ((mode === "password" && data.ok !== true) || (mode === "edit" && data.account?.id !== account.id)) throw new Error("返回结果异常，请刷新列表确认。");
       setPassword(""); setConfirmation(""); onSaved();
-    } catch (error) { void messageApi.error(`${error instanceof Error ? error.message : "保存失败。"} 如连接中断，请核实结果后重试。`); }
+    } catch (error) { void messageApi.error(`${describeError(error, "保存失败。")} 如连接中断，请核实结果后重试。`); }
     finally { submitting.current = false; setBusy(false); }
   }
 
@@ -70,7 +71,7 @@ export function AccountDeleteDialog({ account, onClose, onDeleted }: { account: 
       if (!response.ok) throw new Error(data.error?.message || "删除失败，请稍后重试。");
       if (data.ok !== true) throw new Error("返回结果异常，请刷新列表确认。");
       onDeleted();
-    } catch (error) { void messageApi.error(`${error instanceof Error ? error.message : "删除失败。"} 如连接中断，请刷新列表核实结果。`); }
+    } catch (error) { void messageApi.error(`${describeError(error, "删除失败。")} 如连接中断，请刷新列表核实结果。`); }
     finally { submitting.current = false; setBusy(false); }
   }
   return <ConfirmDialog open onClose={onClose} onConfirm={() => void remove()} title={`删除用户 ${account.username}？`} description="该用户将失去评测平台访问权限，已有登录会话失效。历史评测记录会保留，正在运行的评测可能继续执行；同名账号暂不可重新创建。" hint="此操作会移除访问权限" danger busy={busy} confirmLabel={busy ? "删除中…" : "删除用户"}>

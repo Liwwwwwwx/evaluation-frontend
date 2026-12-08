@@ -3,6 +3,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { message } from "antd";
 import { Button, Dialog, InlineAlert, Input } from "@/components/ui";
+import { describeError } from "@/lib/error-message";
 
 const subscribeNoop = () => () => {};
 
@@ -32,7 +33,7 @@ export function CreateAccountDialog({ onClose, onCreated }: { onClose: () => voi
       if (!data.account?.id || typeof data.account.username !== "string") throw new Error("创建结果异常，请先刷新列表确认，避免重复创建。");
       setPassword(""); setConfirmation("");
       onCreated(data.account.username);
-    } catch (error) { void messageApi.error(`${error instanceof Error ? error.message : "创建失败，请稍后重试。"} 如连接中断，请先查看账号列表确认结果。`); }
+    } catch (error) { void messageApi.error(`${describeError(error, "创建失败，请稍后重试。")} 如连接中断，请先查看账号列表确认结果。`); }
     finally { submitting.current = false; setBusy(false); }
   }
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { createRequestKey } from "@/lib/request-key";
+import { describeError } from "@/lib/error-message";
 
 const api = "/api/evaluation/unified/moe";
-export const explainError = (error: unknown) => error instanceof Error ? error.message : "请求失败，请稍后重试";
+export const explainError = (error: unknown) => describeError(error, "请求失败，请稍后重试");
 
 export class MoeRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); }

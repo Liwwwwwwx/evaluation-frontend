@@ -6,6 +6,7 @@ import { Button, InlineAlert, Select, Textarea } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { assistantDraftKey, clearDraft, readDraft, writeDraft } from "@/lib/assistant-draft";
 import { useAuth } from "@/components/auth-gate";
+import { describeError } from "@/lib/error-message";
 import styles from "./direct-score.module.css";
 
 export type StandardContent = {
@@ -168,7 +169,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
       if (request.current !== current) return;
       setStandards(data.items);
       setNotice(data.items.length ? "请选择这道题关联的标准，也可以自行输入或生成。" : "这道题暂无关联标准，可以自行输入或生成。");
-    } catch (reason) { if (request.current === current) setError(reason instanceof Error ? reason.message : "标准读取失败。"); }
+    } catch (reason) { if (request.current === current) setError(describeError(reason, "标准读取失败。")); }
     finally { if (request.current === current) setLoadingStandards(false); }
   }
 
@@ -182,7 +183,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
       const generated = standardText(data);
       if (generated.length > 20000) throw new Error("生成的标准过长，请缩短后使用。");
       setStandardId(""); setStandard(generated); setNotice("标准已生成，请查看并按需修改后评分。生成内容尚未保存到题库。");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "生成标准失败。"); }
+    } catch (reason) { setError(describeError(reason, "生成标准失败。")); }
     finally { setGenerating(false); }
   }
 
@@ -196,7 +197,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
       const data = await readResponse<Result>(await fetch("/api/evaluation/direct-score", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.trim(), standard: chosen, answer, attachments: files }) }));
       if (!data.scores?.deepSeekScore || !data.scores?.qwenScore) throw new Error("评分结果格式异常，请重试。");
       setResult(data);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "评分失败，请重试。"); }
+    } catch (reason) { setError(describeError(reason, "评分失败，请重试。")); }
     finally { setScoring(false); }
   }
 
@@ -218,11 +219,11 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
     <div className={styles.contentScroll}>
       <section className={styles.stepCard}>
         <div className={styles.stepHead}>
-          {step === 1 && <><div><h2 id="direct-score-question-heading">题目</h2><p>要评分的题目原文</p></div><Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setPickerOpen(true)}>从题库选择</Button></>}
-          {step === 2 && <><div><h2 id="direct-score-standard-heading">评分标准</h2><p>用于逐条判断回答质量</p></div><Button type="button" variant="secondary" size="sm" disabled={busy} loading={generating} onClick={() => void generate()}>{generating ? "正在生成" : "根据题目生成"}</Button></>}
+          {step === 1 && <><div><h2 id="direct-score-question-heading">题目</h2><p>要评分的题目原文</p></div><Button type="button" variant="secondary" disabled={busy} onClick={() => setPickerOpen(true)}>从题库选择</Button></>}
+          {step === 2 && <><div><h2 id="direct-score-standard-heading">评分标准</h2><p>用于逐条判断回答质量</p></div><Button type="button" variant="secondary" disabled={busy} loading={generating} onClick={() => void generate()}>{generating ? "正在生成" : "根据题目生成"}</Button></>}
           {step === 3 && <><div><h2 id="direct-score-answer-heading">待评分输出</h2><p>粘贴服务回答，附件会随答案一起交给评委</p></div><div className={styles.answerTools}>
             <span className={styles.counter}>{answer.length} / 60000</span>
-            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>添加附件</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => fileInput.current?.click()}>添加附件</Button>
             <input ref={fileInput} type="file" multiple aria-label="添加随答案提交的附件" className={styles.fileInput} disabled={busy}
               onChange={event => { addAttachments(event.target.files); event.target.value = ""; }} />
           </div></>}
@@ -266,14 +267,14 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
     {(notice || error) && <div className={styles.alerts}>{notice && <p className={styles.meta} role="status">{notice}</p>}{error && <InlineAlert tone="danger">{error}</InlineAlert>}</div>}
     <div className={styles.bottomBar}>
       <div className={styles.footerStart}>
-        {(question.trim() || standard.trim() || answer.trim() || attachments.length || result) && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={resetScore}>清空</Button>}
+        {(question.trim() || standard.trim() || answer.trim() || attachments.length || result) && <Button type="button" variant="ghost" disabled={busy} onClick={resetScore}>清空</Button>}
         {step === 3 && <span className={styles.tiny}>结果只保留在当前页面</span>}
       </div>
       <div className={styles.footActions}>
-        {step > 1 && <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => goStep((step - 1) as 1 | 2 | 3)}>上一步</Button>}
+        {step > 1 && <Button type="button" variant="secondary" disabled={busy} onClick={() => goStep((step - 1) as 1 | 2 | 3)}>上一步</Button>}
         {step < 3
-          ? <Button type="button" variant="primary" size="sm" disabled={busy || !filled[step - 1]} onClick={() => goStep((step + 1) as 1 | 2 | 3)}>下一步</Button>
-          : <Button type="button" variant="primary" size="sm" loading={scoring} disabled={!ready || busy} onClick={() => void score()}>{scoring ? "正在评分" : "开始评分"}</Button>}
+          ? <Button type="button" variant="primary" disabled={busy || !filled[step - 1]} onClick={() => goStep((step + 1) as 1 | 2 | 3)}>下一步</Button>
+          : <Button type="button" variant="primary" loading={scoring} disabled={!ready || busy} onClick={() => void score()}>{scoring ? "正在评分" : "开始评分"}</Button>}
       </div>
     </div>
     <StandardsQuestionPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={selectQuestion} description="选择题目后可以查看关联标准。" />

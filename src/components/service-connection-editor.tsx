@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useRef, useState } from "react";
 import { Button, InlineAlert, Input, Select, Textarea } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
@@ -79,7 +80,7 @@ export function ServiceConnectionEditor({ serviceKey, address, protocol, legacyL
       if (!abort.signal.aborted) setResult({ signature, value: data });
     } catch (reason) {
       if (abort.signal.aborted) setError("测试已取消；对方任务是否停止无法确认。");
-      else setError(reason instanceof Error ? reason.message : "测试失败，请稍后重试。");
+      else setError(describeError(reason, "测试失败，请稍后重试。"));
     } finally {
       if (controller.current === abort) { controller.current = null; onTestingChange(false); }
     }

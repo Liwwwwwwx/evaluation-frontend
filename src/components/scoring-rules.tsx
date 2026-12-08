@@ -1,4 +1,5 @@
 "use client";
+import { describeError } from "@/lib/error-message";
 import { createRequestKey } from "@/lib/request-key";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
@@ -6,7 +7,7 @@ import { ScoringRuleForm } from "@/components/scoring-rule-form";
 import { Badge, Button, EmptyState, InlineAlert, Select, StatusDot, Tabs, ToastStack, type StatusTone, useToasts } from "@/components/ui";
 import { requestRules, ruleDocument, stateNames, validateRuleForm, type RuleCatalog, type RuleFormValue, type RuleSnapshot, type ScoringRule } from "@/lib/scoring-rules";
 const base = "/api/evaluation/rules";
-const message = (error: unknown) => error instanceof Error ? error.message : "操作失败，请稍后重试。";
+const message = (error: unknown) => describeError(error, "操作失败，请稍后重试。");
 const actionNames: Record<string, string> = { created: "新建", saved: "保存", published: "发布", activated: "生效", archived: "归档" };
 const tabs = [
   { value: "content", label: "评分与交付" },

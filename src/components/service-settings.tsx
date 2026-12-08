@@ -18,6 +18,7 @@ import { ChevronDownIcon } from "@/components/ui/icons";
 import { MoreActions } from "@/components/ui/more-actions";
 import { createRequestKey } from "@/lib/request-key";
 import pageStyles from "./account-manager.module.css";
+import { describeError } from "@/lib/error-message";
 import styles from "./service-settings.module.css";
 import { ServiceConnectionEditor, newServiceProtocol, type ServiceProtocol } from "./service-connection-editor";
 import { ServiceWorkbookImport } from "./service-workbook-import";
@@ -198,7 +199,7 @@ function questionKindOptions(adapterKey: string) {
 }
 
 function errorMessage(reason: unknown, fallback: string) {
-  return reason instanceof Error ? reason.message : fallback;
+  return describeError(reason, fallback);
 }
 
 export function ServiceSettings() {
@@ -567,7 +568,7 @@ export function ServiceSettings() {
                       <th>地址</th>
                       <th>状态</th>
                       <th>出题配置</th>
-                      <th><span className="sr-only">操作</span></th>
+                      <th>操作</th>
                     </tr>
                   </thead>
                   <tbody>
