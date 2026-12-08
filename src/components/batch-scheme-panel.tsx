@@ -189,7 +189,7 @@ export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "laun
   const commonMaterialCount = config ? Math.min(countOf(config.services["new-material"]), countOf(config.services["new-material-rsi"])) : 0;
   const generated = total - commonCount - commonMaterialCount;
   const overServiceLimit = !!config && countOf(config.services["alpha-combined-rsi"]) + countOf(config.rsiManufacturingCount) > 100;
-  const overLimit = total > 320 || overServiceLimit;
+  const overLimit = total > 400 || overServiceLimit;
   const incompleteServices = config ? Object.values(config.services).includes("") || config.rsiManufacturingCount === "" : false;
   const invalidManufacturing = !!config && config.rsiManufacturingCount !== "" && (!Number.isInteger(config.rsiManufacturingCount ?? 0) || countOf(config.rsiManufacturingCount) < 0 || countOf(config.rsiManufacturingCount) > 100);
   const incompleteConcurrency = config ? Object.values(config.concurrency || {}).some(value => value === "" || value === 0) : false;
@@ -197,7 +197,7 @@ export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "laun
   const caps = capsOf(catalog);
   const selectedScheme = catalog?.items.find(item => item.id === selected) || null;
   const canEditSelected = !selectedScheme || selectedScheme.createdBy === catalog?.userId;
-  const summary = config && !incompleteServices ? `预计生成 ${generated} 道题 · ${total} 次运行（每批最多 320 次）` : "";
+  const summary = config && !incompleteServices ? `预计生成 ${generated} 道题 · ${total} 次运行（每批最多 400 次）` : "";
   const launch = mode === "launch";
   const isAvailable = (key: string) => catalog?.enabledServices?.includes(key) ?? !["new-material", "new-material-rsi", "advanced_research"].includes(key);
   const serviceKeys = [...new Set([...Object.keys(catalog?.defaultConfig.services || {}), ...(catalog?.enabledServices || []), ...Object.keys(config?.services || {})])].filter(isEvaluationService);
@@ -248,7 +248,7 @@ export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "laun
       {countOf(config.rsiManufacturingCount) > 0 && <p className={styles.pairHint}>1109 服务汇总包含配比题和制备专项，请按题型查看运行记录。</p>}
       {selectedScheme && !enabledService(config, "alpha-combined-rsi") && <InlineAlert tone="warning">该配置未为配比+制备 RSI 设置题量；需要测评时请编辑配置。</InlineAlert>}
       {unavailable.length > 0 && !pending && <InlineAlert tone="warning">{unavailable.join("、")}未启用。请调整所选配置的题量，或在测评服务页启用。</InlineAlert>}
-      {total > 320 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 320 次上限，请减少题量。</InlineAlert>}
+      {total > 400 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 400 次上限，请减少题量。</InlineAlert>}
       {overServiceLimit && <InlineAlert tone="danger">1109 的配比题和制备专项合计不能超过 100 道。</InlineAlert>}
       {pending && <InlineAlert tone="warning">上次发起结果尚未确认；重试会使用原配置和原请求，不会重新创建批次。</InlineAlert>}
     </> : <>
@@ -288,7 +288,7 @@ export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "laun
       </section>
       <p className={styles.editorSummary}>{summary}</p>
       {selectedScheme && !enabledService(config, "alpha-combined-rsi") && <InlineAlert tone="warning">该配置未为配比+制备 RSI 设置题量；需要测评时请编辑配置。</InlineAlert>}
-      {total > 320 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 320 次上限，请减少题量。</InlineAlert>}
+      {total > 400 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 400 次上限，请减少题量。</InlineAlert>}
       {overServiceLimit && <InlineAlert tone="danger">1109 的配比题和制备专项合计不能超过 100 道。</InlineAlert>}
     </>)}
     </div>
