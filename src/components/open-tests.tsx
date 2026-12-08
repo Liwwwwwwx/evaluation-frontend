@@ -25,6 +25,20 @@ async function jsonRequest<T>(url: string, init?: RequestInit): Promise<T> {
 
 const runStateLabels: Record<string, string> = { queued: "排队中", running: "运行中", scoring: "评分中", done: "已完成", error: "失败", cancelled: "已取消", paused: "已暂停" };
 
+type PendingRequest = { key: string; body: string; at: number };
+function readPending(storageKey: string): PendingRequest | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+    return value && typeof value.key === "string" && /^[\x21-\x7e]{1,128}$/.test(value.key) && typeof value.body === "string" ? value : null;
+  } catch { return null; }
+}
+function writePending(storageKey: string, value: PendingRequest) {
+  try { sessionStorage.setItem(storageKey, JSON.stringify(value)); } catch { /* 存储不可用时仍允许单次重试。 */ }
+}
+function clearPending(storageKey: string) {
+  try { sessionStorage.removeItem(storageKey); } catch { /* 忽略。 */ }
+}
+
 function itemState(item: BatchItem) {
   if (!item.runId) return { label: item.status === "error" ? "派发失败" : "待派发", tone: "error" as const };
   const status = item.run?.status || item.status;
@@ -32,7 +46,11 @@ function itemState(item: BatchItem) {
 }
 
 function judgeTotal(score: JudgeScore) {
-  const value = Number(score?.total);
+  if (!score) return null;
+  const raw = score.total;
+  if (typeof raw !== "number" && typeof raw !== "string") return null;
+  if (typeof raw === "string" && !raw.trim()) return null;
+  const value = Number(raw);
   return Number.isFinite(value) ? value : null;
 }
 
@@ -126,31 +144,47 @@ export function OpenTestDetail({ setId }: { setId: string }) {
     return () => clearInterval(timer);
   }, [active, batch, loadBatch]);
 
+  async function postIdempotent<T>(url: string, body: string, storageKey: string): Promise<T> {
+    const pending = readPending(storageKey);
+    const request = pending && pending.body === body ? pending : { key: createRequestKey(), body, at: Date.now() };
+    writePending(storageKey, request);
+    const response = await fetch(url, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "Idempotency-Key": request.key }, body: request.body });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      if (response.status >= 400 && response.status < 500) clearPending(storageKey);
+      throw new Error(typeof data?.error === "string" ? data.error : data?.error?.message || "请求失败");
+    }
+    clearPending(storageKey);
+    return data as T;
+  }
+
   async function startBatch() {
     setBusy(true); setError(""); setNotice("");
+    const storageKey = `evaluation-open-test-batch:${setId}`;
     try {
-      const data = await jsonRequest<{ batchId: string; state: string }>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}/batches`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
-        body: JSON.stringify({ serviceKey: "advanced_research", mode: "batch", concurrency: Number(concurrency) || 2 }),
-      });
+      const body = JSON.stringify({ serviceKey: "advanced_research", mode: "batch", concurrency: Number(concurrency) || 2 });
+      const data = await postIdempotent<{ batchId: string; state: string }>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}/batches`, body, storageKey);
       setOpenCreate(false);
       setNotice("已发起整批测评，可在测评批次中查看。");
       await loadSet();
       await loadBatch(data.batchId);
-    } catch (reason) { setError(describeError(reason, "发起批次失败")); } finally { setBusy(false); }
+    } catch (reason) {
+      const retry = readPending(storageKey) ? " 上次结果未确认，再次点击会沿用同一请求。" : "";
+      setError(`${describeError(reason, "发起批次失败")}${retry}`);
+    } finally { setBusy(false); }
   }
 
   async function runOne(questionId: string) {
     setBusy(true); setError(""); setNotice("");
+    const storageKey = `evaluation-open-test-run:${setId}:${questionId}`;
     try {
-      const data = await jsonRequest<{ runId: string }>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}/runs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
-        body: JSON.stringify({ questionId }),
-      });
+      const data = await postIdempotent<{ runId: string }>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}/runs`, JSON.stringify({ questionId }), storageKey);
       router.push(`/runs/${encodeURIComponent(data.runId)}`);
-    } catch (reason) { setError(describeError(reason, "发起单题测评失败")); setBusy(false); }
+    } catch (reason) {
+      const retry = readPending(storageKey) ? " 上次结果未确认，再次点击会沿用同一请求。" : "";
+      setError(`${describeError(reason, "发起单题测评失败")}${retry}`);
+      setBusy(false);
+    }
   }
 
   async function retryItem(questionId: string) {
