@@ -110,9 +110,9 @@ test('各模块正文的同一对象使用稳定的文件入口，保留外链�
     const html = renderToStaticMarkup(React.createElement(ResultArtifacts, { run, runId:'run-1', turns:[], headerHost:null },
       React.createElement(AnswerMarkdown, { content }), React.createElement(TurnFilesList, { round:1 })));
     assert.match(html, /src="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0" alt="运行图"/);
-    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0"[^>]*>原图/);
+    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0"[^>]*class="run-file-link"[^>]*>[\s\S]*?<span>原图<\/span>/);
     assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0" download="plot.png"/);
-    assert.match(html, /versionId=2"[^>]*>另一版本/);
+    assert.match(html, /versionId=2"[^>]*class="run-file-link"[^>]*>[\s\S]*?<span>另一版本<\/span>/);
     assert.match(html, /src="https:\/\/example.test\/external.png"/);
     assert.doesNotMatch(html, /Signature=fixture|Signature=second/);
   }

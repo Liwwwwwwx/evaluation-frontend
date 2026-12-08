@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useId, useMemo, useState } from "react";
+import { createContext, useEffect, useId, useMemo, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 
 type Event = Record<string, unknown>;
@@ -54,13 +54,15 @@ function normalizeSteps(steps: Event[], uncertain: boolean, live: boolean) {
 }
 
 export function InlineProcess({ steps, uncertain = false, live = true }: { steps: Event[]; uncertain?: boolean; live?: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const bodyId = useId();
-  if (!steps.length) return null;
   const groups = normalizeSteps(steps, uncertain, live);
   const problem = groups.find(step => ["failed", "error"].includes(step.status)) || groups.find(step => step.status === "warning");
   const failures = groups.filter(step => ["failed", "error"].includes(step.status));
   const running = [...groups].reverse().find(step => step.status === "running");
+  const autoExpanded = live && !uncertain;
+  const [expanded, setExpanded] = useState(autoExpanded);
+  const bodyId = useId();
+  useEffect(() => { setExpanded(autoExpanded); }, [autoExpanded]);
+  if (!steps.length) return null;
   const problemLabel = problem
     ? problem.status === "warning"
       ? "需留意"

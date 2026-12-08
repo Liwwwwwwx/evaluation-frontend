@@ -54,6 +54,33 @@ function codeVariant(language: string | undefined, source: string): CodeVariant 
   return "code";
 }
 
+const FILE_LINK_EXTENSIONS = new Set([
+  "stl", "step", "stp", "glb", "gltf", "obj", "3mf", "pdf", "zip", "npz",
+  "csv", "tsv", "json", "jsonl", "txt", "md", "markdown", "log", "cif",
+  "docx", "xlsx", "ipynb", "png", "jpg", "jpeg", "gif", "webp", "avif",
+]);
+
+function downloadLinkName(href: string | undefined, children: ReactNode): string {
+  if (!href) return "";
+  let url: URL;
+  try { url = new URL(href, "http://local.invalid"); } catch { return ""; }
+  let filename = "";
+  try { filename = decodeURIComponent(url.pathname.split("/").pop() || ""); } catch { filename = url.pathname.split("/").pop() || ""; }
+  const extension = filename.includes(".") ? filename.split(".").pop()?.toLowerCase() || "" : "";
+  const internal = /^\/api\/evaluation\//.test(url.pathname) || url.pathname.includes("/minio/") || /\/artifacts\/\d+$/.test(url.pathname);
+  if (!internal && !FILE_LINK_EXTENSIONS.has(extension)) return "";
+  const label = textOf(children).trim().replace(/^下载\s*/, "");
+  return label && !/^https?:\/\//i.test(label) ? label : filename || "文件";
+}
+
+function DownloadGlyph() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v10" /><path d="m8 10 4 4 4-4" /><path d="M5 19h14" /></svg>;
+}
+
+function FileDownloadLink({ href, children, className, ...props }: ComponentProps<"a">) {
+  return <a {...props} href={href} className={["run-file-link", className].filter(Boolean).join(" ")} target="_blank" rel="noreferrer noopener"><DownloadGlyph /><span>{children}</span></a>;
+}
+
 function CodeBlock({ code, language, children, streaming = false, generating = false, variant: forced }: {
   code: string;
   language?: string;
@@ -220,6 +247,8 @@ function MarkdownLink({ children, href, ...props }: ComponentProps<"a"> & { node
   delete props.node;
   const artifacts = useContext(ArtifactLinkContext);
   const artifact = artifacts?.get(artifactStorageIdentity(href));
+  const downloadName = downloadLinkName(href, children);
+  if (downloadName) return <FileDownloadLink {...props} href={artifact || href} title={`下载 ${downloadName}`}>{downloadName}</FileDownloadLink>;
   return <a {...props} href={artifact || href} target="_blank" rel="noreferrer noopener">{children}</a>;
 }
 
@@ -266,7 +295,10 @@ const sharedComponents: typeof components = {
 function SharedMarkdownLink({ children, href }: ComponentProps<"a">) {
   const artifacts = useContext(ArtifactLinkContext);
   const path = href && artifacts?.get(href);
-  return path ? <a href={path} target="_blank" rel="noreferrer noopener">{children}</a> : <>{children}</>;
+  if (!path) return <>{children}</>;
+  const downloadName = downloadLinkName(href, children);
+  if (downloadName) return <FileDownloadLink href={path} title={`下载 ${downloadName}`}>{downloadName}</FileDownloadLink>;
+  return <a href={path} target="_blank" rel="noreferrer noopener">{children}</a>;
 }
 
 function SharedMarkdownImage({ src, alt, title, width, height }: ComponentProps<"img">) {
