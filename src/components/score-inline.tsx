@@ -26,8 +26,8 @@ export function ScoreInline({ scores }: { scores?: ScoreSummaryValue | null }) {
   if (items.every((item) => item.status === "skipped")) return <span className="score-inline" title={full}><span>不适用</span></span>;
   if (items.every((item) => item.status === "pending")) return <span className="score-inline" title={full}><span>评分中</span></span>;
   return <span className="score-inline" title={full}>
-    <span>DS {itemText(deepSeek)}</span>
-    <span>QW {itemText(qwen)}</span>
+    <span>DeepSeek {itemText(deepSeek)}</span>
+    <span>千问 {itemText(qwen)}</span>
     {task && <span className="score-inline-task">{taskNames[task]}</span>}
     {review && <span className="score-inline-task">待复核</span>}
   </span>;

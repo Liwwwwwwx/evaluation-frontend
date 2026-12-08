@@ -34,37 +34,66 @@ function StatusIcon({ status }: { status: string }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>;
 }
 
-function Step({ step, uncertain = false, live = true }: { step: Event; uncertain?: boolean; live?: boolean }) {
-  const detailId = useId();
-  const [expanded, setExpanded] = useState(false);
-  const title = text(step.title).trim() || "处理步骤";
-  const detail = text(step.detail).trim();
-  const metrics = list(step.metrics);
-  const summary = detail || metrics.map((metric) => [text(metric.label), text(metric.value), text(metric.unit)].filter(Boolean).join(" ")).join(" · ");
-  const storedStatus = text(step.status).trim() || "unknown";
-  const status = uncertain && storedStatus === "running" ? "unknown" : storedStatus === "running" && !live ? "interrupted" : storedStatus;
-  const hasDetail = Boolean(detail || metrics.length);
-  const head = <>
-    <span className={`conversation-step-icon status-${status}`} aria-hidden="true"><StatusIcon status={status} /></span>
-    <span className="conversation-step-title">{title}</span>
-    {summary && <span className="conversation-step-preview">{summary}</span>}
-    <span className="conversation-step-status">{statusNames[status] || "状态未知"}</span>
-  </>;
-  return <div className={`conversation-step tone-${status}`}>
-    {hasDetail
-      ? <button type="button" data-disclosure-trigger="" className="conversation-step-row" aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded((value) => !value)}>{head}</button>
-      : <div className="conversation-step-row">{head}</div>}
-    {expanded && hasDetail && <div id={detailId} className="conversation-step-detail">
-      {detail && <div className="conversation-step-detail-text">{detail}</div>}
-      {metrics.length > 0 && <div className="conversation-step-metrics">{metrics.map((metric, index) => <span key={`${text(metric.label)}:${index}`}>{text(metric.label)}: {text(metric.value)}{text(metric.unit) ? ` ${text(metric.unit)}` : ""}</span>)}</div>}
-    </div>}
-  </div>;
+function visibleDetail(step: { title: string; detail: string; status: string }) {
+  const detail = step.detail.trim();
+  if (!detail || detail === step.title) return "";
+  return detail;
+}
+
+function normalizeSteps(steps: Event[], uncertain: boolean, live: boolean) {
+  return steps.map((step, index) => {
+    const storedStatus = text(step.status).trim() || "unknown";
+    return {
+      key: `${text(step.event_id) || text(step.step_id) || "step"}:${index}`,
+      title: text(step.title).trim() || "处理步骤",
+      detail: text(step.detail).trim(),
+      metrics: list(step.metrics),
+      status: uncertain && storedStatus === "running" ? "unknown" : storedStatus === "running" && !live ? "interrupted" : storedStatus,
+    };
+  });
 }
 
 export function InlineProcess({ steps, uncertain = false, live = true }: { steps: Event[]; uncertain?: boolean; live?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const bodyId = useId();
   if (!steps.length) return null;
+  const groups = normalizeSteps(steps, uncertain, live);
+  const problem = groups.find(step => ["failed", "error"].includes(step.status)) || groups.find(step => step.status === "warning");
+  const failures = groups.filter(step => ["failed", "error"].includes(step.status));
+  const running = [...groups].reverse().find(step => step.status === "running");
+  const problemLabel = problem
+    ? problem.status === "warning"
+      ? "需留意"
+      : failures.length === groups.length ? "失败" : "部分失败"
+    : "";
   return <section className="conversation-steps" aria-label="处理过程">
-    {steps.map((step, index) => <Step key={text(step.step_id) || String(index)} step={step} uncertain={uncertain} live={live} />)}
+    <button type="button" className="conversation-steps-head" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(value => !value)}>
+      <span className={`conversation-steps-chevron${expanded ? " is-open" : ""}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m8 10 4 4 4-4" /></svg></span>
+      <span className="conversation-steps-title">执行过程 · {steps.length} 步</span>
+      {running ? <span className="conversation-steps-live"><span className="conversation-steps-live-dot" aria-hidden="true" />运行中</span> : problem && <span className={`conversation-steps-state tone-${problem.status}`}>{problemLabel}</span>}
+    </button>
+    <div id={bodyId} className="conversation-steps-body" hidden={!expanded}>
+      {groups.map(step => {
+        const detail = visibleDetail(step);
+        const cleanDetail = detail.replace(/^(?:完成|失败|错误|报错)[，,：:、\s]*/, "");
+        const file = /[^\s，,。；;]+\.(?:png|jpe?g|webp|gif|pdf|csv|tsv|json|md|txt|zip|log|lean|py)\b/i.exec(cleanDetail)?.[0] || "";
+        const rowTitle = /思考|thinking|reason/i.test(step.title) ? "已思考" : step.title;
+        const metrics = step.metrics.filter(metric => {
+          const metricLabel = text(metric.label); const metricValue = text(metric.value);
+          return !(detail && metricLabel && metricValue && detail.includes(metricLabel) && detail.includes(metricValue));
+        });
+        const metricText = metrics.map(metric => `${text(metric.label)}: ${text(metric.value)}${text(metric.unit) ? ` ${text(metric.unit)}` : ""}`).filter(Boolean).join(" · ");
+        return <div key={step.key} className={`conversation-step tone-${step.status}`}>
+          <div className="conversation-step-row">
+            <span className={`conversation-step-icon status-${step.status}`} aria-hidden="true"><StatusIcon status={step.status} /></span>
+            <span className="conversation-step-title">{rowTitle}</span>
+            <span className="conversation-step-status">{statusNames[step.status] || "状态未知"}</span>
+            {file ? <span className="conversation-step-file" title={cleanDetail}>{file}</span> : cleanDetail && <span className="conversation-step-preview" title={cleanDetail}>{cleanDetail}</span>}
+            {metricText && <span className="conversation-step-metrics" title={metricText}>{metricText}</span>}
+          </div>
+        </div>;
+      })}
+    </div>
   </section>;
 }
 

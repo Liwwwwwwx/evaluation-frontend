@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Button, Dialog, Input, InlineAlert } from "@/components/ui";
 import { copyText } from "@/lib/clipboard";
 import { createRequestKey } from "@/lib/request-key";
+import { describeError } from "@/lib/error-message";
 
 type Share = { id: string; path: string; expiresAt: string };
 const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short", hour12: false });
@@ -42,7 +43,7 @@ export function RunShareButton({ runId, onSelect }: { runId: string; onSelect: (
       if (action === "revoke") setNotice(next ? "旧链接已失效，当前存在更新的分享链接。" : "分享链接已撤销。");
       if (action === "create") setNotice("分享链接已生成。");
     } catch (cause) {
-      setError(cause instanceof Error && cause.name !== "TimeoutError" ? cause.message : "分享操作暂未确认，请重新打开弹窗核对。");
+      setError(cause instanceof Error && cause.name !== "TimeoutError" ? describeError(cause, "分享操作暂未确认，请重新打开弹窗核对。") : "分享操作暂未确认，请重新打开弹窗核对。");
     } finally { setBusy(false); }
   }
 
@@ -54,7 +55,7 @@ export function RunShareButton({ runId, onSelect }: { runId: string; onSelect: (
   return <>
     <button type="button" className="run-action-item" onClick={() => { onSelect(); setOpen(true); setLoaded(false); setShare(null); void request(); }}><RunActionIcon action="share" />分享</button>
     {createPortal(<Dialog open={open} onClose={() => setOpen(false)} title="分享评测结果"
-      description="有测评查看权限的团队成员登录后，可以查看这条运行的题目、回答、评分详情和本次评判标准。"
+      description="有测评查看权限的团队成员登录后，可以查看对话、生成文件和评分。"
       busy={busy}
       footer={loaded ? share ? <>
         <Button variant="secondary" disabled={busy} onClick={() => void request("revoke")}>撤销链接</Button>

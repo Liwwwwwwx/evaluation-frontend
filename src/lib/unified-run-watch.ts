@@ -1,6 +1,11 @@
 import { readUnifiedStream } from "@/lib/unified-stream";
 import { isRunActive, watchUnifiedRun, type UnifiedRunSnapshot } from "@/lib/unified-run-poll";
 
+function describeError(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message.trim() : "";
+  return /^(failed to fetch|load failed|networkerror|network error|fetch failed|network request failed)$/i.test(message) ? "无法连接服务，请检查网络后重试。" : message || fallback;
+}
+
 // 查看已有运行也使用实时事件；连接失败时沿用有界重试的只读轮询。
 export function watchLiveUnifiedRun(runId: string, {
   onData, onError, request = fetch, maxReconnects = 3,
@@ -89,7 +94,7 @@ export function watchLiveUnifiedRun(runId: string, {
       }, { onActivity: touchIdle });
       if (!stopped && !ended) onError("实时连接中断，正在读取原运行。", true);
     } catch (error) {
-      if (!stopped) onError(error instanceof Error ? error.message : "实时连接不可用，正在读取原运行。", true);
+      if (!stopped) onError(describeError(error, "实时连接不可用，正在读取原运行。"), true);
     } finally {
       clearTimeout(timeout);
       clearTimeout(idleTimer);

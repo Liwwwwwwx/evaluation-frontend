@@ -1,5 +1,10 @@
 import type { ScoringUsage } from "./scoring-usage";
 
+function describeError(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message.trim() : "";
+  return /^(failed to fetch|load failed|networkerror|network error|fetch failed|network request failed)$/i.test(message) ? "无法连接服务，请检查网络后重试。" : message || fallback;
+}
+
 export type UnifiedRunSnapshot = {
   scoringUsage?: ScoringUsage | null;
   runId: string; serviceKey: string; serviceLabel?: string; question: string; status: string; answer: string;
@@ -49,7 +54,7 @@ export function watchUnifiedRun(runId: string, {
     } catch (error) {
       if (stopped) return;
       const retrying = retryable && ++failures <= 3;
-      onError(error instanceof Error ? error.message : "读取运行失败。", retrying);
+      onError(describeError(error, "读取运行失败。"), retrying);
       if (!stopped && retrying) timer = setTimeout(() => void load(), retryDelayMs * 2 ** (failures - 1));
     } finally { clearTimeout(timeout); }
   };

@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useRef, useState } from "react";
 import { message } from "antd";
 import { Button, Dialog } from "@/components/ui";
@@ -76,7 +77,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
         if (data.deliveryReady === false) messageApi.warning({ content: "当前环境还未配置团队服务可访问的下载地址。文件可以保存，暂时无法随提问发送。", key: "input-file-delivery", duration: 5 });
       }).catch(reason => {
         if (controller.signal.aborted) return;
-        const text = reason instanceof Error ? reason.message : "读取个人附件失败";
+        const text = describeError(reason, "读取个人附件失败");
         setError(text);
         messageApi.error(text);
       });
@@ -102,7 +103,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
         setLibrary(previous => [stored, ...(previous || []).filter(item => item.id !== stored.id)]);
         if (!selected.some(item => item.id === stored.id)) { selected = [...selected, stored]; added += 1; }
       } catch (reason) {
-        messageApi.error(reason instanceof Error ? reason.message : "附件上传失败");
+        messageApi.error(describeError(reason, "附件上传失败"));
       }
     }
     onChange(selected);

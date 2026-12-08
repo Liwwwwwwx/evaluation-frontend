@@ -28,6 +28,7 @@ import { type UnifiedRunSnapshot } from "@/lib/unified-run-poll";
 import { watchLiveUnifiedRun } from "@/lib/unified-run-watch";
 import { isRunOutputActive, useFollowRunOutput } from "@/lib/use-follow-run-output";
 import { formatRunTotalDuration, isTerminalRun, isUncertainRun, runStatusLabel, runTitle } from "@/lib/run-status";
+import { describeError } from "@/lib/error-message";
 
 type Run = UnifiedRunSnapshot;
 const names: Record<string, string> = { "mission-material": "Mission 主服务", advanced_research: "Mission 高级研究", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI", alloy: "合金材料", literature: "文献检索", "literature-aircraft": "航空文献", synthesis: "合成制备", "new-material": "新材料", "new-material-rsi": "新材料 RSI", "physics-moe": "Physics MoE" };
@@ -66,7 +67,7 @@ function RunReview({ runId, review, canReview, onReviewed }: { runId: string; re
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : data?.error?.message || `复核提交失败（HTTP ${response.status}）`);
       onReviewed();
       setEditing(false);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "复核提交失败"); }
+    } catch (reason) { setError(describeError(reason, "复核提交失败")); }
     finally { setBusy(false); }
   }
   const reviewedAt = typeof record?.at === "string" ? new Date(record.at) : null;
@@ -92,6 +93,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [scoreDetailOpen, setScoreDetailOpen] = useState(false);
+  const [questionOpen, setQuestionOpen] = useState(false);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("review") !== "1") return;
     const timer = setTimeout(() => setScoreDetailOpen(true), 0);
@@ -144,9 +146,11 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
     <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout" data-followups={run.canFollowUp || undefined}>
       <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={filesHost} question={run.question} answer={run.answer} serviceName={serviceName}
         available={run.researchTurnsAvailable} canSend={run.canFollowUp} canAttachFiles={run.canAttachFiles} fixedMaterial={run.serviceKey === "new-material"}>
-        <div className="run-question-wrap"><p className="run-question">{run.question}</p>
+        <div className={`run-question-wrap${run.question.length > 600 && !questionOpen ? " is-clamped" : ""}`}>
+          <div className="run-question-head"><span>题目</span><RunCopyButton label="提问" getText={() => run.question} /></div>
+          <p className="run-question">{run.question}</p>
           <RunInputFileChips files={readInputFilesFromRun(run.run)} />
-          <RunCopyButton label="提问" getText={() => run.question} />
+          {run.question.length > 600 && <button type="button" className="run-question-toggle" aria-expanded={questionOpen} onClick={() => setQuestionOpen(value => !value)}>{questionOpen ? "收起题目" : "展开全部题目"}</button>}
         </div>
         <section className="run-answer-block">
           <div className="run-answer-head"><strong>{serviceName}</strong><span>回答</span>

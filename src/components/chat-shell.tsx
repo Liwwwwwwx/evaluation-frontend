@@ -8,7 +8,8 @@ import { AccountMenu } from "@/components/workspace";
 import { Button, Dialog, InlineAlert, Input } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { appendFrom } from "@/lib/navigation";
-import { isUncertainRun } from "@/lib/run-status";
+import { isUncertainRun, runStatusLabel } from "@/lib/run-status";
+import { describeError } from "@/lib/error-message";
 import { mergeHistoryStatuses, type HistoryStatus } from "@/lib/run-history-status";
 import { evaluationServiceCatalog, historicalServiceLabels } from "@/lib/evaluation-services";
 
@@ -49,6 +50,23 @@ function statusClass(status: string) {
 
 const activeStatusLabels: Record<string, string> = { queued: "排队中", running: "运行中", scoring: "评分中" };
 
+function sectionTitle(pathname: string) {
+  if (pathname === "/evaluate") return "新建测评";
+  if (pathname === "/") return "评测工作台";
+  if (pathname === "/moe" || pathname.startsWith("/moe/")) return "MOE 专项";
+  if (pathname.startsWith("/daily-reports")) return "测评日报";
+  if (pathname.startsWith("/batches") || pathname.startsWith("/preview/batches")) return "测评批次";
+  if (pathname.startsWith("/question-bank")) return "题库";
+  if (pathname === "/scoring-usage") return "评分用量";
+  if (pathname === "/accounts") return "用户管理";
+  if (pathname === "/service-settings") return "测评服务";
+  if (pathname === "/email-settings") return "邮件配置";
+  if (pathname === "/standards" || pathname === "/scoring-rules") return "测评助手";
+  if (pathname.startsWith("/compare")) return "对比测评";
+  if (pathname.startsWith("/runs/")) return "运行详情";
+  return "运行记录";
+}
+
 function serviceLabels(key?: string | null, label?: string) {
   const normalized = typeof key === "string" ? key.trim() : "";
   const full = label || evaluationServiceCatalog.find(item => item.key === normalized)?.label || historicalServiceLabels[normalized] || normalized || "服务未知";
@@ -88,7 +106,11 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
 
   return (
     <>
-      <Link className="chat-brand" href="/" onClick={onNavigate}>
+      <Link className="chat-brand" href="/" onClick={(event) => {
+        const signal = new Event("evaluation-new-request", { cancelable: true });
+        if (!window.dispatchEvent(signal)) { event.preventDefault(); return; }
+        onNavigate?.();
+      }}>
         <Logo />
         <span>Science <b>评测</b></span>
       </Link>
@@ -109,7 +131,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
       <div className="chat-history">
         {!preview && !storageReady && !error && <p className="chat-note">对话管理暂未启用。</p>}
         {error ? <p className="chat-note">{error}</p> : items.length === 0 ? (
-          <p className="chat-note">本标签页暂无流式对话。</p>
+          <p className="chat-note">暂无对话。</p>
         ) : (
           groups.map((group) => (
             <div key={group.label}>
@@ -117,6 +139,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
               {group.items.map((item) => {
                 const uncertain = isUncertainRun(item.status, item.recoveryState);
                 const activeLabel = uncertain ? "状态待确认" : activeStatusLabels[item.status];
+                const terminalLabel = activeLabel ? "" : runStatusLabel(item.status);
                 const service = serviceLabels(item.serviceKey, item.serviceLabel);
                 return <div key={item.id} className={`chat-item-row${item.id === activeId ? " active" : ""}`} data-running={!uncertain && item.status === "running" ? "true" : undefined}>
                   <Link
@@ -128,7 +151,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
                     <span className={statusClass(uncertain ? "unknown" : item.status)} />
                     <span className="chat-item-content">
                       <span className="chat-item-title-line"><span className="chat-item-text">{item.title || item.question}</span>{activeLabel && <span className="chat-item-status" data-status={uncertain ? "unknown" : item.status}><span className="chat-item-status-dot" aria-hidden="true" />{activeLabel}</span>}</span>
-                      <span className="chat-item-service" title={service.full}>{service.short}</span>
+                      <span className="chat-item-service" title={`${service.full}${terminalLabel ? ` · ${terminalLabel}` : ""}`}>{service.short}{terminalLabel ? ` · ${terminalLabel}` : ""}</span>
                     </span>
                   </Link>
                   {item.comparisonGroupId && <Link className="chat-comparison-link" href={appendFrom(`/compare/${encodeURIComponent(item.comparisonGroupId)}`, pathname)} aria-label={`查看双服务对比：${item.title || item.question}`} onClick={onNavigate}>对比</Link>}
@@ -170,7 +193,10 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
   const historyItems = useRef<HistoryItem[]>([]);
   const drawer = useRef<HTMLDialogElement>(null);
   const activeId = pathname.startsWith("/runs/") ? pathname.split("/")[2] : null;
-  const isEvaluate = pathname === "/evaluate";
+  const title = sectionTitle(pathname);
+  useEffect(() => {
+    document.title = title === "评测工作台" ? "Science 评测" : `${title} · Science 评测`;
+  }, [title]);
 
   useEffect(() => {
     if (preview) return;
@@ -219,7 +245,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
       setItems(current => historyAction === "remove" ? current.filter(item => item.id !== managedItem.id) : current.map(item => item.id === managedItem.id ? { ...item, title } : item));
       setManagedItem(null);
       window.dispatchEvent(new Event("evaluation-unified-change"));
-    } catch (error) { setHistoryActionError(error instanceof Error ? error.message : "操作失败，请稍后重试。"); }
+    } catch (error) { setHistoryActionError(describeError(error, "操作失败，请稍后重试。")); }
     finally { setHistoryBusy(false); }
   }
 
@@ -267,7 +293,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
           <button type="button" className="icon-button" aria-label="打开运行历史" onClick={() => drawer.current?.showModal()}>
             <Icon name="menu" />
           </button>
-          <span>{isEvaluate ? "新建测评" : pathname === "/" ? "评测工作台" : pathname === "/moe" || pathname.startsWith("/moe/") ? "MOE 专项" : pathname.startsWith("/daily-reports") ? "测评日报" : pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") ? "测评批次" : pathname.startsWith("/question-bank") ? "题库" : pathname === "/scoring-usage" ? "评分用量" : pathname === "/accounts" ? "用户管理" : pathname === "/service-settings" ? "测评服务" : pathname === "/email-settings" ? "邮件配置" : pathname === "/standards" || pathname === "/scoring-rules" ? "测评助手" : pathname.startsWith("/compare") ? "对比测评" : "运行记录"}</span>
+          <span>{title}</span>
         </div>
         {children}
       </div>

@@ -11,6 +11,7 @@ import { questionDomains } from "@/lib/question-domains";
 import { buildRunMarkdown, runMarkdownFilename } from "@/lib/run-markdown";
 import { isUncertainRun, runStatusLabel } from "@/lib/run-status";
 import { appendFrom } from "@/lib/navigation";
+import { describeError } from "@/lib/error-message";
 import Link from "next/link";
 
 type Run = { runId: string; serviceLabel?: string; serviceKey: string; origin: string; question: string; status: string; recoveryState?: string; startedAt: string | null; domainKey?: string | null; comparisonGroupId?: string | null; questionId?: string | null; datasetVersion?: string | null; scores?: ScoreSummaryValue };
@@ -86,7 +87,7 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
     fetch(`/api/evaluation/unified/runs?${params}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => { const value = await response.json().catch(() => ({})); if (!response.ok || !Array.isArray(value.items) || typeof value.total !== "number") throw new Error(typeof value.error === "string" ? value.error : "无法读取运行记录。"); return value; })
       .then((value) => { setData(value); setError(""); })
-      .catch((err) => { if (!controller.signal.aborted) { setData(null); setError(err instanceof Error ? err.message : "读取失败。"); } });
+      .catch((err) => { if (!controller.signal.aborted) { setData(null); setError(describeError(err, "无法读取运行记录。")); } });
     return () => controller.abort();
   }, [page, retry, refreshTick, search, domain, from, to]);
   useEffect(() => { setSelected({}); }, [page, search, domain, from, to]);
@@ -164,7 +165,7 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
       document.body.append(link); link.click(); link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       notify("已导出 Markdown。");
-    } catch (err) { notify(err instanceof Error ? err.message : "导出失败，请重试。", "error"); }
+    } catch (err) { notify(describeError(err, "导出失败，请重试。"), "error"); }
   }
   function toggleRow(run: Run) {
     setSelected(current => {
@@ -198,7 +199,7 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
         setRetry(value => value + 1);
       }
     } catch (err) {
-      notify(err instanceof Error ? err.message : "删除失败，请重试。", "error");
+      notify(describeError(err, "删除失败，请重试。"), "error");
     } finally {
       setHiding(false);
     }
@@ -238,18 +239,24 @@ export function UnifiedRunList({ initialQuery = "", initialDomain = "", initialF
       {(from || to) && <span className="runs-filter-chip"><span>日期 {from || "不限"} 至 {to || "不限"}</span><button type="button" aria-label="清除日期筛选" onClick={() => { setFrom(""); setTo(""); setPage(1); }}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></span>}
       {domain && <span className="runs-filter-chip"><span>{domain === "unclassified" ? "未分类" : domainLabel(domain)}</span><button type="button" aria-label="清除领域筛选" onClick={() => { setDomain(""); setPage(1); }}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></span>}
     </div>}
-    {error ? <EmptyState state="error" title={error} action={<Button type="button" variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : !data ? <EmptyState state="loading" title="正在读取运行记录…" /> : data.total === 0 ? <EmptyState state="empty" title={filtersActive ? "没有匹配的运行记录。" : "暂无统一运行记录。"} action={filtersActive ? <Button type="button" variant="secondary" onClick={resetFilters}>清除筛选</Button> : undefined} /> : <><div className="runs-list-wrap" onScroll={event => event.currentTarget.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover()} data-selectable={canHide || undefined}><div className="runs-list-head" aria-hidden={canHide ? undefined : true}>{canHide && <span className="run-row-check-head"><Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={toggleAll} aria-label="全选本页可删除运行" /></span>}<span>题目</span><span>状态</span><span>评分</span><span>开始时间</span><span>操作</span></div><ul className="runs-list" aria-label="运行记录">{data.items.map((run) => <RunRow key={run.runId} run={run} listHref={listHref} selectable={canHide} selected={!!selected[run.runId]} onSelect={toggleRow}>
+    {error ? <EmptyState state="error" title={error} action={<Button type="button" variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : !data ? <EmptyState state="loading" title="正在读取运行记录…" /> : data.total === 0 ? <EmptyState state="empty" title={filtersActive ? "没有匹配的运行记录。" : "暂无统一运行记录。"} action={filtersActive ? <Button type="button" variant="secondary" onClick={resetFilters}>清除筛选</Button> : undefined} /> : <><div className="runs-list-wrap" onScroll={event => event.currentTarget.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover()} data-selectable={canHide || undefined}><div className="runs-list-head" aria-hidden={canHide ? undefined : true}>{canHide && <span className="run-row-check-head"><Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={toggleAll} aria-label="全选本页可删除运行" /></span>}<span>题目</span><span>状态</span><span>评分</span><span>开始时间</span><span>操作</span></div><ul className="runs-list" aria-label="运行记录">{data.items.map((run) => {
+      const reviewHref = [run.scores?.deepSeekScore, run.scores?.qwenScore].some(item => (item?.reviewCount || 0) > 0)
+        ? appendFrom(`/runs/${encodeURIComponent(run.runId)}?review=1`, listHref)
+        : null;
+      return <RunRow key={run.runId} run={run} listHref={listHref} selectable={canHide} selected={!!selected[run.runId]} onSelect={toggleRow}>
       <RunRecordActions runId={run.runId} from={listHref} label={`记录操作 · ${run.question}`}
         moeTarget={canRunMoe && run.serviceKey === "physics-moe" && run.questionId && run.datasetVersion ? { questionId: run.questionId, datasetVersion: run.datasetVersion } : undefined}
         onRescored={() => { notify("已提交重新评分。"); setRetry(value => value + 1); }}>
         {close => <div className="run-menu-group">
+          {reviewHref && <Link className="run-action-item" href={reviewHref} onClick={close}><RunActionIcon action="details" />处理复核</Link>}
           {run.comparisonGroupId && <Link className="run-action-item" href={appendFrom(`/compare/${encodeURIComponent(run.comparisonGroupId)}`, listHref)} onClick={close}><RunActionIcon action="compare" />查看双服务对比</Link>}
           <button type="button" className="run-action-item" onClick={() => { close(); void copyQuestion(run); }}><RunActionIcon action="copy" />复制题目</button>
           <button type="button" className="run-action-item" onClick={() => { close(); void exportMarkdown(run); }}><RunActionIcon action="export" />导出 Markdown</button>
           {canHide && !["queued", "running", "scoring"].includes(run.status) && <button type="button" className="run-action-item run-action-danger" onClick={() => { close(); setHideTarget([run]); }}><RunActionIcon action="delete" />删除</button>}
         </div>}
       </RunRecordActions>
-    </RunRow>)}</ul></div><Pagination page={page} pages={pages} total={data.total} pageSize={20} onPageChange={(next) => { setData(null); setPage(next); }} /></>}
+    </RunRow>;
+    })}</ul></div><Pagination page={page} pages={pages} total={data.total} pageSize={20} onPageChange={(next) => { setData(null); setPage(next); }} /></>}
     <ConfirmDialog open={!!hideTarget} onClose={() => { if (!hiding) setHideTarget(null); }} onConfirm={() => void removeRuns()} title={hideTarget?.length === 1 ? "删除这条运行记录？" : `删除选中的 ${hideTarget?.length || 0} 条运行记录？`} description="仅从当前账号的运行记录中移除；运行数据、评分和他人的记录仍保留。执行中的运行需结束后再删除。" confirmLabel="删除" danger busy={hiding} />
     {toasts.length > 0 && <ToastStack toasts={toasts} onDismiss={dismissToast} />}
   </section>;
