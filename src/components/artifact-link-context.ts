@@ -11,3 +11,4 @@ export function artifactStorageIdentity(value: unknown) {
       !/^\/minio\/(?:jupyterfile-(?:shell|dev-user|science-evaluation)\/moe\/|jupyterfile-science-evaluation\/agent_outputs\/|materials-literature-results\/(?:agent_outputs|literature)\/)/.test(url.pathname)) return "";
   return JSON.stringify([url.pathname, url.searchParams.get("versionId") || ""]);
 }
+

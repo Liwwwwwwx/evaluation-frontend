@@ -16,12 +16,32 @@
 .compact:disabled { opacity: .55; cursor: not-allowed; }
 .compact svg, .chip svg { width: 16px; height: 16px; flex: none; }
 
+.iconOnly {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-fg-muted);
+}
+.iconOnly:not(:disabled):hover { background: var(--color-bg-hover); color: var(--color-fg); }
+.iconOnly:disabled { color: var(--color-fg-subtle); }
+.iconOnly:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.iconOnly svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 520px) {
+  .iconOnly { width: 40px; height: 44px; }
+}
+
 .chips {
   display: flex;
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   max-width: 100%;
@@ -33,24 +53,56 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  min-height: 32px;
-  padding: 2px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  min-height: 28px;
+  padding: 2px 4px 2px 10px;
+  border: 0;
+  border-radius: var(--radius-full);
   font-size: 13px;
   line-height: 18px;
-  background: var(--color-bg-subtle);
+  background: var(--color-bg-selected);
   color: var(--color-fg);
 }
+.chip svg { width: 14px; height: 14px; flex: none; }
 .chip a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
-.chip button { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: -6px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-fg-muted); }
+.chip .size { flex: none; color: var(--color-fg-muted); font-size: 11px; line-height: 16px; }
+.chip button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-fg-muted); }
 .chip button:hover:not(:disabled) { background: var(--color-bg-hover); color: var(--color-fg); }
 
-.library { list-style: none; margin: 0; padding: 0; max-height: 45vh; overflow-y: auto; }
-.library label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 8px 4px; cursor: pointer; }
+.library { list-style: none; margin: 0; padding: 0; max-height: min(320px, 42vh); overflow-y: auto; overscroll-behavior: contain; }
+.library label { display: grid; grid-template-columns: auto 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; }
 .library label:hover { background: var(--color-bg-hover); }
-.library span { overflow-wrap: anywhere; }
+.library label > svg { width: 16px; height: 16px; color: var(--color-fg-muted); }
+.library input { width: 16px; height: 16px; accent-color: var(--color-accent); }
+.library span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library small { color: var(--color-fg-muted); white-space: nowrap; }
+
+.dropzone {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 20px 16px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+.dropzone:hover, .dropzone[data-over] { border-color: var(--color-accent); background: var(--color-accent-weak); }
+.dropzone:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.dropzone[aria-disabled="true"] { cursor: progress; }
+.dropIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-full); background: var(--color-bg-surface); color: var(--color-fg-muted); }
+.dropIcon svg { width: 20px; height: 20px; }
+.dropIcon .eval-spinner { width: 16px; height: 16px; }
+.dropTitle { margin: 8px 0 0; color: var(--color-fg); font-size: 14px; line-height: 22px; }
+.dropHint { margin: 0; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+
+.libraryHead { display: flex; align-items: center; justify-content: space-between; margin: 20px 2px 6px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+.libraryHead span:first-child { color: var(--color-fg); font-size: 13px; font-weight: 600; }
+.libraryState { margin: 4px 0 0; padding: 10px 2px; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
+.link { padding: 0 2px; border: 0; background: transparent; color: var(--color-accent); font-size: 13px; text-decoration: underline; cursor: pointer; }
+.link:disabled { color: var(--color-fg-subtle); cursor: not-allowed; }
 @media (max-width: 767px) {
   .chip button { width: 44px; height: 44px; }
 }

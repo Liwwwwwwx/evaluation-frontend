@@ -6,13 +6,14 @@ import { BackButton, Button, EmptyState, Input, Pagination } from "@/components/
 import { evaluationServiceCatalog, historicalServiceLabels } from "@/lib/evaluation-services";
 import { formatScoringCost, formatScoringTokens, type ScoringUsage } from "@/lib/scoring-usage";
 import styles from "./account-manager.module.css";
+import { describeError } from "@/lib/error-message";
 
 type Actor = { actor: string; username: string | null; displayName: string | null };
 type Detail = { evaluationId: string; serviceKey: string | null; batchId: string | null; direct: boolean; rescored: boolean; rounds: number; lastUsed: string };
 type Row = ScoringUsage & (Actor | Detail);
 type Report = { items: Row[]; total: number; pageSize: number };
 const serviceNames = Object.fromEntries(evaluationServiceCatalog.map(s => [s.key, s.label]));
-const dateFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 
 function actorName(row: Actor) {
   if (row.actor === "automation") return "系统自动测评";
@@ -45,7 +46,7 @@ export function ScoringUsageReport() {
         if (!response.ok) throw new Error(body.error?.message || "评分用量读取失败");
         if (!controller.signal.aborted) setResult({ key, data: body });
       } catch (e) {
-        if (!controller.signal.aborted) setResult({ key, error: e instanceof Error ? e.message : "评分用量读取失败" });
+        if (!controller.signal.aborted) setResult({ key, error: describeError(e, "评分用量读取失败") });
       }
     }
     void load();
@@ -77,7 +78,7 @@ export function ScoringUsageReport() {
           <tbody>{data.items.map(row => <tr key={"actor" in row ? row.actor : row.evaluationId}>
             {"actor" in row ? <><td><Button size="sm" onClick={() => select(row)}>{actorName(row)}</Button>{row.username && row.username !== actorName(row) && <div className={styles.muted}>{row.username}</div>}</td><td>{row.evaluations}</td></>
               : <><td><strong>{row.direct ? "直接评分" : serviceNames[row.serviceKey || ""] || historicalServiceLabels[row.serviceKey || ""] || "测评运行"}</strong><div className={styles.muted}>{row.evaluationId}</div>{row.batchId && <div className={styles.muted}>批次 {row.batchId}</div>}{row.rescored && <div className={styles.muted}>含重评 · 共 {row.rounds} 轮</div>}</td>
-                <td>{dateFormat.format(new Date(row.lastUsed))}</td></>}
+                <td>{dateFormat.format(new Date(row.lastUsed)).replace(/\//g, "-")}</td></>}
             <td>{row.calls}</td><td>{row.inputTokens?.toLocaleString("zh-CN") ?? "待确认"}</td><td>{row.outputTokens?.toLocaleString("zh-CN") ?? "待确认"}</td>
             <td>{formatScoringTokens(row)}</td><td>{formatScoringCost(row)}{row.missingCost > 0 && <div className={styles.muted}>{row.missingCost} 笔待确认</div>}</td>
           </tr>)}</tbody>

@@ -1,4 +1,5 @@
 "use client";
+import { describeError } from "@/lib/error-message";
 import { createRequestKey } from "@/lib/request-key";
 
 import { useState } from "react";
@@ -33,7 +34,7 @@ function ReviewForm({ review, runId, onRefresh }: { review: ObjectValue; runId: 
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error?.message || result.error || `答复失败（${response.status}）`);
       setHandled(true); onRefresh?.();
-    } catch (err) { setError(err instanceof Error ? err.message : "答复失败，请刷新原运行确认状态。"); }
+    } catch (err) { setError(describeError(err, "答复失败，请刷新原运行确认状态。")); }
     finally { setBusy(false); }
   }
   return <form className="run-review-form" onSubmit={event => { event.preventDefault(); void send(questions.length ? "apply" : "continue"); }}>

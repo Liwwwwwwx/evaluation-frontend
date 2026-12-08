@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { formatScoringCost } from "@/lib/scoring-usage";
 
 import { useEffect, useRef, useState } from "react";
@@ -86,7 +87,7 @@ export function BatchListPage({ basePath, preview = false, initialTab = "configs
       } catch (err) {
         if (!controller.signal.aborted) {
           setData(null);
-          setError(err instanceof Error ? err.message : "批次列表读取失败。");
+          setError(describeError(err, "批次列表读取失败。"));
         }
       }
     }
@@ -138,14 +139,14 @@ export function BatchListPage({ basePath, preview = false, initialTab = "configs
     {preview && <PreviewNote />}
     <header className={`${styles.header} ${styles.batchesHeader}`}>
       <div>
-        <h1 id="batches-title">测评批次</h1>
+        <h1 id="batches-title">{tab === "reports" ? "测评日报" : "测评批次"}</h1>
         <p>{tab === "configs" ? "管理可重复使用的个人批次配置。" : tab === "batches" ? "查看夜间和手动测评的独立执行记录。" : "按日期查看夜间自动测评日报。"}</p>
       </div>
       <div className={styles.viewTabs}>
         <Tabs variant="segmented" ariaLabel="测评批次视图" items={preview ? [viewTabs[0], viewTabs[1]] : viewTabs} value={tab} onChange={(value) => { setTab(value as ViewTab); setFilterOpen(false); }} />
       </div>
     </header>
-    <BatchSchemePanel open={showSchemes && !preview} initialAction={schemeAction} initialSchemeId={schemeTarget} onClose={() => setShowSchemes(false)} onSaved={() => setSchemeRefresh(value => value + 1)} onStarted={() => { setShowSchemes(false); setTab("batches"); setSource("all"); setPage(1); setRetry(value => value + 1); }} />
+    <BatchSchemePanel open={showSchemes && !preview} initialAction={schemeAction} initialSchemeId={schemeTarget} onClose={() => setShowSchemes(false)} onSaved={() => setSchemeRefresh(value => value + 1)} />
     {tab === "batches" && <>
     <div className={styles.listControls}>
       <p className={styles.summaryLine}>
@@ -200,7 +201,7 @@ export function BatchListPage({ basePath, preview = false, initialTab = "configs
             <Link className={styles.cardLink} href={appendFrom(`${basePath}/${batch.batchId}`, listHref)} aria-label={`查看 ${batch.date} 测评批次`} />
             <div className={styles.cardHead}>
               <strong className={styles.cardTitle}>{formatDate(batch.date)} · {sourceLabel(batch.source)}</strong>
-              <span className={styles.cardStatus}><BatchStatus state={batch.state} /></span>
+              <span className={styles.cardStatus}><BatchStatus state={batch.state} attention={batch.totals.failed + batch.totals.timeout > 0} attentionCount={batch.totals.failed + batch.totals.timeout} /></span>
             </div>
             <span className={styles.cardMeta}>{batch.scheme ? `${batch.scheme.name} v${batch.scheme.version} · ` : ""}{batch.services.length} 个服务 · 更新 {formatDateTime(batch.updatedAt)}{batch.error ? ` · ${batch.error}` : ""}</span>
             <div className={styles.cardStats}>

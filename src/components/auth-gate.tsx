@@ -54,6 +54,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       if (!response.ok) throw new Error();
       setUser(null);
       clearAssistantDrafts(user?.id);
+      try { if (user?.id) localStorage.removeItem(`evaluation-draft:${user.id}`); } catch { /* 存储不可用时忽略。 */ }
       sessionStorage.removeItem("evaluation-unified-run");
       sessionStorage.removeItem("evaluation-unified-pending");
       router.replace("/login"); router.refresh();

@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { formatScoringCost, formatScoringTokens } from "@/lib/scoring-usage";
 
 import { useEffect, useState } from "react";
@@ -80,7 +81,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
       } catch (err) {
         if (!controller.signal.aborted) {
           setDetail(null);
-          setDetailError(err instanceof Error ? err.message : "批次详情读取失败。");
+          setDetailError(describeError(err, "批次详情读取失败。"));
         }
       } finally { loading = false; }
     }
@@ -110,7 +111,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
       } catch (err) {
         if (!controller.signal.aborted) {
           setRunsData(null);
-          setRunsError(err instanceof Error ? err.message : "批次运行读取失败。");
+          setRunsError(describeError(err, "批次运行读取失败。"));
         }
       } finally { loading = false; }
     }
@@ -155,7 +156,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
     {preview && <PreviewNote />}
     <header className={styles.header}>
       <div>
-        <div className={styles.titleRow}><h1 id="batch-detail-title">{detail.batch.date} {detail.batch.source === "manual" ? "手动组合测评" : "夜间测评"}</h1><BatchStatus state={detail.batch.state} /></div>
+        <div className={styles.titleRow}><h1 id="batch-detail-title">{detail.batch.date} {detail.batch.source === "manual" ? "手动组合测评" : "夜间测评"}</h1><BatchStatus state={detail.batch.state} attention={detail.totals.failed + detail.totals.timeout > 0} attentionCount={detail.totals.failed + detail.totals.timeout} /></div>
         <p className={styles.subtitle}>{sourceLabel(detail.batch.source)} · {detail.batch.services.length} 个服务 · 计划 {detail.batch.planned} 次 · 方案 {detail.batch.scheme ? `${detail.batch.scheme.name} v${detail.batch.scheme.version}` : "内置默认配置"} · 更新 {formatDateTime(detail.batch.updatedAt)}</p>
       </div>
       <div className={styles.headerActions}>
@@ -217,7 +218,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
               <span className={styles.judgeScore}><span className={styles.judgeKey}>QW</span><b>{formatMean(item.scores.qwen)}</b><span className={styles.judgeCounts} title={judgeStateDescription(item.scores.qwen)}>{judgeStateDescription(item.scores.qwen)}</span></span>
             </span>
             <span className={styles.serviceIssues}>
-              {low ? <span className={styles.issueLine}><em className={styles.issueChip} data-kind="warn">低分</em><span className={styles.issueText} title={low.question}>{low.question}</span><b>{formatScore(lowestScore(low))}<i>分</i></b></span> : <span className={styles.issueLine}><em className={styles.issueChip} data-kind="ok">低分</em><span className={styles.issueText}>本次未发现</span></span>}
+              {low ? <span className={styles.issueLine}><em className={styles.issueChip} data-kind="warn">最低分</em><span className={styles.issueText} title={low.question}>{low.question}</span><b>{formatScore(lowestScore(low))}<i>分</i></b></span> : <span className={styles.issueLine}><em className={styles.issueChip} data-kind="ok">最低分</em><span className={styles.issueText}>本次未发现</span></span>}
               {failure ? <span className={styles.issueLine}><em className={styles.issueChip} data-kind="bad">{failure.execution === "timeout" ? "超时" : "失败"}</em><span className={styles.issueText} title={`${failure.question} · ${failure.error}`}>{failure.question} · {failure.error}</span></span> : <span className={styles.issueLine}><em className={styles.issueChip} data-kind="ok">失败</em><span className={styles.issueText}>本次未发现</span></span>}
             </span>
             <span className={styles.serviceArrow} aria-hidden="true">›</span>
@@ -234,9 +235,10 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
           <ul className={styles.runsList} aria-label="批次运行">
             {pageRuns.map((run) => {
               const meta = [run.questionKind === "composition" ? "配比题" : run.questionKind === "manufacturing" ? "制备专项" : null, run.questionId, run.datasetVersion].filter(Boolean).join(" · ");
+              const label = detail.services.find(item => item.serviceKey === run.serviceKey)?.label || serviceLabel(run.serviceKey);
               return <li key={run.runId} className={styles.runsRow}>
-              <span className={styles.runQuestion}><strong className={styles.runQuestionTitle} title={run.question}>{run.question}</strong>{meta && <span className={styles.runMeta}>{meta}</span>}<span className={styles.mobileMeta}>{serviceLabel(run.serviceKey)} · 耗时 {formatElapsed(run.elapsedMs)}</span></span>
-              <span className={`${styles.runCellMuted} ${styles.runService}`}>{serviceLabel(run.serviceKey)}</span>
+              <span className={styles.runQuestion}><strong className={styles.runQuestionTitle} title={run.question}>{run.question}</strong>{meta && <span className={styles.runMeta}>{meta}</span>}<span className={styles.mobileMeta}>{label} · 耗时 {formatElapsed(run.elapsedMs)}</span></span>
+              <span className={`${styles.runCellMuted} ${styles.runService}`}>{label}</span>
               <span className={styles.runStatus}><StatusDot tone={run.status === "paused" ? "warning" : executionTone(run.execution)}>{run.status === "paused" ? "已暂停" : executionLabel(run.execution)}</StatusDot></span>
               <span className={styles.runScores}><ScorePair deepSeek={(run.displayScores || run.scores).deepSeek} qwen={(run.displayScores || run.scores).qwen} provisional={run.provisionalScores} /></span>
               <span className={styles.runTime}>{formatElapsed(run.elapsedMs)}</span>

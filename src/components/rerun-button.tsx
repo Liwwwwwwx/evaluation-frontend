@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { RunActionIcon } from "@/components/ui/icons";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,7 +15,7 @@ export function RerunButton({ runId, allowed, preservesOutput, moeTarget, disabl
     if (busy) return;
     setBusy(true); setError("");
     try { const id = await requestRerun(runId, { moeTarget }); setOpen(false); onCreated(id); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "无法确认提交结果，请使用原请求重试。"); }
+    catch (reason) { setError(describeError(reason, "无法确认提交结果，请使用原请求重试。")); }
     finally { setBusy(false); }
   }
   if (!allowed) return null;

@@ -49,7 +49,7 @@
   margin-bottom: 26px;
 }
 
-.header h1 { margin: 0; font-size: 30px; line-height: 38px; font-weight: 600; letter-spacing: -.012em; }
+.header h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.012em; }
 .header p { margin: 8px 0 0; color: var(--color-fg-muted); font-size: 13px; line-height: 21px; }
 .header.batchesHeader { margin-bottom: 0; }
 .headerActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 5px; }
@@ -463,8 +463,10 @@
 }
 
 @media (max-width: 767px) {
+  .schemeActions button, .schemeActions summary, .schemeMoreMenu button { min-height: 44px; }
+  .schemeActions button[data-size="sm"] { min-height: 44px; }
   .pageInner { padding: 24px 16px 20px; }
-  .header h1 { font-size: 25px; line-height: 33px; }
+  .header h1 { font-size: 24px; line-height: 32px; }
   .headerActions { width: auto; }
   .viewTabs { width: 100%; margin-top: 0; }
   .detailSide { grid-template-columns: 1fr; }

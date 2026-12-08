@@ -6,6 +6,7 @@ import { Button, InlineAlert } from "@/components/ui";
 import { RunActionIcon } from "@/components/ui/icons";
 import { appendFrom } from "@/lib/navigation";
 import { createRequestKey } from "@/lib/request-key";
+import { describeError } from "@/lib/error-message";
 
 type Props = { questionId: string; datasetVersion: string; title: string; from: string; disabledReason?: string; onRefresh?: () => void; triggerClassName?: string; inDetailMenu?: boolean };
 
@@ -43,7 +44,7 @@ export function MoeSingleRunButton({ questionId, datasetVersion, title, from, di
       window.dispatchEvent(new Event("evaluation-unified-change"));
       startTransition(() => router.push(appendFrom(`/runs/${encodeURIComponent(result.runId)}`, from)));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "提交失败，请重试");
+      setError(describeError(reason, "提交失败，请重试"));
       onRefresh?.();
     } finally {
       submitting.current = false;

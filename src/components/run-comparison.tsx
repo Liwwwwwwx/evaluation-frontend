@@ -48,9 +48,12 @@ function deltaClass(value: number | null) {
 
 function formatElapsed(value: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return "—";
-  if (value < 60000) return `${Math.max(1, Math.round(value / 1000))} 秒`;
-  const minutes = value / 60000;
-  return minutes >= 10 ? `${Math.round(minutes)} 分` : `${minutes.toFixed(1)} 分`;
+  const total = Math.max(1, Math.round(value / 1000));
+  if (total < 60) return `${total} 秒`;
+  const minutes = Math.floor(total / 60); const seconds = total % 60;
+  if (minutes < 60) return seconds ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分`;
+  const hours = Math.floor(minutes / 60); const rest = minutes % 60;
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
 }
 
 function formatDate(value: string) {

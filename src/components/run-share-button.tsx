@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Button, Dialog, Input, InlineAlert } from "@/components/ui";
 import { copyText } from "@/lib/clipboard";
 import { createRequestKey } from "@/lib/request-key";
+import { describeError } from "@/lib/error-message";
 
 type Share = { id: string; path: string; expiresAt: string };
 const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short", hour12: false });
@@ -42,7 +43,7 @@ export function RunShareButton({ runId, onSelect }: { runId: string; onSelect: (
       if (action === "revoke") setNotice(next ? "旧链接已失效，当前存在更新的分享链接。" : "分享链接已撤销。");
       if (action === "create") setNotice("分享链接已生成。");
     } catch (cause) {
-      setError(cause instanceof Error && cause.name !== "TimeoutError" ? cause.message : "分享操作暂未确认，请重新打开弹窗核对。");
+      setError(cause instanceof Error && cause.name !== "TimeoutError" ? describeError(cause, "分享操作暂未确认，请重新打开弹窗核对。") : "分享操作暂未确认，请重新打开弹窗核对。");
     } finally { setBusy(false); }
   }
 

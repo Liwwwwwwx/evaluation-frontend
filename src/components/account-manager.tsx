@@ -6,7 +6,9 @@ import { useAuth } from "@/components/auth-gate";
 import { CreateAccountDialog } from "@/components/create-account-dialog";
 import { AccountDeleteDialog, AccountEditDialog, type ManagedAccount } from "@/components/account-actions";
 import { Button, EmptyState, Pagination } from "@/components/ui";
+import { MoreActions } from "@/components/ui/more-actions";
 import styles from "./account-manager.module.css";
+import { describeError } from "@/lib/error-message";
 
 type AccountList = { items: ManagedAccount[]; total: number; page: number; pageSize: number };
 const PAGE_SIZE = 20;
@@ -14,7 +16,7 @@ const PAGE_SIZE = 20;
 function formatDate(value: string) {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replace(/\//g, "-");
 }
 
 export function AccountManager() {
@@ -47,7 +49,7 @@ export function AccountManager() {
         if (!response.ok) throw new Error(data.error?.message || "无法读取用户列表。");
         if (!Array.isArray(data.items) || !Number.isInteger(data.total) || !Number.isInteger(data.page) || !Number.isInteger(data.pageSize)) throw new Error("用户列表返回格式异常。");
         if (!controller.signal.aborted) setResult(data);
-      }).catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "无法读取用户列表。"); })
+      }).catch(error => { if (!controller.signal.aborted) setError(describeError(error, "无法读取用户列表。")); })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 0);
     return () => { clearTimeout(timer); controller.abort(); };
@@ -82,7 +84,14 @@ export function AccountManager() {
               <td><div className={styles.identity}><span className={styles.avatar} aria-hidden="true">{(account.displayName || account.username).trim().slice(0, 1).toUpperCase()}</span><span className={styles.name}><strong>{account.displayName || account.username}</strong><span>@{account.username}</span></span></div></td>
               <td><span className={styles.role}>{account.username === "admin" ? "管理员" : "评测成员"}</span></td>
               <td className={styles.muted}>评测读写</td><td className={styles.muted}>{formatDate(account.createdAt)}</td>
-              <td><div className={styles.actions}>{account.manageable ? <><button type="button" onClick={() => setEditing({ account, mode: "edit" })}>编辑</button><button type="button" onClick={() => setEditing({ account, mode: "password" })}>重置密码</button><button type="button" className={styles.danger} onClick={() => setDeleting(account)}>删除</button></> : <span className={styles.muted}>受保护</span>}</div></td>
+              <td>
+                <div className={styles.actions}>{account.manageable ? <><button type="button" onClick={() => setEditing({ account, mode: "edit" })}>编辑</button><button type="button" onClick={() => setEditing({ account, mode: "password" })}>重置密码</button><button type="button" className={styles.danger} onClick={() => setDeleting(account)}>删除</button></> : <span className={styles.muted}>受保护</span>}</div>
+                {account.manageable && <div className={styles.mobileActions}><MoreActions variant="row" label={`${account.displayName || account.username}操作`}>{close => <>
+                  <button type="button" className="run-action-item" onClick={() => { close(); setEditing({ account, mode: "edit" }); }}>编辑</button>
+                  <button type="button" className="run-action-item" onClick={() => { close(); setEditing({ account, mode: "password" }); }}>重置密码</button>
+                  <button type="button" className="run-action-item run-action-danger" onClick={() => { close(); setDeleting(account); }}>删除</button>
+                </>}</MoreActions></div>}
+              </td>
             </tr>)}</tbody>
           </table></div>
           <Pagination page={page} pages={pages} total={result.total} pageSize={PAGE_SIZE} onPageChange={setPage} />

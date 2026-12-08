@@ -3,13 +3,15 @@
 import { useRouter } from "next/navigation";
 import { questionDomains } from "@/lib/question-domains";
 import { useAuth } from "@/components/auth-gate";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Dialog, EmptyState, InlineAlert, Pagination, Select, ToastStack, useToasts } from "@/components/ui";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Button, ConfirmDialog, Dialog, EmptyState, InlineAlert, Pagination, Select, ToastStack, useToasts } from "@/components/ui";
 import { createUnifiedRun } from "@/lib/unified-run-request";
 import { availableEvaluationServices, evaluationServiceCatalog, isEvaluationService, preferredEvaluationService } from "@/lib/evaluation-services";
 import { useGenerationServices } from "@/lib/use-generation-services";
 import { RunInputFileChips, RunInputFilePicker } from "@/components/run-input-file-picker";
-import { attachmentSelection, INPUT_FILES_PATH, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
+import { attachmentSelection, INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
+import { isInputFileAccepted, uploadRunInputFile } from "@/lib/run-input-upload";
+import { describeError } from "@/lib/error-message";
 
 type BankQuestion = {
   id: string;
@@ -20,7 +22,7 @@ type BankQuestion = {
   datasetVersion: string;
 };
 
-type IconName = "book" | "sparkles" | "close" | "check" | "search" | "chevron" | "arrow-up";
+type IconName = "book" | "sparkles" | "close" | "check" | "search" | "chevron" | "arrow-up" | "upload";
 
 const GENERATED_MAX = 500;
 const GENERATED_MIN = 8;
@@ -35,12 +37,13 @@ function Icon({ name }: { name: IconName }) {
     search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
     chevron: <path d="m6 9 6 6 6-6" />,
     "arrow-up": <path d="M12 19V5m-6 6 6-6 6 6" />,
+    upload: <><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M5 20h14" /></>,
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
 
 function message(error: unknown) {
-  return error instanceof Error ? error.message : "请求失败，请稍后重试。";
+  return describeError(error, "请求失败，请稍后重试。");
 }
 
 async function jsonRequest(url: string, init?: RequestInit) {
@@ -72,19 +75,29 @@ export function Evaluate() {
   const catalog = useGenerationServices();
   const generationEntry = catalog.services.find(item => item.key === service);
   const scenarios = generationEntry?.scenarios || [];
-  const [scenarioPickerOpen, setScenarioPickerOpen] = useState(false);
+  const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
   const [domain, setDomain] = useState("");
   const [bankSource, setBankSource] = useState("");
   const [randomBusy, setRandomBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [uploadingFiles, setUploadingFiles] = useState(false);
+  const dragDepth = useRef(0);
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
+  const draftKey = user.id ? `evaluation-draft:${user.id}` : "";
+  const [draftReady, setDraftReady] = useState(false);
+  const [newConfirmOpen, setNewConfirmOpen] = useState(false);
+  const [overwriteConfirm, setOverwriteConfirm] = useState<null | { title: string; description: string; run: () => void }>(null);
   const resetRun = useCallback(() => {
     setSubmitError("");
     // 待确认请求必须保留原题才能重试；其余情况清空输入，避免新建测评后仍残留上一题。
-    if (!sessionStorage.getItem("evaluation-unified-pending")) { setDraft(""); setSource(null); setFiles([]); }
-  }, []);
+    if (!sessionStorage.getItem("evaluation-unified-pending")) {
+      setDraft(""); setSource(null); setFiles([]);
+      if (draftKey) { try { localStorage.removeItem(draftKey); } catch { /* 存储不可用时只清空当前页。 */ } }
+    }
+  }, [draftKey]);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -98,13 +111,18 @@ export function Evaluate() {
   const [picked, setPicked] = useState<BankQuestion | null>(null);
 
   const menuWrap = useRef<HTMLDivElement>(null);
+  const serviceMenu = useRef<HTMLDivElement>(null);
+  const scenarioWrap = useRef<HTMLDivElement>(null);
+  const scenarioMenuRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const trimmed = draft.trim();
   const length = draft.length;
+  const hasWork = Boolean(trimmed || files.length || source);
   const unsupportedPending = hasPendingRequest && !isEvaluationService(service);
   const sourceMatchesService = !source?.serviceKey || source.serviceKey === service;
   const supportsInputFiles = services.some(item => item.key === service && item.enabled && item.supportsInputFiles);
-  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy;
+  const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy && !uploadingFiles;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const serviceLabel = services.find((item) => item.key === service)?.label ?? "暂未接入的服务";
   const busy = submitting || randomBusy;
@@ -120,6 +138,30 @@ export function Evaluate() {
     }).catch(error => { if (!controller.signal.aborted) setSubmitError(message(error)); });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!user.id) return;
+    if (sessionStorage.getItem("evaluation-unified-pending") || sessionStorage.getItem("evaluation-selected-question")) { setDraftReady(true); return; }
+    try {
+      const raw = localStorage.getItem(`evaluation-draft:${user.id}`);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (saved && typeof saved.draft === "string") {
+        setDraft(saved.draft);
+        if (typeof saved.service === "string" && isEvaluationService(saved.service)) setService(saved.service);
+        const value = saved.source;
+        if (value && typeof value.id === "string" && typeof value.datasetVersion === "string" && typeof value.question === "string" && ["fixed", "random"].includes(value.sourceType) && (value.serviceKey == null || typeof value.serviceKey === "string")) setSource(value);
+        if (Array.isArray(saved.files)) setFiles(readInputFiles(saved.files));
+      }
+    } catch { /* 草稿损坏时忽略，保持空白页。 */ }
+    setDraftReady(true);
+  }, [user.id]);
+
+  useEffect(() => {
+    if (!draftReady || !user.id) return;
+    const key = `evaluation-draft:${user.id}`;
+    if (!draft.trim() && !source && files.length === 0) { try { localStorage.removeItem(key); } catch { /* ignore */ } return; }
+    try { localStorage.setItem(key, JSON.stringify({ draft, service, source, files })); } catch { /* ignore */ }
+  }, [draft, service, source, files, draftReady, user.id]);
 
   useEffect(() => {
     const selected = sessionStorage.getItem("evaluation-selected-question");
@@ -166,21 +208,17 @@ export function Evaluate() {
   useEffect(() => {
     const startNew = (event: Event) => {
       if (submitting) { event.preventDefault(); setSubmitError("正在创建运行，请稍候。"); return; }
+      if (hasWork) { event.preventDefault(); setNewConfirmOpen(true); return; }
       resetRun();
     };
     window.addEventListener("evaluation-new-request", startNew);
     return () => window.removeEventListener("evaluation-new-request", startNew);
-  }, [submitting, resetRun]);
+  }, [submitting, hasWork, resetRun]);
 
   useEffect(() => {
     mounted.current = true;
-    const id = sessionStorage.getItem("evaluation-unified-run");
-    if (id && !sessionStorage.getItem("evaluation-unified-pending")) {
-      setSubmitting(true);
-      router.replace(`/runs/${encodeURIComponent(id)}`);
-    }
     return () => { mounted.current = false; };
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -190,6 +228,64 @@ export function Evaluate() {
     document.addEventListener("keydown", onKeyDown);
     return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
   }, [menuOpen]);
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const anchor = menuWrap.current;
+    const menu = serviceMenu.current;
+    const page = anchor?.closest(".eval-page");
+    if (!anchor || !menu || !page) return;
+    const viewport = window.visualViewport;
+    const fitMenu = () => {
+      const triggerBounds = anchor.getBoundingClientRect();
+      const pageBounds = page.getBoundingClientRect();
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const top = Math.max(pageBounds.top, viewportTop) + 8;
+      const bottom = Math.min(pageBounds.top + page.clientHeight, viewportTop + (viewport?.height ?? window.innerHeight)) - 8;
+      const left = Math.max(pageBounds.left, viewportLeft) + 8;
+      const right = Math.min(pageBounds.left + page.clientWidth, viewportLeft + (viewport?.width ?? window.innerWidth)) - 8;
+      const above = triggerBounds.top - top - 8;
+      const below = bottom - triggerBounds.bottom - 8;
+      const fullHeight = menu.scrollHeight + (menu.offsetHeight - menu.clientHeight);
+      const opensBelow = above < fullHeight && below > above;
+      const width = Math.max(0, Math.min(240, right - left));
+      menu.dataset.opensBelow = String(opensBelow);
+      menu.style.maxHeight = `${Math.max(0, opensBelow ? below : above)}px`;
+      menu.style.width = `${width}px`;
+      menu.style.left = `${Math.max(left, Math.min(triggerBounds.left, right - width)) - triggerBounds.left}px`;
+    };
+    fitMenu();
+    page.addEventListener("scroll", fitMenu);
+    window.addEventListener("resize", fitMenu);
+    viewport?.addEventListener("resize", fitMenu);
+    viewport?.addEventListener("scroll", fitMenu);
+    return () => {
+      page.removeEventListener("scroll", fitMenu);
+      window.removeEventListener("resize", fitMenu);
+      viewport?.removeEventListener("resize", fitMenu);
+      viewport?.removeEventListener("scroll", fitMenu);
+    };
+  }, [menuOpen, services.length]);
+
+  useEffect(() => {
+    if (!scenarioMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!scenarioWrap.current?.contains(target) && !scenarioMenuRef.current?.contains(target)) setScenarioMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setScenarioMenuOpen(false); };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
+  }, [scenarioMenuOpen]);
+
+  useEffect(() => {
+    const element = textareaRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, 200)}px`;
+  }, [draft]);
 
   useEffect(() => {
     const timer = setTimeout(() => { setSearch(input.trim()); setPage(0); }, 250);
@@ -231,15 +327,27 @@ export function Evaluate() {
 
   function usePicked() {
     if (!picked) return;
-    setDraft(picked.question);
-    setSource(picked);
-    setSubmitError("");
-    setPickerOpen(false);
+    const next = picked;
+    const apply = () => {
+      setDraft(next.question);
+      setSource(next);
+      setSubmitError("");
+      setPickerOpen(false);
+    };
+    if (draft.trim() && draft.trim() !== next.question.trim()) {
+      setOverwriteConfirm({ title: "替换当前题目？", description: "使用题库题目会替换当前已输入的题目；附件不会自动移除。", run: apply });
+      return;
+    }
+    apply();
   }
 
-  async function generateQuestion(scenarioId?: string) {
+  async function generateQuestion(scenarioId?: string, confirmed = false) {
     if (busy || unsupportedPending || !scenarios.length) return;
-    setScenarioPickerOpen(false);
+    if (!confirmed && draft.trim()) {
+      setOverwriteConfirm({ title: "AI 出题会替换当前题目", description: "当前已输入的题目会被新生成的题目替换；附件不会自动移除。", run: () => { setOverwriteConfirm(null); void generateQuestion(scenarioId, true); } });
+      return;
+    }
+    setScenarioMenuOpen(false);
     setRandomBusy(true);
     setSubmitError("");
     try {
@@ -274,6 +382,7 @@ export function Evaluate() {
       sessionStorage.setItem("evaluation-unified-run", id);
       sessionStorage.removeItem("evaluation-unified-pending");
       setHasPendingRequest(false);
+      resetRun();
       window.dispatchEvent(new Event("evaluation-unified-change"));
       if (mounted.current) router.replace(`/runs/${encodeURIComponent(id)}`);
     } catch (error) {
@@ -282,6 +391,34 @@ export function Evaluate() {
       setSubmitError(`${message(error)}${pending ? " 请先核对运行记录后再重试。" : ""}`);
       setSubmitting(false);
     }
+  }
+
+  async function handleDrop(event: React.DragEvent<HTMLFormElement>) {
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    const dropped = Array.from(event.dataTransfer.files || []);
+    if (!dropped.length) return;
+    if (!supportsInputFiles) { pushToast("error", "当前服务不支持附件，请切换服务后再添加。"); return; }
+    if (busy || hasPendingRequest || uploadingFiles) return;
+    setUploadingFiles(true);
+    let selected = files;
+    let added = 0;
+    for (const file of dropped) {
+      if (!isInputFileAccepted(file.name)) { pushToast("error", `不支持 ${file.name} 的格式，请选择 txt、md、csv、tsv、json、pdf 或 docx 文件。`); continue; }
+      if (selected.length >= MAX_RUN_INPUT_FILES || selected.reduce((bytes, item) => bytes + item.size, 0) + file.size > MAX_RUN_INPUT_TOTAL_BYTES) {
+        pushToast("error", "每次最多携带 6 个附件，合计不超过 12 MB。");
+        break;
+      }
+      try {
+        const stored = await uploadRunInputFile(file);
+        if (!selected.some(item => item.id === stored.id)) { selected = [...selected, stored]; setFiles(selected); added += 1; }
+      } catch (reason) {
+        pushToast("error", message(reason));
+      }
+    }
+    setUploadingFiles(false);
+    if (added) pushToast("success", `已添加 ${added} 个附件`);
   }
 
   const draftError = files.length && !supportsInputFiles ? "请切换到支持附件的服务，或移除本题附件。" : !sourceMatchesService
@@ -295,9 +432,28 @@ export function Evaluate() {
       <div className="eval-inner">
         <section className="eval-intro eval-compose-heading">
           <h1>要测评什么？</h1>
+          <p>选择服务后直接输入题目；也可以从题库选题，或让 AI 按场景出题。</p>
         </section>
 
-        <form className="eval-composer eval-single" data-disabled={busy} onSubmit={handleSubmit}>
+        <form className="eval-composer eval-single" data-disabled={busy} data-dragging={dragging || undefined} onSubmit={handleSubmit}
+          onDragEnter={(event) => {
+            if (!event.dataTransfer.types.includes("Files") || !supportsInputFiles || busy || hasPendingRequest) return;
+            event.preventDefault();
+            dragDepth.current += 1;
+            setDragging(true);
+          }}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = dragDepth.current ? "copy" : "none";
+          }}
+          onDragLeave={() => {
+            if (!dragDepth.current) return;
+            dragDepth.current -= 1;
+            if (!dragDepth.current) setDragging(false);
+          }}
+          onDrop={(event) => void handleDrop(event)}
+        >
           {source && (
             <div className="eval-source">
               <span className="eval-chip">
@@ -311,23 +467,33 @@ export function Evaluate() {
             </div>
           )}
 
+          <div className="eval-attach-chips">
+            <RunInputFileChips files={files} disabled={busy || hasPendingRequest} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
+          </div>
+
           <label className="sr-only" htmlFor="eval-question">题目内容</label>
           <textarea
+            ref={textareaRef}
             id="eval-question"
             value={draft}
             disabled={busy || unsupportedPending}
+            enterKeyHint="send"
             placeholder="输入测评题目…"
             onChange={(event) => {
               const value = event.target.value;
               setDraft(value);
               if (source && value !== source.question) setSource(null);
             }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              if (!event.repeat && draftValid) event.currentTarget.form?.requestSubmit();
+            }}
           />
 
-          <RunInputFileChips files={files} disabled={busy || hasPendingRequest} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
           <div className="eval-bar">
             <div className="eval-tools">
-              {supportsInputFiles && <RunInputFilePicker files={files} onChange={setFiles} disabled={busy || hasPendingRequest} />}
+              {supportsInputFiles && <RunInputFilePicker iconOnly files={files} onChange={setFiles} disabled={busy || hasPendingRequest || uploadingFiles} />}
               <div className="eval-service" ref={menuWrap}>
                 <button
                   type="button"
@@ -336,13 +502,13 @@ export function Evaluate() {
                   aria-expanded={menuOpen}
                   aria-controls="eval-service-menu"
                   disabled={busy || unsupportedPending}
-                  onClick={() => setMenuOpen((value) => !value)}
+                  onClick={() => { setMenuOpen((value) => !value); setScenarioMenuOpen(false); }}
                 >
                   <span>{serviceLabel}</span>
                   <Icon name="chevron" />
                 </button>
                 {menuOpen && (
-                  <div className="eval-menu" id="eval-service-menu" role="listbox" aria-label="选择服务">
+                  <div ref={serviceMenu} className="eval-menu eval-service-menu" id="eval-service-menu" role="listbox" aria-label="选择服务">
                     {services.map((item) => (
                       <button
                         key={item.key}
@@ -351,10 +517,10 @@ export function Evaluate() {
                         aria-selected={item.key === service}
                         aria-disabled={!item.enabled}
                         disabled={!item.enabled}
-                        onClick={() => { setService(item.key); if (source?.serviceKey && source.serviceKey !== item.key) setSource(null); setMenuOpen(false); }}
+                        onClick={() => { setService(item.key); setScenarioMenuOpen(false); if (source?.serviceKey && source.serviceKey !== item.key) setSource(null); setMenuOpen(false); }}
                       >
                         <span className="check"><Icon name="check" /></span>
-                        <span>{item.label}</span>
+                        <span className="menu-option">{item.label}</span>
                         {!item.enabled && <span className="tag">{["new-material", "new-material-rsi"].includes(item.key) ? "暂停测评" : "未启用"}</span>}
                       </button>
                     ))}
@@ -362,33 +528,55 @@ export function Evaluate() {
                 )}
               </div>
 
+              <span className="eval-divider" aria-hidden="true" />
+
               <button type="button" className="eval-tool" aria-label="题库选题" title={service === "physics-moe" ? "Physics MoE 直接输入题目" : "题库选题"}
                 onClick={openPicker} disabled={busy || unsupportedPending || service === "physics-moe"}>
                 <Icon name="book" /><span>题库选题</span>
               </button>
-              <button type="button" className="eval-tool"
-                aria-label={catalog.error ? "重试读取出题配置" : "AI 出题"}
-                aria-haspopup={scenarios.length > 1 ? "dialog" : undefined}
-                title={catalog.error || (scenarios.length ? "AI 出题" : "暂无可用出题场景")}
-                disabled={busy || unsupportedPending || (!catalog.error && !scenarios.length)}
-                onClick={() => {
-                  if (catalog.error) catalog.retry();
-                  else if (scenarios.length > 1) setScenarioPickerOpen(true);
-                  else void generateQuestion();
-                }}
-              >
-                {randomBusy ? <span className="eval-spinner" aria-hidden="true" /> : <Icon name="sparkles" />}
-                <span>{catalog.error ? "重试出题配置" : randomBusy ? "出题中…" : "AI 出题"}</span>
-              </button>
+              <div className="eval-scenario" ref={scenarioWrap}>
+                <button type="button" className="eval-tool eval-ai"
+                  aria-label={catalog.error ? "重试读取出题配置" : randomBusy ? "AI 正在出题" : "AI 出题"}
+                  aria-haspopup={scenarios.length > 1 ? "menu" : undefined}
+                  aria-expanded={scenarios.length > 1 ? scenarioMenuOpen : undefined}
+                  aria-controls={scenarios.length > 1 ? "eval-scenario-menu" : undefined}
+                  aria-busy={randomBusy || undefined}
+                  title={catalog.error || (scenarios.length ? "AI 出题" : "暂无可用出题场景")}
+                  disabled={busy || unsupportedPending || (!catalog.error && !scenarios.length)}
+                  onClick={() => {
+                    if (catalog.error) catalog.retry();
+                    else if (scenarios.length > 1) { setMenuOpen(false); setScenarioMenuOpen((value) => !value); }
+                    else void generateQuestion();
+                  }}
+                >
+                  {randomBusy ? <span className="eval-spinner" aria-hidden="true" /> : <Icon name="sparkles" />}
+                  <span>{randomBusy ? "出题中…" : "AI 出题"}</span>
+                  {catalog.error && <span className="eval-ai-dot" aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             <div className="eval-actions">
+              {uploadingFiles && <span className="eval-count" role="status">正在上传附件…</span>}
               {length > 0 && <span className="eval-count">{length} 字</span>}
               <button type="submit" className="eval-send" aria-label="开始测评" disabled={!draftValid}>
                 {submitting ? <span className="eval-spinner" aria-hidden="true" /> : <Icon name="arrow-up" />}
               </button>
             </div>
           </div>
+          {scenarioMenuOpen && (
+            <div ref={scenarioMenuRef} className="eval-menu eval-scenario-menu" id="eval-scenario-menu" role="menu" aria-label="按场景出题">
+              <button type="button" role="menuitem" className="eval-menu-auto" onClick={() => void generateQuestion()}>
+                <Icon name="sparkles" /><span className="menu-option">自动选场景</span>
+              </button>
+              {scenarios.map(scenario => (
+                <button key={scenario.id} type="button" role="menuitem" onClick={() => void generateQuestion(scenario.id)}>
+                  <span className="menu-option">{scenario.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="eval-drop" aria-hidden="true"><Icon name="upload" />松开添加附件</div>
         </form>
 
         {hasPendingRequest && <div className="eval-pending-recovery"><p>上次提交可能已创建任务，请先核对运行记录。允许新建不会取消已发出的运行。</p><div className="run-review-actions"><Button href="/runs" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm">查看运行记录</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => { sessionStorage.removeItem("evaluation-unified-pending"); setHasPendingRequest(false); setSubmitError(""); if (unsupportedPending) { setService(preferredEvaluationService(services, "mission-material")); setSource(null); setDraft(""); } }}>已核对记录，允许新建</Button></div></div>}
@@ -400,16 +588,6 @@ export function Evaluate() {
         {submitting && <p className="eval-hint" role="status">正在打开运行详情…</p>}
       </div>
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
-
-      <Dialog open={scenarioPickerOpen} onClose={() => setScenarioPickerOpen(false)} title="按场景出题"
-        description={serviceLabel} className="eval-scenario-dialog">
-        <div className="eval-scenario-options">
-          <button type="button" onClick={() => void generateQuestion()}><Icon name="sparkles" />自动选场景</button>
-          {scenarios.map(scenario => (
-            <button key={scenario.id} type="button" onClick={() => void generateQuestion(scenario.id)}>{scenario.name}</button>
-          ))}
-        </div>
-      </Dialog>
 
       <Dialog
         open={pickerOpen}
@@ -466,6 +644,25 @@ export function Evaluate() {
 
         {pages > 1 && <Pagination page={page + 1} pages={pages} total={total} pageSize={PAGE_SIZE} disabled={loading} onPageChange={(next) => setPage(next - 1)} />}
       </Dialog>
+
+      <ConfirmDialog
+        open={newConfirmOpen}
+        onClose={() => setNewConfirmOpen(false)}
+        onConfirm={() => { resetRun(); setNewConfirmOpen(false); requestAnimationFrame(() => textareaRef.current?.focus()); }}
+        title="清空当前题目并新建？"
+        description="当前输入的题目、选择的题库题目和已添加的附件都会被清空。"
+        confirmLabel="清空并新建"
+        danger
+      />
+      <ConfirmDialog
+        open={!!overwriteConfirm}
+        onClose={() => setOverwriteConfirm(null)}
+        onConfirm={() => { const pending = overwriteConfirm; setOverwriteConfirm(null); pending?.run(); }}
+        title={overwriteConfirm?.title || "替换当前题目？"}
+        description={overwriteConfirm?.description}
+        confirmLabel="替换并继续"
+        danger
+      />
     </main>
   );
 }

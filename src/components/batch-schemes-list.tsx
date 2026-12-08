@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { Button, ConfirmDialog, Dialog, EmptyState, InlineAlert, Pagination } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
+import { describeError } from "@/lib/error-message";
 import { previewSchemeCatalog } from "@/lib/batch-preview";
 import { formatDateTime } from "@/components/batch-ui";
+import { serviceLabel } from "@/lib/batch-types";
 import styles from "./batches.module.css";
 
 type SchemeConfig = { services: Record<string, number>; rsiManufacturingCount?: number; compareAlloyAlpha?: boolean; compareSynthesisAlpha?: boolean; concurrency?: Record<string, number> };
 type Scheme = { id: string; name: string; version: number; createdBy: string | null; isNightly: boolean; updatedAt: string; config: SchemeConfig };
-type Catalog = { items: Scheme[]; userId: string; canManage: boolean; canSetNightly: boolean; canRun: boolean; storageReady: boolean; nightly: { name: string; version: number } | null; nightlyEnabled: boolean | null; defaultConfig?: SchemeConfig; concurrencyCaps?: Record<string, number> | null };
+type Catalog = { items: Scheme[]; userId: string; canManage: boolean; canSetNightly: boolean; canRun: boolean; storageReady: boolean; nightly: { name: string; version: number } | null; nightlyEnabled: boolean | null; defaultConfig?: SchemeConfig; serviceLabels?: Record<string, string>; concurrencyCaps?: Record<string, number> | null };
 const serviceNames: Record<string, string> = { "mission-material": "Mission 主服务", advanced_research: "Mission 高级研究", literature: "文献检索", "literature-aircraft": "航空文献", "new-material": "新材料", "new-material-rsi": "新材料 RSI", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI" };
 const serviceOrder = Object.keys(serviceNames);
 const PAGE_SIZE = 8;
@@ -41,7 +43,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
       const value = await response.json(); if (!response.ok) throw new Error(value.error?.message || "读取配置失败");
       if (!("nightlyEnabled" in value) || !Array.isArray(value.items)) throw new Error("后端版本尚未更新，暂无法管理个人批次配置。");
       return value as Catalog;
-    }).then(value => { setCatalog(value); setError(""); }).catch(err => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "读取配置失败"); });
+    }).then(value => { setCatalog(value); setError(""); }).catch(err => { if (!controller.signal.aborted) setError(describeError(err, "读取配置失败")); });
     return () => controller.abort();
   }, [preview, refresh, retry]);
   async function confirm() {
@@ -52,7 +54,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
       const value = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(value.error?.message || "操作失败");
       setPending(null); setRetry(value => value + 1);
-    } catch (err) { setError(err instanceof Error ? err.message : "操作失败"); setPending(null); }
+    } catch (err) { setError(describeError(err, "操作失败")); setPending(null); }
     finally { setBusy(false); }
   }
   const gridItems = catalog ? catalog.items.filter(item => !item.isNightly) : [];
@@ -89,13 +91,13 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
                 <strong>{nightlyCard.name}</strong>
                 <span className={styles.schemeNightly}>夜间执行</span>
               </div>
-              <span className={styles.schemeOwner}>{nightlyCard.builtin ? "系统内置" : nightlyItem?.createdBy === catalog.userId ? "个人" : nightlyItem?.createdBy ? "其他用户" : "未知"}</span>
+              <span className={styles.schemeOwner}>{nightlyCard.builtin || nightlyItem?.name === "内置默认配置" ? "系统内置" : nightlyItem?.createdBy === catalog.userId ? "个人" : nightlyItem?.createdBy ? "其他成员" : "未知"}</span>
             </div>
             {nightlyItem ? <>
               <span className={styles.schemeMeta}>{nightlyCard.builtin ? `内置默认 · ${schemeServices(nightlyItem).length} 个服务 · 未指定方案时使用` : `v${nightlyItem.version} · ${schemeServices(nightlyItem).length} 个服务 · 更新 ${formatDateTime(nightlyItem.updatedAt)}`}</span>
               <div className={styles.schemeStats}>
                 <span className={styles.schemeStat}><b>{schemeServices(nightlyItem).length}</b><span>服务</span></span>
-                <span className={styles.schemeStat}><b>{schemeTotal(nightlyItem)}</b><span>运行次数</span></span>
+                <span className={styles.schemeStat}><b>{schemeTotal(nightlyItem)}</b><span>计划次数</span></span>
               </div>
               <div className={styles.schemeActions}>
                 <Button size="sm" variant="secondary" onClick={() => setDetail(nightlyItem)}>配置明细</Button>
@@ -125,12 +127,12 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
                   <strong>{item.name}</strong>
                   {item.isNightly && <span className={styles.schemeNightly}>夜间配置</span>}
                 </div>
-                <span className={styles.schemeOwner}>{own ? "个人" : item.createdBy ? "其他用户" : "未知"}</span>
+                <span className={styles.schemeOwner}>{own ? "个人" : item.createdBy ? "其他成员" : "未知"}</span>
               </div>
               <span className={styles.schemeMeta}>v{item.version} · {services.length} 个服务 · 更新 {formatDateTime(item.updatedAt)}</span>
               <div className={styles.schemeStats}>
                 <span className={styles.schemeStat}><b>{services.length}</b><span>服务</span></span>
-                <span className={styles.schemeStat}><b>{schemeTotal(item)}</b><span>运行次数</span></span>
+                <span className={styles.schemeStat}><b>{schemeTotal(item)}</b><span>计划次数</span></span>
               </div>
               <div className={styles.schemeActions}>
                 <Button size="sm" variant="secondary" onClick={() => setDetail(item)}>配置明细</Button>
@@ -158,7 +160,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
       open={!!detail}
       onClose={() => setDetail(null)}
       title={detail?.name || "配置明细"}
-      description={detail ? `${detail.version ? `v${detail.version}` : "内置默认"} · ${detail.version === 0 ? "系统内置" : detail.createdBy === catalog?.userId ? "个人配置" : detail.createdBy ? "其他用户配置" : "创建人未知"}${detail.updatedAt ? ` · 更新 ${formatDateTime(detail.updatedAt)}` : ""}` : undefined}
+      description={detail ? `${detail.version ? `v${detail.version}` : "内置默认"} · ${detail.version === 0 ? "系统内置" : detail.createdBy === catalog?.userId ? "个人配置" : detail.createdBy ? "其他成员配置" : "创建人未知"}${detail.updatedAt ? ` · 更新 ${formatDateTime(detail.updatedAt)}` : ""}` : undefined}
       className={styles.detailDialog}
       contentClassName={styles.detailSheet}
       footerSticky
@@ -172,7 +174,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
             <caption className="sr-only">各服务题量与并发上限</caption>
             <thead><tr><th>服务</th><th>题数</th><th>并发</th></tr></thead>
             <tbody>{schemeServices(detail).map(([key, count]) => <tr key={key}>
-              <th scope="row">{serviceNames[key] || key}{key === "alpha-combined-rsi" ? "（配比题）" : ""}</th>
+              <th scope="row">{catalog?.serviceLabels?.[key] || serviceLabel(key)}{key === "alpha-combined-rsi" ? "（配比题）" : ""}</th>
               <td>{count}</td>
               <td>{detail.config.concurrency?.[key] ?? catalog?.concurrencyCaps?.[key] ?? 5}</td>
             </tr>)}

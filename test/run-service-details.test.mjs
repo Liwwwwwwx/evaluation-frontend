@@ -73,15 +73,21 @@ test('确认表单不把服务建议预填为用户答复，只在可答复时�
 });
 
 test('产物链接拒绝脚本、凭据和HTML注入，结构化内容按文本展示', async () => {
-  const { ResultArtifacts, TurnFilesLink } = await import(loadSource('../src/components/result-artifacts.tsx'));
+  const { ResultArtifacts, TurnFilesList } = await import(loadSource('../src/components/result-artifacts.tsx'));
   const details = { artifacts: [{ name: '<script>危险</script>', url: 'https://example.com/model.glb' }, { url: 'javascript:alert(1)' }, { url: 'https://user:password@example.com/a' }], result: { message: '<img src=x onerror=alert(1)>' } };
   const renderFiles = (run, turns = []) => renderToStaticMarkup(React.createElement(ResultArtifacts, { run, turns, runId: 'test', headerHost: null },
-    [1, 2, 3].map(round => React.createElement(TurnFilesLink, { key: round, round }))));
+    [1, 2, 3].map(round => React.createElement(TurnFilesList, { key: round, round }))));
   const html = renderFiles({ details, taskId: 'task-1' });
   assert.match(html, /&lt;script&gt;危险/);
-  const legacy = renderFiles({ details }, [{ files: [{ name: '输入附件' }] }, { artifacts: [details.artifacts[0], details.artifacts[0]] }]);
-  assert.match(legacy, /本轮生成了 2 个文件/);
-  assert.doesNotMatch(legacy, /&lt;script&gt;危险|输入附件/);
+  const turns = [{ files: [{ name: '输入附件' }] }, { artifacts: [
+    { name: 'result.json', url: 'https://example.com/result.json' }, { name: 'report.pdf', url: 'https://example.com/report.pdf' },
+  ] }];
+  const legacy = renderFiles({ details }, turns);
+  assert.match(legacy, /第 3 轮生成文件/);
+  assert.match(legacy, /预览 result.json/);
+  assert.match(legacy, /预览 report.pdf/);
+  assert.match(legacy, /href="[^"]+\/turns\/3\/artifacts\/1" download="report.pdf"/);
+  assert.doesNotMatch(legacy, /本轮生成了|第 1 轮生成文件|第 2 轮生成文件|输入附件/);
   assert.match(html, /生成文件 · 1/);
   assert.doesNotMatch(html, /javascript:|password@|<script>|result-artifact-card/);
   assert.doesNotMatch(render(details), /服务产物|<img src=x/);
@@ -93,7 +99,7 @@ test('未提供快照和采集截断分别提示，合成候选来自阶段帧',
 });
 
 test('各模块正文的同一对象使用稳定的文件入口，保留外链和其他版本', async () => {
-  const { ResultArtifacts, TurnFilesLink } = await import(loadSource('../src/components/result-artifacts.tsx'));
+  const { ResultArtifacts, TurnFilesList } = await import(loadSource('../src/components/result-artifacts.tsx'));
   const { AnswerMarkdown } = await import(loadSource('../src/components/answer-markdown.tsx'));
   for (const path of ['jupyterfile-shell/moe/same-task', 'jupyterfile-science-evaluation/agent_outputs/task-1', 'materials-literature-results/agent_outputs/task-hash/file-hash']) {
     const object = `https://www.science42.tech/minio/${path}/plot.png`;
@@ -102,10 +108,11 @@ test('各模块正文的同一对象使用稳定的文件入口，保留外链�
     const run = { taskId:'task-1', details:{ artifacts:[{ name:'plot.png', url:original }] } };
     const content = `![运行图](${alias}) [原图](${original}) [另一版本](${object}?versionId=2) ![外部图](https://example.test/external.png)`;
     const html = renderToStaticMarkup(React.createElement(ResultArtifacts, { run, runId:'run-1', turns:[], headerHost:null },
-      React.createElement(AnswerMarkdown, { content }), React.createElement(TurnFilesLink, { round:1 })));
+      React.createElement(AnswerMarkdown, { content }), React.createElement(TurnFilesList, { round:1 })));
     assert.match(html, /src="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0" alt="运行图"/);
-    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0"[^>]*>原图/);
-    assert.match(html, /versionId=2"[^>]*>另一版本/);
+    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0"[^>]*class="run-file-link"[^>]*>[\s\S]*?<span>原图<\/span>/);
+    assert.match(html, /href="\/api\/evaluation\/unified\/runs\/run-1\/artifacts\/0" download="plot.png"/);
+    assert.match(html, /versionId=2"[^>]*class="run-file-link"[^>]*>[\s\S]*?<span>另一版本<\/span>/);
     assert.match(html, /src="https:\/\/example.test\/external.png"/);
     assert.doesNotMatch(html, /Signature=fixture|Signature=second/);
   }

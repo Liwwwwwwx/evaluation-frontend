@@ -4,6 +4,8 @@ import { Logo } from "@/components/logo";
 import Link from "next/link";
 import { readQuery, safeInternalPath } from "@/lib/navigation";
 
+export const metadata = { title: "登录 · Science 评测" };
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
   const next = safeInternalPath(readQuery((await searchParams).next), "/");
   return <main className="login-page">

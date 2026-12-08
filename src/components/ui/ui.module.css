@@ -189,7 +189,7 @@
 }
 
 .selectTrigger {
-  min-height: 38px;
+  min-height: 40px;
   min-width: 112px;
   max-width: 100%;
   display: inline-flex;
@@ -245,7 +245,7 @@
 
 .selectField[data-variant="bare"] .selectTrigger {
   min-width: 0;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 26px 0 10px;
   border-color: transparent;
   background: transparent;

@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-gate";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
 import { Button } from "@/components/ui";
 import type { StandardContent } from "@/components/direct-score";
+import { describeError } from "@/lib/error-message";
 import styles from "./standards-assistant.module.css";
 
 type Requirement = { id: string; requirement: string; critical: boolean; source: string };
@@ -77,7 +78,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "生成失败，请稍后重试。");
       if (!Array.isArray(data.evaluationCriteria) || !Array.isArray(data.explicitRequirements) || !Array.isArray(data.missingInformation) || typeof data.verification?.message !== "string") throw new Error("返回结果格式异常，请稍后重试。");
       setResult(data); setStep(2);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "生成失败，请稍后重试。"); }
+    } catch (reason) { setError(describeError(reason, "生成失败，请稍后重试。")); }
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void generate(question); }
@@ -95,7 +96,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       if (standardId && !existing) throw new Error("这份细则已更新，请返回题目重新打开。");
       if (existing) { setResult({ ...existing.content, model: existing.model }); setCurrentId(existing.id); setStep(2); setNotice(existing.state === "confirmed" ? "已加载该题当前确认标准。" : "已加载该题最新草稿。"); }
       else { setNotice("该题暂无保存的标准，正在生成。"); void generate(value.question); }
-    } catch (reason) { if (request === requestRef.current) setError(reason instanceof Error ? reason.message : "标准读取失败"); }
+    } catch (reason) { if (request === requestRef.current) setError(describeError(reason, "标准读取失败")); }
     finally { if (request === requestRef.current) setStorageBusy(false); }
   }
   const selectQuestionRef = useRef(selectQuestion);
@@ -118,13 +119,13 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       const data=await response.json(); if (!response.ok) throw new Error(data.error?.message || data.error || '保存失败');
       const item:Saved={id:data.id,state:'draft',question:selected.question,content:result,model:result.model || null,createdAt:new Date().toISOString()};
       setSaved(current=>[item,...current]);setCurrentId(item.id);setEditing(false);setNotice('草稿已保存，确认后才会成为当前标准。');
-    } catch(reason) { setError(reason instanceof Error ? reason.message : '保存失败'); } finally { setStorageBusy(false); }
+    } catch(reason) { setError(describeError(reason, "保存失败")); } finally { setStorageBusy(false); }
   }
   async function confirm() {
     if (!currentId || storageBusy || editing) return;
     setStorageBusy(true);setError('');
     try { const response=await fetch(`/api/evaluation/question-standards/${encodeURIComponent(currentId)}/confirm`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()},body:'{}'});const data=await response.json();if(!response.ok)throw new Error(data.error?.message || data.error || '确认失败');setSaved(current=>current.map(item=>({...item,state:item.id===currentId?'confirmed':item.state==='confirmed'?'superseded':item.state})));setNotice(selected && isMoeQuestion(selected) ? '评分细则已生效，下次专项测评将使用这份细则。' : '已确认该题标准，不会自动用于实际评分。'); }
-    catch(reason){setError(reason instanceof Error?reason.message:'确认失败');}finally{setStorageBusy(false);}
+    catch(reason){setError(describeError(reason, "确认失败"));}finally{setStorageBusy(false);}
   }
   function exportMarkdown() {
     if (!result) return;
@@ -149,7 +150,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       </div>}
       <div className={styles.contentScroll} ref={scrollRef}>
         <section className={styles.inputSheet}>
-          <div className={styles.sheetHead}><div><h2>题目</h2><p>用于生成测评标准的题目原文</p></div><Button type="button" variant="secondary" size="sm" disabled={busy || storageBusy} onClick={() => setPickerOpen(true)}>从题库选择</Button></div>
+          <div className={styles.sheetHead}><div><h2>题目</h2><p>用于生成测评标准的题目原文</p></div><Button type="button" variant="secondary" disabled={busy || storageBusy} onClick={() => setPickerOpen(true)}>从题库选择</Button></div>
           {selected && <p className={styles.selectedMeta}>已选择题库题目 · 版本 {selected.datasetVersion}</p>}
           <textarea ref={inputRef} className={styles.questionInput} aria-label="题目" value={question} onChange={event => { setQuestion(event.target.value);setSelected(null);setSaved([]);setCurrentId(null);setResult(null);setNotice(''); }} disabled={busy || storageBusy} maxLength={4000} rows={5} placeholder="输入题目，或从题库选择。例如：比较两种铝合金用于无人机支架的适用性，并说明选择依据。" />
           <p className={styles.hint}>生成结果先作为可审阅草稿展示，不会自动用于实际评分。</p>
@@ -158,8 +159,8 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       <div className={styles.bottomBar}>
         <span className={styles.counter}>{question.length} / 4000</span>
         <div className={styles.footActions}>
-          <Button type="button" variant="ghost" size="sm" disabled={busy || storageBusy || (!question && !result && !error)} onClick={reset}>清空</Button>
-          <Button type="submit" variant="primary" size="sm" loading={busy} disabled={storageBusy}>{busy ? "正在生成" : "生成标准"}</Button>
+          <Button type="button" variant="ghost" disabled={busy || storageBusy || (!question && !result && !error)} onClick={reset}>清空</Button>
+          <Button type="submit" variant="primary" loading={busy} disabled={storageBusy}>{busy ? "正在生成" : "生成标准"}</Button>
         </div>
       </div>
     </form> : <div className={styles.stepShell}>
@@ -213,17 +214,17 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
             </label>}
           </div>
           <div className={styles.footActions}>
-            <Button type="button" variant="secondary" size="sm" disabled={busy || storageBusy} onClick={() => goStep(1)}>上一步</Button>
-            {selected && <Button type="button" variant="ghost" size="sm" disabled={storageBusy} onClick={() => { if (!editing) setCurrentId(null); setEditing(value => !value); }}>{editing ? "完成编辑" : "编辑标准"}</Button>}
-            {selected && <Button type="button" variant="ghost" size="sm" disabled={storageBusy} onClick={save}>保存草稿</Button>}
-            {currentId && saved.find(item => item.id === currentId)?.state === "draft" && <Button type="button" variant="ghost" size="sm" disabled={storageBusy || editing} onClick={confirm}>确认标准</Button>}
-            <Button type="button" variant="ghost" size="sm" onClick={exportMarkdown}>导出 Markdown</Button>
-            <Button type="button" variant="primary" size="sm" disabled={busy || storageBusy || editing} onClick={() => { const problem = onUseForScore(question, result); setError(problem); }}>用此标准评分</Button>
+            <Button type="button" variant="secondary" disabled={busy || storageBusy} onClick={() => goStep(1)}>上一步</Button>
+            {selected && <Button type="button" variant="ghost" disabled={storageBusy} onClick={() => { if (!editing) setCurrentId(null); setEditing(value => !value); }}>{editing ? "完成编辑" : "编辑标准"}</Button>}
+            {selected && <Button type="button" variant="ghost" disabled={storageBusy} onClick={save}>保存草稿</Button>}
+            {currentId && saved.find(item => item.id === currentId)?.state === "draft" && <Button type="button" variant="ghost" disabled={storageBusy || editing} onClick={confirm}>确认标准</Button>}
+            <Button type="button" variant="ghost" onClick={exportMarkdown}>导出 Markdown</Button>
+            <Button type="button" variant="primary" disabled={busy || storageBusy || editing} onClick={() => { const problem = onUseForScore(question, result); setError(problem); }}>用此标准评分</Button>
           </div>
         </div>
       </> : <div className={styles.emptyStep}>
         <p className={styles.muted}>还没有生成标准，请先返回上一步输入题目。</p>
-        <Button type="button" variant="secondary" size="sm" onClick={() => goStep(1)}>返回输入题目</Button>
+        <Button type="button" variant="secondary" onClick={() => goStep(1)}>返回输入题目</Button>
       </div>}
     </div>}
     <StandardsQuestionPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={selectQuestion} />

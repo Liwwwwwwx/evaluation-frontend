@@ -51,6 +51,57 @@ test('过程步骤按 text_offset 穿插，同一位置的步骤合并成一个�
   assert.equal((html.match(/class="conversation-steps"/g) || []).length, 1);
 });
 
+test('重复步骤逐条展示，不合并次数，失败前缀不重复', () => {
+  const html = render([
+    { type: 'display.process.step', event_id: 'retry-1', title: '执行命令', status: 'failed', detail: '失败：无输出信息', metrics: [{ label: '耗时', value: 659, unit: 'ms' }] },
+    { type: 'display.process.step', event_id: 'retry-2', title: '执行命令', status: 'failed', detail: '失败：无输出信息', metrics: [{ label: '耗时', value: 659, unit: 'ms' }] },
+  ]);
+  assert.equal((html.match(/class="conversation-step tone-failed"/g) || []).length, 2);
+  assert.equal((html.match(/执行命令/g) || []).length, 2);
+  assert.equal((html.match(/class="conversation-step-metrics"/g) || []).length, 2);
+  assert.doesNotMatch(html, /<div class="conversation-step-metrics"/);
+  assert.match(html, /执行过程 · 2 步/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /class="conversation-steps-body" hidden=""/);
+  assert.match(html, /conversation-steps-state tone-failed">失败</);
+  assert.doesNotMatch(html, /×\s*2|共执行/);
+  assert.doesNotMatch(html, /失败：/);
+});
+
+test('一组步骤只有部分失败时标记部分失败', () => {
+  const html = render([
+    { type: 'display.process.step', event_id: 'failed', title: '执行命令', status: 'failed', detail: '失败：无输出信息' },
+    { type: 'display.process.step', event_id: 'success', title: '执行命令', status: 'success' },
+  ]);
+  assert.match(html, /conversation-steps-state tone-failed">部分失败</);
+  assert.doesNotMatch(html, /conversation-steps-state tone-failed">失败</);
+});
+
+test('运行中的执行过程默认展开，结束后折叠', () => {
+  const running = render([{ type: 'display.process.step', event_id: 'running', title: '执行命令', status: 'running' }], { streaming: true });
+  assert.match(running, /aria-expanded="true"/);
+  assert.doesNotMatch(running, /class="conversation-steps-body" hidden=""/);
+  const completedDuringRun = render([{ type: 'display.process.step', event_id: 'done-live', title: '执行命令', status: 'success' }], { streaming: true });
+  assert.match(completedDuringRun, /aria-expanded="true"/);
+  const done = render([{ type: 'display.process.step', event_id: 'done', title: '执行命令', status: 'success' }], { streaming: false });
+  assert.match(done, /aria-expanded="false"/);
+  assert.match(done, /class="conversation-steps-body" hidden=""/);
+});
+
+test('文件链接收成下载短链，普通链接保持正文链接', () => {
+  const html = render([], { content: '交付：[正立方体.stl](https://www.science42.tech/minio/jupyterfile-science-evaluation/agent_outputs/a.stl?X-Amz-Signature=abc)\n\n参考：[公开说明](https://example.com/doc)' });
+  assert.match(html, /class="run-file-link"/);
+  assert.match(html, /<span>正立方体\.stl<\/span>/);
+  assert.match(html, /href="https:\/\/example\.com\/doc"/);
+});
+
+test('长步骤详情保留键盘可展开入口', () => {
+  const html = render([{ type: 'display.process.step', event_id: 'long', title: '执行命令', status: 'failed', detail: '失败：' + 'x'.repeat(100) }], { streaming: false });
+  assert.match(html, /class="conversation-step-detail-toggle"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /class="conversation-step-detail" hidden=""/);
+});
+
 test('未知JSON不混入正文，HTML不执行，围栏风险按原文展示', () => {
   const html = render([{ type: 'unrecognized', password: '不得渲染', value: '原始JSON' }, { type: 'display.final_answer', event_id: 'f', phase: 'end', fence_risk: true, content: '<script>alert(1)</script>' }]);
   assert.doesNotMatch(html, /不得渲染|原始JSON|<script>/); assert.match(html, /&lt;script&gt;/);

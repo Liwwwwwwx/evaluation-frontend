@@ -1,32 +1,33 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Dialog, InlineAlert, Input, ToastStack, useToasts } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
+import { serviceLabel } from "@/lib/batch-types";
+import { isEvaluationService } from "@/lib/evaluation-services";
+import { appendFrom } from "@/lib/navigation";
 import styles from "./batch-scheme-panel.module.css";
 
 type NumberInput = number | "";
 type Config = { services: Record<string, NumberInput>; rsiManufacturingCount?: NumberInput; compareAlloyAlpha: boolean; compareSynthesisAlpha?: boolean; includeNewMaterial?: boolean; concurrency?: Record<string, NumberInput> };
 type Scheme = { id: string; name: string; version: number; isNightly: boolean; createdBy?: string | null; updatedBy?: string; updatedAt?: string; config: Config };
-type Catalog = { userId: string; storageReady: boolean; canManage: boolean; canSetNightly: boolean; canRun: boolean; defaultConfig: Config; enabledServices?: string[]; concurrencyCaps?: Record<string, number> | null; items: Scheme[] };
+type Catalog = { userId: string; storageReady: boolean; canManage: boolean; canSetNightly: boolean; canRun: boolean; defaultConfig: Config; enabledServices?: string[]; serviceLabels?: Record<string, string>; concurrencyCaps?: Record<string, number> | null; items: Scheme[] };
 type Pending = { key: string; config: Config; schemeId: string | null; schemeVersion: number | null };
 type Mode = "launch" | "edit";
 const BASE = "/api/evaluation/unified/batch-schemes";
 const PENDING = "evaluation-manual-batch-pending";
-const SERVICES: [string, string][] = [["mission-material", "Mission 主服务"], ["advanced_research", "Mission 高级研究"], ["literature", "文献检索"], ["literature-aircraft", "航空文献"], ["alpha-rsi", "材料配比 RSI"], ["alpha-combined-rsi", "配比+制备 RSI"], ["new-material", "新材料"], ["new-material-rsi", "新材料 RSI"]];
-const DEFAULT_CAPS: Record<string, number> = { "mission-material": 5, advanced_research: 5, literature: 5, "literature-aircraft": 1, "new-material": 5, "new-material-rsi": 5, "alpha-rsi": 5, "alpha-combined-rsi": 5 };
-
-function capsOf(catalog: Catalog | null) { return { ...DEFAULT_CAPS, ...(catalog?.concurrencyCaps || {}) }; }
+function capsOf(catalog: Catalog | null): Record<string, number> { return { "literature-aircraft": 1, ...catalog?.concurrencyCaps }; }
 function numberInput(value: string): NumberInput { return value === "" ? "" : Number(value); }
 function countOf(value: NumberInput | undefined) { return Number(value) || 0; }
-function totalOf(config: Config) { return SERVICES.reduce((sum, [key]) => sum + countOf(config.services[key]), 0) + countOf(config.rsiManufacturingCount); }
+function totalOf(config: Config) { return Object.entries(config.services).reduce((sum, [key, amount]) => sum + (isEvaluationService(key) ? countOf(amount) : 0), 0) + countOf(config.rsiManufacturingCount); }
 function enabledService(config: Config, key: string) { return countOf(config.services[key]) > 0 || (key === "alpha-combined-rsi" && countOf(config.rsiManufacturingCount) > 0); }
 function normalizeConfig(input: Config, defaults: Config): Config {
   const raw = input as { services?: Record<string, unknown>; rsiManufacturingCount?: NumberInput; includeNewMaterial?: boolean; concurrency?: Record<string, NumberInput> };
   const services: Record<string, NumberInput> = {};
-  for (const [key] of SERVICES) {
-    if (["new-material-rsi", "advanced_research"].includes(key) && !Object.hasOwn(defaults.services, key)) continue;
+  for (const key of new Set([...Object.keys(defaults.services), ...Object.keys(raw.services || {})])) {
+    if (!isEvaluationService(key)) continue;
     const value = raw.services?.[key];
     services[key] = key === "new-material" && !raw.includeNewMaterial ? 0 : value && typeof value === "object"
       ? countOf((value as { aviation?: NumberInput }).aviation) + countOf((value as { synthesis?: NumberInput }).synthesis)
@@ -34,8 +35,12 @@ function normalizeConfig(input: Config, defaults: Config): Config {
   }
   return { services, rsiManufacturingCount: raw.rsiManufacturingCount ?? 0, compareAlloyAlpha: false, compareSynthesisAlpha: false, ...(raw.includeNewMaterial ? { includeNewMaterial: true } : {}), concurrency: raw.concurrency };
 }
+function effectiveConcurrency(config: Config, caps: Record<string, number>, key: string) {
+  const cap = caps[key] ?? 5;
+  return Math.min(countOf(config.concurrency?.[key]) || cap, cap);
+}
 function withConcurrency(config: Config, caps: Record<string, number>): Config {
-  return { ...config, concurrency: Object.fromEntries(Object.keys(config.services).map(key => [key, config.concurrency?.[key] ?? caps[key]])) };
+  return { ...config, concurrency: Object.fromEntries(Object.keys(config.services).map(key => [key, effectiveConcurrency(config, caps, key)])) };
 }
 
 async function api(path: string, body?: unknown, key?: string) {
@@ -52,7 +57,7 @@ function updatedLabel(value: string | undefined) {
   return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(date).replace(/\//g, "-");
 }
 
-export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAction = "launch", initialSchemeId = "" }: { open: boolean; onClose: () => void; onStarted: () => void; onSaved?: () => void; initialAction?: "create" | "edit" | "editDefault" | "launch"; initialSchemeId?: string }) {
+export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "launch", initialSchemeId = "" }: { open: boolean; onClose: () => void; onSaved?: () => void; initialAction?: "create" | "edit" | "editDefault" | "launch"; initialSchemeId?: string }) {
   const router = useRouter();
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -63,6 +68,7 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
   const [name, setName] = useState("");
   const [nightly, setNightly] = useState(false);
   const [nightlyCreate, setNightlyCreate] = useState(false);
+  const [fromLaunch, setFromLaunch] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -70,7 +76,7 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    setCatalog(null); setError(""); setMode("launch"); setEditTarget(null); setNightlyCreate(initialAction === "editDefault");
+    setCatalog(null); setError(""); setMode("launch"); setEditTarget(null); setFromLaunch(false); setNightlyCreate(initialAction === "editDefault");
     api(BASE).then((value: Catalog) => {
       if (!alive) return;
       if (!("nightlyEnabled" in value) || !Array.isArray(value.items)) throw new Error("后端版本尚未更新，暂无法管理个人批次配置。");
@@ -81,12 +87,12 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
       setSelected(current?.id || "");
       const base = normalizeConfig(editDefault || initialAction === "create" ? value.defaultConfig : current?.config || value.defaultConfig, value.defaultConfig);
       setConfig(structuredClone(initialAction === "launch" ? base : withConcurrency(base, capsOf(value))));
-      setName(editDefault ? "内置默认配置" : initialAction === "create" ? "" : current?.name || ""); setNightly(Boolean(!editDefault && current?.isNightly));
+      setName(editDefault ? "内置默认配置" : initialAction === "create" ? "" : current?.name || ""); setNightly(initialAction === "create" ? false : Boolean(!editDefault && current?.isNightly));
       if (editDefault) { setMode("edit"); setEditTarget(null); }
       if (initialAction === "create") { setMode("edit"); setEditTarget(null); }
       if (initialAction === "edit" && current) { setMode("edit"); setEditTarget(current); }
       try { const saved = sessionStorage.getItem(`${PENDING}:${value.userId}`); setPending(saved ? JSON.parse(saved) as Pending : null); } catch { setPending(null); }
-    }).catch(err => { if (alive) setError(err.message); });
+    }).catch(err => { if (alive) setError(describeError(err, "无法读取批次配置。")); });
     return () => { alive = false; };
   }, [open, initialAction, initialSchemeId]);
 
@@ -99,13 +105,14 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
 
   function startNew() {
     if (!catalog) return;
-    setEditTarget(null); setName(""); setNightly(false); setNightlyCreate(false);
+    setFromLaunch(true); setEditTarget(null); setName(""); setNightly(false); setNightlyCreate(false);
     setConfig(structuredClone(withConcurrency(normalizeConfig(catalog.defaultConfig, catalog.defaultConfig), capsOf(catalog))));
     setMode("edit"); setError("");
   }
 
   function startEdit() {
     if (!catalog) return;
+    setFromLaunch(true);
     const item = selected ? catalog.items.find(value => value.id === selected) : null;
     if (!item) { startNew(); return; }
     const editable = item.createdBy === catalog.userId;
@@ -117,7 +124,8 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
   }
 
   function backToLaunch() {
-    if (!catalog || !config) { setMode("launch"); return; }
+    if (!catalog || !config) { setMode("launch"); setFromLaunch(false); return; }
+    setFromLaunch(false);
     const item = selected ? catalog.items.find(value => value.id === selected) : null;
     setConfig(structuredClone(normalizeConfig(item?.config || catalog.defaultConfig, catalog.defaultConfig)));
     setName(item?.name || ""); setNightly(Boolean(item?.isNightly)); setNightlyCreate(false);
@@ -146,7 +154,7 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
         name,
         version: editTarget?.version || 0,
         isNightly: nightlyCreate,
-        config,
+        config: withConcurrency(config, capsOf(catalog)),
       });
       const updated = await api(BASE) as Catalog;
       setCatalog(updated); setSelected(result.item.id); setConfig(structuredClone(normalizeConfig(result.item.config, updated.defaultConfig)));
@@ -154,7 +162,7 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
       pushToast("success", result.item.isNightly ? "配置已保存为夜间配置" : "配置已保存");
       onSaved?.();
       onClose();
-    } catch (err) { pushToast("error", err instanceof Error ? err.message : "保存失败"); } finally { setBusy(false); }
+    } catch (err) { pushToast("error", describeError(err, "保存失败")); } finally { setBusy(false); }
   }
 
   async function run() {
@@ -167,11 +175,12 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
     try {
       const result = await api(`${BASE}/run`, { config: request.config, schemeId: request.schemeId, schemeVersion: request.schemeVersion }, request.key);
       if (typeof result.batchId !== "string" || !result.batchId) throw new Error("发起结果不完整，请使用原请求重试。");
-      sessionStorage.removeItem(pendingKey); setPending(null); onStarted(); router.push(`/batches/${encodeURIComponent(result.batchId)}`);
+      sessionStorage.removeItem(pendingKey); setPending(null); onClose();
+      router.push(appendFrom(`/batches/${encodeURIComponent(result.batchId)}`, "/batches?tab=batches"));
     } catch (err) {
       const status = (err as { status?: number }).status;
       if (status && status >= 400 && status < 500) { sessionStorage.removeItem(pendingKey); setPending(null); }
-      setError(err instanceof Error ? err.message : "发起状态未知，请使用原请求重试。");
+      setError(describeError(err, "发起状态未知，请使用原请求重试。"));
     } finally { setBusy(false); }
   }
 
@@ -180,18 +189,21 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
   const commonMaterialCount = config ? Math.min(countOf(config.services["new-material"]), countOf(config.services["new-material-rsi"])) : 0;
   const generated = total - commonCount - commonMaterialCount;
   const overServiceLimit = !!config && countOf(config.services["alpha-combined-rsi"]) + countOf(config.rsiManufacturingCount) > 100;
-  const overLimit = total > 320 || overServiceLimit;
-  const incompleteServices = config ? SERVICES.some(([key]) => config.services[key] === "") || config.rsiManufacturingCount === "" : false;
+  const overLimit = total > 400 || overServiceLimit;
+  const incompleteServices = config ? Object.values(config.services).includes("") || config.rsiManufacturingCount === "" : false;
   const invalidManufacturing = !!config && config.rsiManufacturingCount !== "" && (!Number.isInteger(config.rsiManufacturingCount ?? 0) || countOf(config.rsiManufacturingCount) < 0 || countOf(config.rsiManufacturingCount) > 100);
   const incompleteConcurrency = config ? Object.values(config.concurrency || {}).some(value => value === "" || value === 0) : false;
   const incompleteFields = incompleteServices || incompleteConcurrency || invalidManufacturing;
   const caps = capsOf(catalog);
   const selectedScheme = catalog?.items.find(item => item.id === selected) || null;
   const canEditSelected = !selectedScheme || selectedScheme.createdBy === catalog?.userId;
-  const summary = config && !incompleteServices ? `预计生成 ${generated} 道题 · ${total} 次运行（每批最多 320 次）` : "";
+  const summary = config && !incompleteServices ? `预计生成 ${generated} 道题 · ${total} 次运行（每批最多 400 次）` : "";
   const launch = mode === "launch";
   const isAvailable = (key: string) => catalog?.enabledServices?.includes(key) ?? !["new-material", "new-material-rsi", "advanced_research"].includes(key);
-  const unavailable = config ? SERVICES.filter(([key]) => enabledService(config, key) && !isAvailable(key)).map(([, label]) => label) : [];
+  const serviceKeys = [...new Set([...Object.keys(catalog?.defaultConfig.services || {}), ...(catalog?.enabledServices || []), ...Object.keys(config?.services || {})])].filter(isEvaluationService);
+  const labelOf = (key: string) => catalog?.serviceLabels?.[key] || serviceLabel(key);
+  const selectedServices = config ? serviceKeys.filter(key => enabledService(config, key)) : [];
+  const unavailable = selectedServices.filter(key => !isAvailable(key)).map(labelOf);
 
   return <Dialog
     open={open}
@@ -208,7 +220,7 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
       {selectedScheme && catalog?.canManage && <Button variant="secondary" disabled={busy} onClick={startEdit}>{canEditSelected ? "编辑配置" : "另存为新配置"}</Button>}
       <Button variant="primary" disabled={busy || !catalog?.canRun || overLimit || incompleteFields || !config || (!pending && (!total || unavailable.length > 0))} loading={busy} onClick={run}>{pending ? "查询或重试原批次" : "发起批次"}</Button>
     </> : <>
-      <Button variant="secondary" disabled={busy} onClick={backToLaunch}>返回发起</Button>
+      <Button variant="secondary" disabled={busy} onClick={fromLaunch ? backToLaunch : onClose}>{fromLaunch ? "返回发起" : "取消"}</Button>
       <Button variant="primary" disabled={busy || !name.trim() || overLimit || incompleteFields || !total} loading={busy} onClick={save}>保存配置</Button>
     </>}
   >
@@ -228,15 +240,15 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
         </button>)}
       </div>
       <div className={styles.launchSummary}>
-        <span>服务：{SERVICES.filter(([key]) => enabledService(config, key)).length} 个 · 运行 {total} 次</span>
-        {config.concurrency && <span>并发：{SERVICES.filter(([key]) => enabledService(config, key)).map(([key, label]) => `${label} ${config.concurrency?.[key] ?? caps[key]}`).join(" · ")}</span>}
+        <span>服务：{selectedServices.length} 个 · 运行 {total} 次</span>
+        {config.concurrency && <span>并发：{selectedServices.map(key => `${labelOf(key)} ${effectiveConcurrency(config, caps, key)}`).join(" · ")}</span>}
       </div>
       <p className={styles.pairHint}>共同配比题 {commonCount} 道 · 1109 制备专项 {countOf(config.rsiManufacturingCount)} 道。两服务配比题量不同时，多余题目只由题量较多的服务执行。</p>
       {commonMaterialCount > 0 && <p className={styles.pairHint}>新材料与新材料 RSI 共用 {commonMaterialCount} 道结构题，两边分别执行。</p>}
       {countOf(config.rsiManufacturingCount) > 0 && <p className={styles.pairHint}>1109 服务汇总包含配比题和制备专项，请按题型查看运行记录。</p>}
       {selectedScheme && !enabledService(config, "alpha-combined-rsi") && <InlineAlert tone="warning">该配置未为配比+制备 RSI 设置题量；需要测评时请编辑配置。</InlineAlert>}
       {unavailable.length > 0 && !pending && <InlineAlert tone="warning">{unavailable.join("、")}未启用。请调整所选配置的题量，或在测评服务页启用。</InlineAlert>}
-      {total > 320 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 320 次上限，请减少题量。</InlineAlert>}
+      {total > 400 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 400 次上限，请减少题量。</InlineAlert>}
       {overServiceLimit && <InlineAlert tone="danger">1109 的配比题和制备专项合计不能超过 100 道。</InlineAlert>}
       {pending && <InlineAlert tone="warning">上次发起结果尚未确认；重试会使用原配置和原请求，不会重新创建批次。</InlineAlert>}
     </> : <>
@@ -254,11 +266,15 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
           <table>
             <caption className="sr-only">各服务使用题量与并发上限</caption>
             <thead><tr><th>服务</th><th>题数</th><th>并发</th></tr></thead>
-            <tbody>{SERVICES.filter(([key]) => Object.hasOwn(config.services, key)).map(([key, label]) => <tr key={key}>
+            <tbody>{serviceKeys.map(key => {
+              const label = labelOf(key);
+              const cap = caps[key] ?? 5;
+              return <tr key={key}>
               <th scope="row">{label}{key === "alpha-combined-rsi" && "（配比题）"}{!isAvailable(key) && "（未启用）"}</th>
-              <td><input className={styles.numInput} aria-label={`${label} 题数`} aria-invalid={config.services[key] === ""} type="number" min={0} max={100} value={String(config.services[key])} onChange={(event) => setCount(key, numberInput(event.target.value))} /></td>
-              <td><input className={styles.numInput} aria-label={`${label} 并发上限`} aria-invalid={config.concurrency?.[key] === "" || config.concurrency?.[key] === 0} title={`该批次内 ${label} 同时执行的运行数上限（1–${caps[key]}）`} type="number" min={1} max={caps[key]} value={String(config.concurrency?.[key] ?? caps[key])} onChange={(event) => setConcurrency(key, numberInput(event.target.value))} /></td>
-            </tr>)}
+              <td><input className={styles.numInput} aria-label={`${label} 题数`} aria-invalid={config.services[key] === ""} type="number" min={0} max={100} value={config.services[key] ?? 0} onChange={(event) => setCount(key, numberInput(event.target.value))} /></td>
+              <td><input className={styles.numInput} aria-label={`${label} 并发上限`} aria-invalid={config.concurrency?.[key] === "" || config.concurrency?.[key] === 0} title={`该批次内 ${label} 同时执行的运行数上限（1–${cap}）`} type="number" min={1} max={cap} value={config.concurrency?.[key] ?? cap} onChange={(event) => setConcurrency(key, numberInput(event.target.value))} /></td>
+              </tr>;
+            })}
               <tr><th scope="row">配比+制备 RSI（制备专项）</th><td><input className={styles.numInput} aria-label="配比+制备 RSI 制备专项题数" aria-invalid={config.rsiManufacturingCount === "" || invalidManufacturing} type="number" min={0} max={100} value={String(config.rsiManufacturingCount ?? 0)} onChange={(event) => setConfig(current => current && ({ ...current, rsiManufacturingCount: numberInput(event.target.value) }))} /></td><td>与 1109 共用</td></tr>
             </tbody>
           </table>
@@ -272,7 +288,7 @@ export function BatchSchemePanel({ open, onClose, onStarted, onSaved, initialAct
       </section>
       <p className={styles.editorSummary}>{summary}</p>
       {selectedScheme && !enabledService(config, "alpha-combined-rsi") && <InlineAlert tone="warning">该配置未为配比+制备 RSI 设置题量；需要测评时请编辑配置。</InlineAlert>}
-      {total > 320 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 320 次上限，请减少题量。</InlineAlert>}
+      {total > 400 && <InlineAlert tone="danger">总运行次数 {total} 超过每批 400 次上限，请减少题量。</InlineAlert>}
       {overServiceLimit && <InlineAlert tone="danger">1109 的配比题和制备专项合计不能超过 100 道。</InlineAlert>}
     </>)}
     </div>

@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { BackLink, Button, EmptyState, InlineAlert, Input, Select, Textarea } from "@/components/ui";
 import { clearMoeImportDraft, moeImportNoticeKey, readMoeImportDraft, type ExtractedCase, type MoeImportDraft } from "@/lib/moe-import-draft";
 import { createRequestKey } from "@/lib/request-key";
+import { describeError } from "@/lib/error-message";
 import styles from "./moe-workspace.module.css";
 
 const api = "/api/evaluation/unified/moe";
-const explainError = (error: unknown) => error instanceof Error ? error.message : "请求失败，请稍后重试";
+const explainError = (error: unknown) => describeError(error, "请求失败，请稍后重试");
 
 async function importDocument<T>(body: unknown): Promise<T> {
   const response = await fetch(`${api}/import-document`, {

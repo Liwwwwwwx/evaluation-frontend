@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, InlineAlert } from "@/components/ui";
 import { parseServiceWorkbook } from "@/lib/service-workbook";
@@ -47,7 +48,7 @@ export function ServiceWorkbookImport({ version, onClose, onImport, onRefresh }:
       }
       if (!Array.isArray(data.items) || !Array.isArray(data.errors) || !Array.isArray(data.changes)) throw new Error("预览结果格式异常");
       if (!abort.signal.aborted) setPreview(data);
-    } catch (reason) { if (!abort.signal.aborted) setError(reason instanceof Error ? reason.message : "读取 Excel 失败"); }
+    } catch (reason) { if (!abort.signal.aborted) setError(describeError(reason, "读取 Excel 失败")); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
   async function confirm() {
@@ -55,7 +56,7 @@ export function ServiceWorkbookImport({ version, onClose, onImport, onRefresh }:
     setSaving(true); setError("");
     try { await onImport(preview.items, preview.version); onClose(); }
     catch (reason) {
-      setError(reason instanceof Error ? reason.message : "保存失败，请重试");
+      setError(describeError(reason, "保存失败，请重试"));
       setPreview(null);
       await onRefresh().catch(() => {});
     } finally { setSaving(false); }

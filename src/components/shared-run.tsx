@@ -44,8 +44,8 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
               {result.sections.map((section, index) => <section key={index} className={`conversation-final ${styles.output}`} aria-label={section.title}>
                 <h3>{section.title}</h3><AnswerMarkdown content={section.content} readOnlyShare />
               </section>)}
-              <TurnFilesList round={1} />
             </div>
+            <TurnFilesList round={1} />
             {result.truncated && <p className="run-score-note">当前分享只包含部分回答。</p>}
           </section>
           {turns.map((turn, index) => <section key={turn.id} className={styles.turn} aria-label={`第 ${index + 2} 轮`}>
@@ -54,8 +54,8 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
               <div className="run-answer-head"><strong>{service}</strong><span>回答</span></div>
               <div className="run-answer conversation-answer">
                 <AnswerMarkdown content={turn.answer} readOnlyShare />
-                <TurnFilesList round={index + 2} />
               </div>
+              <TurnFilesList round={index + 2} />
             </div>
           </section>)}
         </ResultArtifacts>

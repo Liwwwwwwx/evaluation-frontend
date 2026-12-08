@@ -35,11 +35,18 @@ export function Dialog({ open, onClose, title, description, children, footer, fo
       node.showModal();
     } else if (!open && node.open) {
       node.close();
+      requestAnimationFrame(() => {
+        if (!document.querySelector("dialog[open]")) restore.current?.focus();
+      });
     }
   }, [open]);
 
   useEffect(() => () => {
-    if (dialog.current?.open) dialog.current.close();
+    const node = dialog.current;
+    if (node?.open) node.close();
+    requestAnimationFrame(() => {
+      if (!document.querySelector("dialog[open]")) restore.current?.focus();
+    });
   }, []);
 
   return <dialog

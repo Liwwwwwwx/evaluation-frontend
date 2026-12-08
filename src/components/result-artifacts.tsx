@@ -2,7 +2,8 @@
 
 /* eslint-disable @next/next/no-img-element -- 登录校验的同源产物直接读取，保留GIF动图及原始比例。 */
 
-import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { describeError } from "@/lib/error-message";
+import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RunActionIcon } from "@/components/ui/icons";
 import { AnswerMarkdown } from "@/components/answer-markdown";
@@ -11,6 +12,7 @@ import { ArtifactStlPreview } from "@/components/artifact-stl-preview";
 import { parsePreviewTable } from "@/lib/artifact-preview";
 import { Button, Dialog } from "@/components/ui";
 import { record, safeHttpUrl, text } from "@/lib/structured-results";
+import styles from "./result-artifact-list.module.css";
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
 const TEXT_EXTENSIONS = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "tsv", "cif", "py", "js", "jsx", "ts", "tsx", "html", "css", "scss", "xml", "yaml", "yml", "sh", "sql", "toml", "ini", "c", "cpp", "h", "hpp", "m", "r", "jl", "f90", "lean"];
@@ -66,7 +68,7 @@ function FilePreview({ src, extension, title, readOnlyShare = false }: { src: st
         } finally { await reader.cancel().catch(() => {}); }
         const data = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
         if (!controller.signal.aborted) { setContent(data); setMediaType(mime); }
-      } catch (err) { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "文件读取失败。"); }
+      } catch (err) { if (!controller.signal.aborted) setError(describeError(err, "文件读取失败。")); }
     }
     void load();
     return () => controller.abort();
@@ -140,35 +142,28 @@ function sharedFileEntries(values: SharedArtifact[], prefix: string): ReturnType
 }
 
 type Group = { round: number; files: ReturnType<typeof fileEntries> };
-const FilesContext = createContext<{ groups: Group[]; open: (group: Group) => void; preview: (src: string) => void } | null>(null);
-
-export function TurnFilesLink({ round }: { round: number }) {
-  const context = useContext(FilesContext);
-  const group = context?.groups.find(item => item.round === round);
-  if (!context || !group) return null;
-  const label = group.files.length === 1 ? group.files[0].title : `本轮生成了 ${group.files.length} 个文件`;
-  return <button type="button" className="run-turn-files" aria-haspopup="dialog" onClick={() => context.open(group)}>
-    <RunActionIcon action="files" /><span title={label}>{label}</span><span aria-hidden="true">›</span>
-  </button>;
-}
+const FilesContext = createContext<{ groups: Group[]; preview: (src: string) => void } | null>(null);
 
 export function TurnFilesList({ round }: { round: number }) {
   const context = useContext(FilesContext);
   const group = context?.groups.find(item => item.round === round);
   if (!group || !context) return null;
-  return <ul className="run-turn-file-list" aria-label={`第 ${round} 轮生成文件`}>
-    {group.files.map(file => <li className="run-turn-file" key={file.src}>
-      <button type="button" className="run-file-row run-turn-file-preview" aria-haspopup="dialog"
-        aria-label={`预览 ${file.title}`} onClick={() => context.preview(file.src)}>
-        <span className="run-turn-file-icon"><RunActionIcon action="details" /></span>
-        <span className="result-artifact-body">
-          <strong title={file.title}>{file.title}</strong>
-          <span>{[file.extension.toUpperCase() || "文件", file.size].filter(Boolean).join(" · ")}</span>
-        </span>
-      </button>
-      <a className="run-turn-file-download" href={file.src} download={file.title}
-        title={`下载 ${file.title}`} aria-label={`下载 ${file.title}`}><RunActionIcon action="export" /></a>
-    </li>)}
+  return <ul className={`run-turn-file-list ${styles.list}`} role="list" aria-label={`第 ${round} 轮生成文件`}>
+    {group.files.map(file => {
+      const metadata = [file.extension.toUpperCase(), file.size].filter(Boolean).join(" · ");
+      return <li className={styles.item} key={file.src}>
+        <button type="button" className={styles.preview} aria-haspopup="dialog"
+          aria-label={`预览 ${file.title}`} onClick={() => context.preview(file.src)}>
+          <span className={styles.icon}><RunActionIcon action="details" /></span>
+          <span className={styles.label}>
+            <strong title={file.title}>{file.title}</strong>
+            {metadata && <small>{metadata}</small>}
+          </span>
+        </button>
+        <a className={styles.download} href={file.src} download={file.title}
+          title={`下载 ${file.title}`} aria-label={`下载 ${file.title}`}><RunActionIcon action="export" /></a>
+      </li>;
+    })}
   </ul>;
 }
 
@@ -192,38 +187,26 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children, share
   for (const file of valid) {
     if (file.storageIdentity && !artifactLinks.has(file.storageIdentity)) artifactLinks.set(file.storageIdentity, file.src);
   }
-  const [drawerRound, setDrawerRound] = useState<number | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeSrc, setActiveSrc] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
   const position = valid.findIndex(file => file.src === activeSrc);
   const active = valid[position];
   const activeOriginal = active?.storageIdentity ? "" : active?.original;
   const activeTitle = active?.title || "";
   const activeExtension = active?.extension || "";
-  useEffect(() => {
-    if (!drawerRound) return;
-    const section = list.current?.querySelector<HTMLElement>(`[data-round="${drawerRound}"]`);
-    if (section && list.current) {
-      list.current.scrollTop += section.getBoundingClientRect().top - list.current.getBoundingClientRect().top;
-      section.focus({ preventScroll: true });
-    }
-  }, [drawerRound]);
-  const headerButton = <Button type="button" size="sm" aria-haspopup="dialog" onClick={() => setDrawerRound(0)}>
+  const headerButton = <Button type="button" aria-haspopup="dialog" onClick={() => setDrawerOpen(true)}>
     <RunActionIcon action="files" />文件 {valid.length}
   </Button>;
-  return <FilesContext.Provider value={{ groups, preview: setActiveSrc, open: group => {
-    if (group.files.length === 1) setActiveSrc(group.files[0].src);
-    else setDrawerRound(group.round);
-  } }}>
+  return <FilesContext.Provider value={{ groups, preview: setActiveSrc }}>
     <ArtifactLinkContext.Provider value={artifactLinks.size ? artifactLinks : null}>{children}</ArtifactLinkContext.Provider>
     {headerHost && valid.length > 0 && createPortal(headerButton, headerHost)}
-    {valid.length > 0 && <Dialog open={drawerRound !== null} onClose={() => setDrawerRound(null)} title={`生成文件 · ${valid.length}`}
+    {valid.length > 0 && <Dialog open={drawerOpen} onClose={() => setDrawerOpen(false)} title={`生成文件 · ${valid.length}`}
       className="run-artifacts-dialog" contentClassName="run-artifacts-shell">
-      {drawerRound !== null && <div ref={list} className="run-file-groups">
-        {groups.map(group => <section key={group.round} data-round={group.round} tabIndex={-1} aria-label={group.round ? `第 ${group.round} 轮` : "本次测评"}>
+      {drawerOpen && <div className="run-file-groups">
+        {groups.map(group => <section key={group.round} aria-label={group.round ? `第 ${group.round} 轮` : "本次测评"}>
           <h3>{group.round ? `第 ${group.round} 轮` : "本次测评"}</h3>
-          <ul>{group.files.map(file => <li key={file.src}>
+          <ul>{group.files.map(file => <li key={file.src} className="run-file-item">
             <button type="button" className="run-file-row" aria-label={`预览 ${file.title}`} onClick={() => setActiveSrc(file.src)}>
               <RunActionIcon action="details" />
               <span className="result-artifact-body"><strong title={file.title}>{file.title}</strong>
@@ -231,6 +214,7 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children, share
               </span>
               <span aria-hidden="true">›</span>
             </button>
+            <a className="run-file-download" href={file.src} download={file.title} aria-label={`下载 ${file.title}`} title={`下载 ${file.title}`}><RunActionIcon action="export" /></a>
           </li>)}</ul>
         </section>)}
       </div>}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
+import { describeError } from "@/lib/error-message";
 
 type QualityDimension = { label: string; score: number; note: string };
 
@@ -51,7 +52,7 @@ type RunMeta = {
 };
 
 function message(error: unknown) {
-  return error instanceof Error ? error.message : "请求失败，请稍后重试。";
+  return describeError(error, "请求失败，请稍后重试。");
 }
 
 async function jsonRequest(url: string, signal?: AbortSignal) {

@@ -1,7 +1,8 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ResultArtifacts, TurnFilesLink } from "@/components/result-artifacts";
+import { ResultArtifacts, TurnFilesList } from "@/components/result-artifacts";
 import { FollowupDraftContext } from "@/components/conversation-blocks";
 import { ConversationNavigation } from "@/components/conversation-navigation";
 import { AnswerMarkdown } from "@/components/answer-markdown";
@@ -114,7 +115,7 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
         }
         if (rows.some(turn => turn.status === "running")) timer = setTimeout(load, 2000);
       } catch (reason) {
-        if (!controller.signal.aborted && !submission.current) setLoadError(reason instanceof Error ? reason.message : "追问记录读取失败");
+        if (!controller.signal.aborted && !submission.current) setLoadError(describeError(reason, "追问记录读取失败"));
       }
     }
     void load();
@@ -169,7 +170,7 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
       setFiles([]);
       request.current = null;
     } catch (reason) {
-      if (!controller.signal.aborted) setSendError(reason instanceof Error ? reason.message : "追问发送失败");
+      if (!controller.signal.aborted) setSendError(describeError(reason, "追问发送失败"));
     } finally {
       submission.current = null;
       if (!controller.signal.aborted) setSending(false);
@@ -192,7 +193,7 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
       setRefresh(value => value + 1);
       return true;
     } catch (reason) {
-      setSendError(reason instanceof Error ? reason.message : "追问操作失败");
+      setSendError(describeError(reason, "追问操作失败"));
       return false;
     } finally {
       setActing("");
@@ -251,7 +252,7 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
               {turn.progress || (turn.answer ? "正在生成…" : "已提交，等待服务返回内容…")}
             </p>}
             {turn.status === "failed" && <p role="status" className="run-score-note">{turn.error || "本轮追问失败"}</p>}
-            <TurnFilesLink round={index + 2} />
+            <TurnFilesList round={index + 2} />
             {turn.status !== "running" && <div className={styles.actions}>
               {turn.answer && <CopyAnswerAction label="回答" getText={() => turn.answer} />}
               {canSend && turn.status === "failed" && <button type="button" className={styles.iconAction} aria-label="重新生成"

@@ -220,18 +220,24 @@ function JudgeCard({ value, name, moeCritical, expand = false }: { value: unknow
     if (reviewReasons.length) uncertainty.push(`存在 ${reviewReasons.length} 项逐轮结论不一致，需复核后才能判定。`);
     if (quality?.criteriaIncomplete === true) uncertainty.push("有评分准则证据不足，无法确认全部得分。");
   }
-  const failures: string[] = [];
+  const failureGroups: { title: string; items: string[] }[] = [];
+  const addFailure = (title: string) => { failureGroups.push({ title, items: [] }); };
   if (qualification?.status === "not_qualified") {
-    if (score !== null && typeof qualification.passScore === "number" && score < qualification.passScore) failures.push(`总分低于合格线 ${qualification.passScore} 分。`);
+    if (score !== null && typeof qualification.passScore === "number" && score < qualification.passScore) addFailure(`总分低于合格线 ${qualification.passScore} 分。`);
+    const partial: string[] = []; const missing: string[] = [];
     for (const value of Array.isArray(task?.requirements) ? task.requirements : []) {
       const requirement = object(value);
-      if (moeCritical !== false && requirement?.critical === true && ["missing", "partial"].includes(text(requirement.status)) && text(requirement.requirement)) failures.push(`关键要求${requirement.status === "partial" ? "部分满足" : "缺失"}：${text(requirement.requirement)}`);
+      if (moeCritical !== false && requirement?.critical === true && ["missing", "partial"].includes(text(requirement.status)) && text(requirement.requirement)) (text(requirement.status) === "partial" ? partial : missing).push(text(requirement.requirement));
     }
+    if (partial.length) failureGroups.push({ title: `关键要求部分满足（${partial.length} 项）`, items: partial });
+    if (missing.length) failureGroups.push({ title: `关键要求缺失（${missing.length} 项）`, items: missing });
+    const criteriaMissing: string[] = [];
     for (const criterion of criteria) {
-      if (text(criterion.category) === "required" && text(criterion.status) === "missing" && text(criterion.name)) failures.push(`关键准则缺失：${text(criterion.name)}`);
+      if (text(criterion.category) === "required" && text(criterion.status) === "missing" && text(criterion.name)) criteriaMissing.push(text(criterion.name));
     }
-    if (moeCritical === undefined && ["partial", "failed"].includes(text(task?.status))) failures.push(`任务完成度为${taskStates[text(task?.status)]}。`);
-    if (qualification.markdownGate === true && quality?.markdownStatus === "failed") failures.push("已启用的 Markdown 门槛未通过。");
+    if (criteriaMissing.length) failureGroups.push({ title: `关键准则缺失（${criteriaMissing.length} 项）`, items: criteriaMissing });
+    if (moeCritical === undefined && ["partial", "failed"].includes(text(task?.status))) addFailure(`任务完成度为${taskStates[text(task?.status)]}。`);
+    if (qualification.markdownGate === true && quality?.markdownStatus === "failed") addFailure("已启用的 Markdown 门槛未通过。");
   }
   return <article className="score-card">
     <div className="score-card-head"><strong className="score-card-name">{name}</strong><span className="score-card-state">{ready && score !== null ? (truncated ? "参考分" : "评分完成") : state}</span></div>
@@ -245,7 +251,7 @@ function JudgeCard({ value, name, moeCritical, expand = false }: { value: unknow
     {ready && performanceMetrics.length > 0 && <div className="run-score-note"><strong>性能指标</strong><ul className="run-list">{performanceMetrics.map((metric, index) => <li key={index}>{text(metric.name)}：{text(metric.value)}{text(metric.unit) && ` ${text(metric.unit)}`}{metric.verified === true ? "（已核对证据）" : "（未核对证据）"}{text(metric.note) && ` — ${text(metric.note)}`}</li>)}</ul></div>}
     {ready && imageCoverage && <p className="run-score-note">{imageCoverage}</p>}
     {ready && attachmentCoverage && <p className="run-score-note">{attachmentCoverage}</p>}
-    {ready && qualification?.status === "not_qualified" && <div className="score-qualification"><strong>未达标原因</strong>{failures.length ? <ul>{failures.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>当前记录未保存可明确展示的触发原因，请核对本次评判标准与评委结果。</p>}</div>}
+    {ready && qualification?.status === "not_qualified" && <div className="score-qualification"><strong>未达标原因</strong>{failureGroups.length ? <ul>{failureGroups.map((group, index) => <li key={index}>{group.title}{group.items.length > 0 && <ul className="run-list">{group.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}</ul>}</li>)}</ul> : <p>当前记录未保存可明确展示的触发原因，请核对本次评判标准与评委结果。</p>}</div>}
     {ready && unclear && <div className="score-qualification"><strong>无法判断的原因</strong>{uncertainty.length ? <ul>{uncertainty.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>当前记录未保存具体原因。</p>}</div>}
     {ready && criteria.length > 0 && <div className="score-visual">{criteria.map((criterion, index) => {
       const id = text(criterion.id) || `C${index + 1}`;

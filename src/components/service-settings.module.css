@@ -132,6 +132,10 @@
   vertical-align: middle;
 }
 
+.table th:last-child, .table td:last-child { position: sticky; right: 0; z-index: 3; background: var(--color-bg); box-shadow: -8px 0 8px -8px rgba(16, 17, 19, .18); }
+.table th:last-child { z-index: 4; }
+.table tbody tr:hover td:last-child { background: var(--color-bg-hover); }
+
 .table tbody tr:hover {
   background: var(--color-bg-hover);
 }
@@ -582,7 +586,13 @@
   outline-offset: 2px;
 }
 
+@media (min-width: 768px) and (max-width: 1150px) {
+  .table { min-width: 0; }
+  .table th:nth-child(2) { width: auto; }
+  .table th:nth-child(4), .table td:nth-child(4) { display: none; }
+}
 @media (max-width: 767px) {
+  .actionCell > :global(.run-action-button) { min-width: 44px; min-height: 44px; }
   .content {
     height: 100%;
   }

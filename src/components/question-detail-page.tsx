@@ -13,6 +13,7 @@ import type { ScoreSummaryValue } from "@/components/score-summary";
 import { BackLink, Badge, Button, ConfirmDialog, EmptyState, InlineAlert, Pagination, StatusDot, Tabs, Textarea, ToastStack, tabButtonId, tabPanelId, useToasts, type StatusTone } from "@/components/ui";
 import { questionDomains as domains } from "@/lib/question-domains";
 import { createRequestKey } from "@/lib/request-key";
+import { describeError } from "@/lib/error-message";
 import { copyText } from "@/lib/clipboard";
 import { isTerminalRun } from "@/lib/run-status";
 import { backLabel } from "@/lib/navigation";
@@ -133,7 +134,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
     fetch(`/api/question-bank/question?id=${encodeURIComponent(questionId)}&datasetVersion=${encodeURIComponent(datasetVersion)}`, { cache: "no-store", signal: controller.signal })
       .then(readJson<{ question: Question }>)
       .then((value) => { setQuestion(value.question); setQuestionError(""); })
-      .catch((error) => { if (!controller.signal.aborted) { setQuestion(null); setQuestionError(error instanceof Error ? error.message : "无法读取题目。"); } });
+      .catch((error) => { if (!controller.signal.aborted) { setQuestion(null); setQuestionError(describeError(error, "无法读取题目。")); } });
     return () => controller.abort();
   }, [questionId, datasetVersion, questionRetry]);
 
@@ -157,7 +158,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
     fetch(`/api/evaluation/unified/runs?${query}`, { cache: "no-store", signal: controller.signal })
       .then(readJson<{ items: Run[]; total: number; page: number; pageSize: number }>)
       .then((value) => { setRuns(value); if (value.page !== runsPage) setRunsPage(value.page); })
-      .catch((error) => { if (!controller.signal.aborted) { setRuns(null); setRunsError(error instanceof Error ? error.message : "无法读取测评记录。"); } });
+      .catch((error) => { if (!controller.signal.aborted) { setRuns(null); setRunsError(describeError(error, "无法读取测评记录。")); } });
     return () => controller.abort();
   }, [questionId, datasetVersion, runsPage, runsRetry]);
 
@@ -168,7 +169,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
     fetch(`/api/evaluation/question-standards?${query}`, { cache: "no-store", signal: controller.signal })
       .then(readJson<{ items: StandardItem[] }>)
       .then((value) => { setStandards(Array.isArray(value.items) ? value.items : []); })
-      .catch((error) => { if (!controller.signal.aborted) { setStandards(null); setStandardsError(error instanceof Error ? error.message : "无法读取测评标准。"); } });
+      .catch((error) => { if (!controller.signal.aborted) { setStandards(null); setStandardsError(describeError(error, "无法读取测评标准。")); } });
     return () => controller.abort();
   }, [questionId, datasetVersion, standardsRetry]);
 
@@ -190,7 +191,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       setGenerationBaseline(baseline);
       setGeneratedStandard({ id: "", state: "unsaved", content: result, model: result.model, createdAt: new Date().toISOString() });
       pushToast("success", isMoeQuestion(question) ? "评分细则已生成，审阅后可在这里确认启用。" : "标准已生成，保存草稿后可再次查看。");
-    } catch (error) { setStandardActionError((afterUpdate ? "补充条件已保存，可直接重试生成。" : "") + (error instanceof Error ? error.message : "生成失败，请稍后重试。")); }
+    } catch (error) { setStandardActionError((afterUpdate ? "补充条件已保存，可直接重试生成。" : "") + (describeError(error, "生成失败，请稍后重试。"))); }
     finally { setStandardBusy(null); }
   }
 
@@ -227,7 +228,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       } else {
         pushToast("success", "草稿已保存，确认后生效。");
       }
-    } catch (error) { setStandardActionError(`${error instanceof Error ? error.message : "保存失败。"} 若连接中断，请刷新核实当前状态。`); }
+    } catch (error) { setStandardActionError(`${describeError(error, "保存失败。")} 若连接中断，请刷新核实当前状态。`); }
     finally { setStandardBusy(null); }
   }
 
@@ -245,7 +246,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       sessionStorage.setItem("evaluation-selected-question", JSON.stringify(question));
       sessionStorage.removeItem("evaluation-unified-run");
       router.push("/evaluate");
-    } catch (error) { setActionError(error instanceof Error ? error.message : "无法准备测评，请稍后重试。"); }
+    } catch (error) { setActionError(describeError(error, "无法准备测评，请稍后重试。")); }
   }
 
   async function saveEdit() {
@@ -259,7 +260,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       pushToast("success", "题目已更新，历史运行保留原版本。");
       if (updated.datasetVersion !== question.datasetVersion || updated.id !== question.id) router.replace(questionHref(updated));
       else setQuestion(updated);
-    } catch (error) { setActionError(error instanceof Error ? error.message : "保存失败，请稍后重试。"); }
+    } catch (error) { setActionError(describeError(error, "保存失败，请稍后重试。")); }
     finally { setEditBusy(false); }
   }
 
@@ -278,7 +279,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       await readJson(response);
       setDeleteOpen(false);
       router.replace(backHref);
-    } catch (error) { setDeleteError(error instanceof Error ? error.message : "停用失败，请稍后重试。"); }
+    } catch (error) { setDeleteError(describeError(error, "停用失败，请稍后重试。")); }
     finally { setDeleting(false); }
   }
 
@@ -321,7 +322,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       pendingGeneration = { id: updated.id, datasetVersion: updated.datasetVersion, baseline };
       router.replace(questionHref(updated, true));
     } catch (error) {
-      setConditionError(error instanceof Error ? error.message : "保存失败，填写的条件已保留。");
+      setConditionError(describeError(error, "保存失败，填写的条件已保留。"));
       setStandardBusy(null);
     }
   }
@@ -348,7 +349,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
         return next;
       });
       setSuggestionNote(`AI 已拟填 ${proposed.length} 项，请核对后保存。${proposed.length < blanks.length ? "剩余空项需自行补充。" : ""}`);
-    } catch (error) { setConditionError(error instanceof Error ? error.message : "AI 建议生成失败，可重试。"); }
+    } catch (error) { setConditionError(describeError(error, "AI 建议生成失败，可重试。")); }
     finally { setStandardBusy(null); }
   }
   function editQuestionText() {

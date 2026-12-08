@@ -1,4 +1,5 @@
 "use client";
+import { describeError } from "@/lib/error-message";
 import { RunActionIcon } from "@/components/ui/icons";
 import { createRequestKey } from "@/lib/request-key";
 import { useId, useRef, useState } from "react";
@@ -15,7 +16,7 @@ export function RescoreButton({ runId, allowed, revision, onRefresh, judge, labe
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "无法发起重评，请重试。");
       setAccepted(revision); key.current = null; onRefresh();
-    } catch (error) { setError(error instanceof Error ? error.message : "结果未知，请用原请求重试。"); }
+    } catch (error) { setError(describeError(error, "结果未知，请用原请求重试。")); }
     finally { setBusy(false); }
   }
   return <>

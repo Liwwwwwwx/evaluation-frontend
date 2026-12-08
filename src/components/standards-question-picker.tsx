@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { Button, Dialog, Pagination, Select } from "@/components/ui";
 import { questionDomains } from "@/lib/question-domains";
@@ -41,7 +42,7 @@ export function StandardsQuestionPicker({ open, onClose, onSelect, description =
         if (comparisonLeft && data.comparisonFiltered !== true) throw new Error("对比选题接口尚未更新，请重启本地后端后重试。");
         if (!Array.isArray(data.items) || typeof data.total !== "number" || data.items.some((item: Question) => typeof item.id !== "string" || typeof item.datasetVersion !== "string" || typeof item.question !== "string")) throw new Error("题库返回格式异常。");
         if (!controller.signal.aborted) { setItems(data.items); setTotal(data.total); }
-      }).catch(reason => { if (!controller.signal.aborted) { setError(reason instanceof Error ? reason.message : "题库读取失败，请重试。"); setItems([]); setTotal(0); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      }).catch(reason => { if (!controller.signal.aborted) { setError(describeError(reason, "题库读取失败，请重试。")); setItems([]); setTotal(0); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 0);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [open, search, source, domain, testSet, page, attempt, comparisonLeft, comparisonRight, comparisonMax]);
