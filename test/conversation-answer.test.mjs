@@ -95,6 +95,13 @@ test('文件链接收成下载短链，普通链接保持正文链接', () => {
   assert.match(html, /href="https:\/\/example\.com\/doc"/);
 });
 
+test('长步骤详情保留键盘可展开入口', () => {
+  const html = render([{ type: 'display.process.step', event_id: 'long', title: '执行命令', status: 'failed', detail: '失败：' + 'x'.repeat(100) }], { streaming: false });
+  assert.match(html, /class="conversation-step-detail-toggle"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /class="conversation-step-detail" hidden=""/);
+});
+
 test('未知JSON不混入正文，HTML不执行，围栏风险按原文展示', () => {
   const html = render([{ type: 'unrecognized', password: '不得渲染', value: '原始JSON' }, { type: 'display.final_answer', event_id: 'f', phase: 'end', fence_risk: true, content: '<script>alert(1)</script>' }]);
   assert.doesNotMatch(html, /不得渲染|原始JSON|<script>/); assert.match(html, /&lt;script&gt;/);

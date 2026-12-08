@@ -1316,7 +1316,10 @@ dialog.run-artifacts-dialog {
 .conversation-step-preview { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-fg-muted); font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-step-file { flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 1px 5px; border: 0; border-radius: 4px; background: var(--color-bg-elevated); color: var(--color-fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-step-detail { margin: 4px 0 6px 23px; padding-left: 10px; border-left: 1px solid var(--color-border); color: var(--color-fg-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.conversation-step-detail-text { white-space: pre-wrap; }
+.conversation-step-detail-text { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation-step-detail-toggle { flex: none; min-height: 24px; padding: 0 2px; border: 0; background: transparent; color: var(--color-fg-muted); font: inherit; font-size: 11px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.conversation-step-detail-toggle:hover { color: var(--color-fg); }
+@media (max-width: 767px) { .conversation-step-detail-toggle { min-height: 44px; } }
 .conversation-step-metrics { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--color-fg-muted); font-size: 11px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes conversation-live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @keyframes conversation-step-spin { to { transform: rotate(360deg); } }

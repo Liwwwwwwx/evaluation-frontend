@@ -135,7 +135,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
         onDragEnter={event => { event.preventDefault(); if (!busy) setZoneOver(true); }}
         onDragOver={event => event.preventDefault()}
         onDragLeave={() => setZoneOver(false)}
-        onDrop={event => { event.preventDefault(); setZoneOver(false); if (!busy) void uploadMany(Array.from(event.dataTransfer.files)); }}>
+        onDrop={event => { event.preventDefault(); event.stopPropagation(); setZoneOver(false); if (!busy) void uploadMany(Array.from(event.dataTransfer.files)); }}>
         <span className={styles.dropIcon}>{busy ? <span className="eval-spinner" /> : <UploadIcon />}</span>
         <p className={styles.dropTitle}>{busy ? "正在上传…" : "拖拽文件到此处，或点击上传"}</p>
         <p className={styles.dropHint}>支持 txt / md / csv / tsv / json / pdf / docx · 单个 ≤4MB</p>

@@ -60,6 +60,7 @@ export function InlineProcess({ steps, uncertain = false, live = true }: { steps
   const running = [...groups].reverse().find(step => step.status === "running");
   const autoExpanded = live && !uncertain;
   const [expanded, setExpanded] = useState(autoExpanded);
+  const [detailsOpen, setDetailsOpen] = useState<Record<string, boolean>>({});
   const bodyId = useId();
   useEffect(() => { setExpanded(autoExpanded); }, [autoExpanded]);
   if (!steps.length) return null;
@@ -85,6 +86,8 @@ export function InlineProcess({ steps, uncertain = false, live = true }: { steps
           return !(detail && metricLabel && metricValue && detail.includes(metricLabel) && detail.includes(metricValue));
         });
         const metricText = metrics.map(metric => `${text(metric.label)}: ${text(metric.value)}${text(metric.unit) ? ` ${text(metric.unit)}` : ""}`).filter(Boolean).join(" · ");
+        const showDetail = Boolean(cleanDetail) && (cleanDetail.length > 80 || Boolean(file));
+        const detailOpen = detailsOpen[step.key] === true;
         return <div key={step.key} className={`conversation-step tone-${step.status}`}>
           <div className="conversation-step-row">
             <span className={`conversation-step-icon status-${step.status}`} aria-hidden="true"><StatusIcon status={step.status} /></span>
@@ -92,7 +95,9 @@ export function InlineProcess({ steps, uncertain = false, live = true }: { steps
             <span className="conversation-step-status">{statusNames[step.status] || "状态未知"}</span>
             {file ? <span className="conversation-step-file" title={cleanDetail}>{file}</span> : cleanDetail && <span className="conversation-step-preview" title={cleanDetail}>{cleanDetail}</span>}
             {metricText && <span className="conversation-step-metrics" title={metricText}>{metricText}</span>}
+            {showDetail && <button type="button" className="conversation-step-detail-toggle" aria-expanded={detailOpen} aria-controls={`${bodyId}-${step.key}`} onClick={() => setDetailsOpen(value => ({ ...value, [step.key]: !value[step.key] }))}>{detailOpen ? "收起" : "详情"}</button>}
           </div>
+          {showDetail && <div id={`${bodyId}-${step.key}`} className="conversation-step-detail" hidden={!detailOpen}><div className="conversation-step-detail-text">{cleanDetail}</div></div>}
         </div>;
       })}
     </div>
