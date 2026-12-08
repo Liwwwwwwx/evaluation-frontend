@@ -75,7 +75,6 @@ export function Evaluate() {
   const catalog = useGenerationServices();
   const generationEntry = catalog.services.find(item => item.key === service);
   const scenarios = generationEntry?.scenarios || [];
-  const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
   const [domain, setDomain] = useState("");
   const [bankSource, setBankSource] = useState("");
   const [randomBusy, setRandomBusy] = useState(false);
@@ -112,8 +111,6 @@ export function Evaluate() {
 
   const menuWrap = useRef<HTMLDivElement>(null);
   const serviceMenu = useRef<HTMLDivElement>(null);
-  const scenarioWrap = useRef<HTMLDivElement>(null);
-  const scenarioMenuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const trimmed = draft.trim();
@@ -269,18 +266,6 @@ export function Evaluate() {
   }, [menuOpen, services.length]);
 
   useEffect(() => {
-    if (!scenarioMenuOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!scenarioWrap.current?.contains(target) && !scenarioMenuRef.current?.contains(target)) setScenarioMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setScenarioMenuOpen(false); };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
-  }, [scenarioMenuOpen]);
-
-  useEffect(() => {
     const element = textareaRef.current;
     if (!element) return;
     element.style.height = "auto";
@@ -347,7 +332,6 @@ export function Evaluate() {
       setOverwriteConfirm({ title: "AI 出题会替换当前题目", description: "当前已输入的题目会被新生成的题目替换；附件不会自动移除。", run: () => { setOverwriteConfirm(null); void generateQuestion(scenarioId, true); } });
       return;
     }
-    setScenarioMenuOpen(false);
     setRandomBusy(true);
     setSubmitError("");
     try {
@@ -502,7 +486,7 @@ export function Evaluate() {
                   aria-expanded={menuOpen}
                   aria-controls="eval-service-menu"
                   disabled={busy || unsupportedPending}
-                  onClick={() => { setMenuOpen((value) => !value); setScenarioMenuOpen(false); }}
+                  onClick={() => setMenuOpen((value) => !value)}
                 >
                   <span>{serviceLabel}</span>
                   <Icon name="chevron" />
@@ -517,7 +501,7 @@ export function Evaluate() {
                         aria-selected={item.key === service}
                         aria-disabled={!item.enabled}
                         disabled={!item.enabled}
-                        onClick={() => { setService(item.key); setScenarioMenuOpen(false); if (source?.serviceKey && source.serviceKey !== item.key) setSource(null); setMenuOpen(false); }}
+                        onClick={() => { setService(item.key); if (source?.serviceKey && source.serviceKey !== item.key) setSource(null); setMenuOpen(false); }}
                       >
                         <span className="check"><Icon name="check" /></span>
                         <span className="menu-option">{item.label}</span>
@@ -534,18 +518,14 @@ export function Evaluate() {
                 onClick={openPicker} disabled={busy || unsupportedPending || service === "physics-moe"}>
                 <Icon name="book" /><span>题库选题</span>
               </button>
-              <div className="eval-scenario" ref={scenarioWrap}>
+              <div className="eval-scenario">
                 <button type="button" className="eval-tool eval-ai"
                   aria-label={catalog.error ? "重试读取出题配置" : randomBusy ? "AI 正在出题" : "AI 出题"}
-                  aria-haspopup={scenarios.length > 1 ? "menu" : undefined}
-                  aria-expanded={scenarios.length > 1 ? scenarioMenuOpen : undefined}
-                  aria-controls={scenarios.length > 1 ? "eval-scenario-menu" : undefined}
                   aria-busy={randomBusy || undefined}
-                  title={catalog.error || (scenarios.length ? "AI 出题" : "暂无可用出题场景")}
+                  title={catalog.error || (scenarios.length ? "AI 出题（自动选场景）" : "暂无可用出题场景")}
                   disabled={busy || unsupportedPending || (!catalog.error && !scenarios.length)}
                   onClick={() => {
                     if (catalog.error) catalog.retry();
-                    else if (scenarios.length > 1) { setMenuOpen(false); setScenarioMenuOpen((value) => !value); }
                     else void generateQuestion();
                   }}
                 >
@@ -564,18 +544,6 @@ export function Evaluate() {
               </button>
             </div>
           </div>
-          {scenarioMenuOpen && (
-            <div ref={scenarioMenuRef} className="eval-menu eval-scenario-menu" id="eval-scenario-menu" role="menu" aria-label="按场景出题">
-              <button type="button" role="menuitem" className="eval-menu-auto" onClick={() => void generateQuestion()}>
-                <Icon name="sparkles" /><span className="menu-option">自动选场景</span>
-              </button>
-              {scenarios.map(scenario => (
-                <button key={scenario.id} type="button" role="menuitem" onClick={() => void generateQuestion(scenario.id)}>
-                  <span className="menu-option">{scenario.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
           <div className="eval-drop" aria-hidden="true"><Icon name="upload" />松开添加附件</div>
         </form>
 
