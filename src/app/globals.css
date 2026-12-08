@@ -739,7 +739,7 @@ body:has(dialog[open]) .run-chat,
 body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-muted { color: var(--color-fg-muted); font-size: 12px; }
 .run-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); gap: 32px; }
-.run-chat { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 40px; padding: 0 16px 40px 8px; }
+.run-chat { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 40px; padding: 0 16px 0 8px; }
 .run-layout[data-followups="true"] .run-chat { padding-bottom: 0; }
 .run-chat:focus-visible, .run-panel:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .run-question-wrap { align-self: stretch; display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-width: none; padding: 14px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-accent) 4%, var(--color-bg-subtle)); }
