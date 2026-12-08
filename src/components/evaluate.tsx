@@ -3,14 +3,15 @@
 import { useRouter } from "next/navigation";
 import { questionDomains } from "@/lib/question-domains";
 import { useAuth } from "@/components/auth-gate";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Dialog, EmptyState, InlineAlert, Pagination, Select, ToastStack, useToasts } from "@/components/ui";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Button, ConfirmDialog, Dialog, EmptyState, InlineAlert, Pagination, Select, ToastStack, useToasts } from "@/components/ui";
 import { createUnifiedRun } from "@/lib/unified-run-request";
 import { availableEvaluationServices, evaluationServiceCatalog, isEvaluationService, preferredEvaluationService } from "@/lib/evaluation-services";
 import { useGenerationServices } from "@/lib/use-generation-services";
 import { RunInputFileChips, RunInputFilePicker } from "@/components/run-input-file-picker";
 import { attachmentSelection, INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
 import { isInputFileAccepted, uploadRunInputFile } from "@/lib/run-input-upload";
+import { describeError } from "@/lib/error-message";
 
 type BankQuestion = {
   id: string;
@@ -42,7 +43,7 @@ function Icon({ name }: { name: IconName }) {
 }
 
 function message(error: unknown) {
-  return error instanceof Error ? error.message : "请求失败，请稍后重试。";
+  return describeError(error, "请求失败，请稍后重试。");
 }
 
 async function jsonRequest(url: string, init?: RequestInit) {
@@ -85,11 +86,18 @@ export function Evaluate() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
+  const draftKey = user.id ? `evaluation-draft:${user.id}` : "";
+  const [draftReady, setDraftReady] = useState(false);
+  const [newConfirmOpen, setNewConfirmOpen] = useState(false);
+  const [overwriteConfirm, setOverwriteConfirm] = useState<null | { title: string; description: string; run: () => void }>(null);
   const resetRun = useCallback(() => {
     setSubmitError("");
     // 待确认请求必须保留原题才能重试；其余情况清空输入，避免新建测评后仍残留上一题。
-    if (!sessionStorage.getItem("evaluation-unified-pending")) { setDraft(""); setSource(null); setFiles([]); }
-  }, []);
+    if (!sessionStorage.getItem("evaluation-unified-pending")) {
+      setDraft(""); setSource(null); setFiles([]);
+      if (draftKey) { try { localStorage.removeItem(draftKey); } catch { /* 存储不可用时只清空当前页。 */ } }
+    }
+  }, [draftKey]);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -103,12 +111,14 @@ export function Evaluate() {
   const [picked, setPicked] = useState<BankQuestion | null>(null);
 
   const menuWrap = useRef<HTMLDivElement>(null);
+  const serviceMenu = useRef<HTMLDivElement>(null);
   const scenarioWrap = useRef<HTMLDivElement>(null);
   const scenarioMenuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const trimmed = draft.trim();
   const length = draft.length;
+  const hasWork = Boolean(trimmed || files.length || source);
   const unsupportedPending = hasPendingRequest && !isEvaluationService(service);
   const sourceMatchesService = !source?.serviceKey || source.serviceKey === service;
   const supportsInputFiles = services.some(item => item.key === service && item.enabled && item.supportsInputFiles);
@@ -128,6 +138,30 @@ export function Evaluate() {
     }).catch(error => { if (!controller.signal.aborted) setSubmitError(message(error)); });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!user.id) return;
+    if (sessionStorage.getItem("evaluation-unified-pending") || sessionStorage.getItem("evaluation-selected-question")) { setDraftReady(true); return; }
+    try {
+      const raw = localStorage.getItem(`evaluation-draft:${user.id}`);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (saved && typeof saved.draft === "string") {
+        setDraft(saved.draft);
+        if (typeof saved.service === "string" && isEvaluationService(saved.service)) setService(saved.service);
+        const value = saved.source;
+        if (value && typeof value.id === "string" && typeof value.datasetVersion === "string" && typeof value.question === "string" && ["fixed", "random"].includes(value.sourceType) && (value.serviceKey == null || typeof value.serviceKey === "string")) setSource(value);
+        if (Array.isArray(saved.files)) setFiles(readInputFiles(saved.files));
+      }
+    } catch { /* 草稿损坏时忽略，保持空白页。 */ }
+    setDraftReady(true);
+  }, [user.id]);
+
+  useEffect(() => {
+    if (!draftReady || !user.id) return;
+    const key = `evaluation-draft:${user.id}`;
+    if (!draft.trim() && !source && files.length === 0) { try { localStorage.removeItem(key); } catch { /* ignore */ } return; }
+    try { localStorage.setItem(key, JSON.stringify({ draft, service, source, files })); } catch { /* ignore */ }
+  }, [draft, service, source, files, draftReady, user.id]);
 
   useEffect(() => {
     const selected = sessionStorage.getItem("evaluation-selected-question");
@@ -174,21 +208,17 @@ export function Evaluate() {
   useEffect(() => {
     const startNew = (event: Event) => {
       if (submitting) { event.preventDefault(); setSubmitError("正在创建运行，请稍候。"); return; }
+      if (hasWork) { event.preventDefault(); setNewConfirmOpen(true); return; }
       resetRun();
     };
     window.addEventListener("evaluation-new-request", startNew);
     return () => window.removeEventListener("evaluation-new-request", startNew);
-  }, [submitting, resetRun]);
+  }, [submitting, hasWork, resetRun]);
 
   useEffect(() => {
     mounted.current = true;
-    const id = sessionStorage.getItem("evaluation-unified-run");
-    if (id && !sessionStorage.getItem("evaluation-unified-pending")) {
-      setSubmitting(true);
-      router.replace(`/runs/${encodeURIComponent(id)}`);
-    }
     return () => { mounted.current = false; };
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -198,6 +228,45 @@ export function Evaluate() {
     document.addEventListener("keydown", onKeyDown);
     return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
   }, [menuOpen]);
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const anchor = menuWrap.current;
+    const menu = serviceMenu.current;
+    const page = anchor?.closest(".eval-page");
+    if (!anchor || !menu || !page) return;
+    const viewport = window.visualViewport;
+    const fitMenu = () => {
+      const triggerBounds = anchor.getBoundingClientRect();
+      const pageBounds = page.getBoundingClientRect();
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const top = Math.max(pageBounds.top, viewportTop) + 8;
+      const bottom = Math.min(pageBounds.top + page.clientHeight, viewportTop + (viewport?.height ?? window.innerHeight)) - 8;
+      const left = Math.max(pageBounds.left, viewportLeft) + 8;
+      const right = Math.min(pageBounds.left + page.clientWidth, viewportLeft + (viewport?.width ?? window.innerWidth)) - 8;
+      const above = triggerBounds.top - top - 8;
+      const below = bottom - triggerBounds.bottom - 8;
+      const fullHeight = menu.scrollHeight + (menu.offsetHeight - menu.clientHeight);
+      const opensBelow = above < fullHeight && below > above;
+      const width = Math.max(0, Math.min(240, right - left));
+      menu.dataset.opensBelow = String(opensBelow);
+      menu.style.maxHeight = `${Math.max(0, opensBelow ? below : above)}px`;
+      menu.style.width = `${width}px`;
+      menu.style.left = `${Math.max(left, Math.min(triggerBounds.left, right - width)) - triggerBounds.left}px`;
+    };
+    fitMenu();
+    page.addEventListener("scroll", fitMenu);
+    window.addEventListener("resize", fitMenu);
+    viewport?.addEventListener("resize", fitMenu);
+    viewport?.addEventListener("scroll", fitMenu);
+    return () => {
+      page.removeEventListener("scroll", fitMenu);
+      window.removeEventListener("resize", fitMenu);
+      viewport?.removeEventListener("resize", fitMenu);
+      viewport?.removeEventListener("scroll", fitMenu);
+    };
+  }, [menuOpen, services.length]);
 
   useEffect(() => {
     if (!scenarioMenuOpen) return;
@@ -258,14 +327,26 @@ export function Evaluate() {
 
   function usePicked() {
     if (!picked) return;
-    setDraft(picked.question);
-    setSource(picked);
-    setSubmitError("");
-    setPickerOpen(false);
+    const next = picked;
+    const apply = () => {
+      setDraft(next.question);
+      setSource(next);
+      setSubmitError("");
+      setPickerOpen(false);
+    };
+    if (draft.trim() && draft.trim() !== next.question.trim()) {
+      setOverwriteConfirm({ title: "替换当前题目？", description: "使用题库题目会替换当前已输入的题目；附件不会自动移除。", run: apply });
+      return;
+    }
+    apply();
   }
 
-  async function generateQuestion(scenarioId?: string) {
+  async function generateQuestion(scenarioId?: string, confirmed = false) {
     if (busy || unsupportedPending || !scenarios.length) return;
+    if (!confirmed && draft.trim()) {
+      setOverwriteConfirm({ title: "AI 出题会替换当前题目", description: "当前已输入的题目会被新生成的题目替换；附件不会自动移除。", run: () => { setOverwriteConfirm(null); void generateQuestion(scenarioId, true); } });
+      return;
+    }
     setScenarioMenuOpen(false);
     setRandomBusy(true);
     setSubmitError("");
@@ -301,6 +382,7 @@ export function Evaluate() {
       sessionStorage.setItem("evaluation-unified-run", id);
       sessionStorage.removeItem("evaluation-unified-pending");
       setHasPendingRequest(false);
+      resetRun();
       window.dispatchEvent(new Event("evaluation-unified-change"));
       if (mounted.current) router.replace(`/runs/${encodeURIComponent(id)}`);
     } catch (error) {
@@ -395,11 +477,17 @@ export function Evaluate() {
             id="eval-question"
             value={draft}
             disabled={busy || unsupportedPending}
+            enterKeyHint="send"
             placeholder="输入测评题目…"
             onChange={(event) => {
               const value = event.target.value;
               setDraft(value);
               if (source && value !== source.question) setSource(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              if (!event.repeat && draftValid) event.currentTarget.form?.requestSubmit();
             }}
           />
 
@@ -420,7 +508,7 @@ export function Evaluate() {
                   <Icon name="chevron" />
                 </button>
                 {menuOpen && (
-                  <div className="eval-menu" id="eval-service-menu" role="listbox" aria-label="选择服务">
+                  <div ref={serviceMenu} className="eval-menu eval-service-menu" id="eval-service-menu" role="listbox" aria-label="选择服务">
                     {services.map((item) => (
                       <button
                         key={item.key}
@@ -556,6 +644,25 @@ export function Evaluate() {
 
         {pages > 1 && <Pagination page={page + 1} pages={pages} total={total} pageSize={PAGE_SIZE} disabled={loading} onPageChange={(next) => setPage(next - 1)} />}
       </Dialog>
+
+      <ConfirmDialog
+        open={newConfirmOpen}
+        onClose={() => setNewConfirmOpen(false)}
+        onConfirm={() => { resetRun(); setNewConfirmOpen(false); requestAnimationFrame(() => textareaRef.current?.focus()); }}
+        title="清空当前题目并新建？"
+        description="当前输入的题目、选择的题库题目和已添加的附件都会被清空。"
+        confirmLabel="清空并新建"
+        danger
+      />
+      <ConfirmDialog
+        open={!!overwriteConfirm}
+        onClose={() => setOverwriteConfirm(null)}
+        onConfirm={() => { const pending = overwriteConfirm; setOverwriteConfirm(null); pending?.run(); }}
+        title={overwriteConfirm?.title || "替换当前题目？"}
+        description={overwriteConfirm?.description}
+        confirmLabel="替换并继续"
+        danger
+      />
     </main>
   );
 }
