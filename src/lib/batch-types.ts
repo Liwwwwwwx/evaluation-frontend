@@ -1,6 +1,6 @@
 import type { ScoringUsage } from "./scoring-usage";
 
-export type BatchSource = "trial" | "mission" | "manual";
+export type BatchSource = "trial" | "mission" | "manual" | "open";
 export type BatchState = "preparing" | "dispatching" | "running" | "done" | "partial" | "failed";
 export type JudgeKey = "deepSeek" | "qwen";
 

@@ -137,7 +137,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "è¿”å›
             }} />
           </div>
           {!cleared && <div className="run-menu-group">
-            {run.canShare && <RunShareButton key={runId} runId={runId} onSelect={closeMore} />}
+            {run.canShare && <RunShareButton key={runId} runId={runId} title={runTitle(run.question) || run.question} service={serviceName} createdAt={run.startedAt || undefined} onSelect={closeMore} />}
             <RunMarkdownExport run={run} readError={error} onDownloaded={closeMore} />
           </div>}
       </>}</MoreActions>}

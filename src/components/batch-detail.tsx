@@ -156,13 +156,13 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
     {preview && <PreviewNote />}
     <header className={styles.header}>
       <div>
-        <div className={styles.titleRow}><h1 id="batch-detail-title">{detail.batch.date} {detail.batch.source === "manual" ? "手动组合测评" : "夜间测评"}</h1><BatchStatus state={detail.batch.state} attention={detail.totals.failed + detail.totals.timeout > 0} attentionCount={detail.totals.failed + detail.totals.timeout} /></div>
+        <div className={styles.titleRow}><h1 id="batch-detail-title">{detail.batch.date} {sourceLabel(detail.batch.source)}</h1><BatchStatus state={detail.batch.state} attention={detail.totals.failed + detail.totals.timeout > 0} attentionCount={detail.totals.failed + detail.totals.timeout} /></div>
         <p className={styles.subtitle}>{sourceLabel(detail.batch.source)} · {detail.batch.services.length} 个服务 · 计划 {detail.batch.planned} 次 · 方案 {detail.batch.scheme ? `${detail.batch.scheme.name} v${detail.batch.scheme.version}` : "内置默认配置"} · 更新 {formatDateTime(detail.batch.updatedAt)}</p>
       </div>
       <div className={styles.headerActions}>
         <BackLink href={backHref}>{backLabel}</BackLink>
-        {detail.links.dailyReport ? <Button href={appendFrom(detail.links.dailyReport, selfHref)} variant="secondary">查看日报</Button> : <Button variant="secondary" disabled>暂无日报</Button>}
-        <Button href={`${basePath}/${batchId}/comparison?from=${encodeURIComponent(selfHref)}`} variant="secondary">查看环比</Button>
+        {detail.batch.source !== "open" && (detail.links.dailyReport ? <Button href={appendFrom(detail.links.dailyReport, selfHref)} variant="secondary">查看日报</Button> : <Button variant="secondary" disabled>暂无日报</Button>)}
+        {detail.batch.source !== "open" && <Button href={`${basePath}/${batchId}/comparison?from=${encodeURIComponent(selfHref)}`} variant="secondary">查看环比</Button>}
       </div>
     </header>
 

@@ -473,9 +473,7 @@ a.nav-item.active:hover { background: var(--color-bg-selected); }
 .eval-menu button[aria-selected="true"] { font-weight: 600; }
 .eval-menu .tag { margin-left: auto; color: var(--color-fg-muted); font-size: 11px; line-height: 16px; font-weight: 400; }
 .eval-menu .menu-option { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.eval-menu .eval-menu-auto { margin-bottom: 4px; border-bottom: 1px solid var(--color-border); border-radius: 8px 8px 0 0; color: var(--color-accent); }
-.eval-menu .eval-menu-auto svg, .eval-menu svg { width: 15px; height: 15px; flex: none; }
-.eval-scenario-menu { left: auto; right: 16px; bottom: 58px; max-width: min(320px, calc(100vw - 32px)); transform-origin: bottom right; }
+.eval-menu svg { width: 15px; height: 15px; flex: none; }
 .eval-tool { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; white-space: nowrap; }
 .eval-tool svg { width: 15px; height: 15px; }
 .eval-tool:hover:not(:disabled) { background: var(--color-bg-hover); color: var(--color-fg); }
@@ -739,7 +737,7 @@ body:has(dialog[open]) .run-chat,
 body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-muted { color: var(--color-fg-muted); font-size: 12px; }
 .run-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); gap: 32px; }
-.run-chat { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 40px; padding: 0 16px 40px 8px; }
+.run-chat { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 40px; padding: 0 16px 0 8px; }
 .run-layout[data-followups="true"] .run-chat { padding-bottom: 0; }
 .run-chat:focus-visible, .run-panel:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .run-question-wrap { align-self: stretch; display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-width: none; padding: 14px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-accent) 4%, var(--color-bg-subtle)); }
@@ -794,7 +792,7 @@ body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-answer pre { margin: 0 0 14px; padding: 12px 14px; overflow-x: auto; border: 0; border-radius: 10px; background: var(--color-code-bg); color: var(--color-code-fg); }
 .run-answer pre code { display: block; padding: 0; border: 0; background: transparent; color: inherit; font-size: 13px; line-height: 1.6; tab-size: 2; overflow-wrap: normal; }
 .run-answer .code-block { position: relative; margin: 0 0 14px; overflow: hidden; border-radius: 10px; background: var(--color-code-bg); color: var(--color-code-fg); }
-.run-answer .code-block pre { margin: 0; padding: 12px 14px; border-radius: 0; background: transparent; color: inherit; }
+.run-answer .code-block pre { margin: 0; padding: 12px 14px; border-radius: 0; background: transparent; color: inherit; overflow: auto; }
 .run-answer .code-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 0 6px 0 14px; border-bottom: 1px solid color-mix(in srgb, var(--color-code-fg) 10%, transparent); background: color-mix(in srgb, var(--color-code-fg) 4%, transparent); }
 .run-answer .code-block-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .run-answer .code-block-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-code-muted); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 10px; font-weight: 650; letter-spacing: .14em; line-height: 1; text-transform: uppercase; }
@@ -811,11 +809,12 @@ body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-answer .code-block-toggle { width: 24px; padding: 0; }
 .run-answer .code-block-toggle svg { transition: transform var(--motion-fast) var(--ease-out); }
 .run-answer .code-block-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.run-answer .code-block[data-collapsible="true"][data-expanded="false"] pre { max-height: 128px; overflow-y: hidden; }
+.run-answer .code-block[data-collapsible="true"][data-expanded="false"] pre { max-height: 128px; overflow-y: auto; }
 .run-answer .code-block[data-variant="result"][data-collapsible="true"][data-expanded="false"] pre,
 .run-answer .code-block[data-variant="text"][data-collapsible="true"][data-expanded="false"] pre { max-height: 232px; }
 .run-answer .code-block[data-variant="error"][data-collapsible="true"][data-expanded="false"] pre { max-height: 66px; }
 .run-answer .code-block[data-collapsible="true"][data-expanded="false"]::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 36px; background: linear-gradient(transparent, var(--color-code-bg)); pointer-events: none; }
+.run-answer .code-block[data-streaming="true"][data-collapsible="true"][data-expanded="false"]::after { display: none; }
 .run-answer .code-block[data-variant="error"][data-collapsible="true"][data-expanded="false"]::after { background: linear-gradient(transparent, color-mix(in srgb, var(--color-danger) 8%, var(--color-code-bg))); }
 .run-answer .hljs-comment, .run-answer .hljs-quote { color: var(--color-syntax-comment); font-style: italic; }
 .run-answer .hljs-keyword, .run-answer .hljs-selector-tag, .run-answer .hljs-doctag { color: var(--color-syntax-keyword); }

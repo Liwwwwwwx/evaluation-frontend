@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 
-test('运行时跟随正文和内容高度变化，结束后保留滚动位置并断开观察', async t => {
+test('运行期间贴底跟随，用户向上翻阅后保留位置，回到底部恢复', async t => {
   const slots = [];
   let cursor = 0;
   let pending = [];
@@ -12,7 +12,7 @@ test('运行时跟随正文和内容高度变化，结束后保留滚动位置�
     useLayoutEffect(effect, deps) {
       const index = cursor++;
       const old = slots[index];
-      if (!old || deps.some((value, i) => !Object.is(value, old.deps[i]))) {
+      if (!old || !deps || deps.some((value, i) => !Object.is(value, old.deps[i]))) {
         pending.push(() => { old?.cleanup?.(); slots[index] = { deps, cleanup: effect() }; });
       }
     },
@@ -36,7 +36,16 @@ test('运行时跟随正文和内容高度变化，结束后保留滚动位置�
   assert.equal(isRunOutputActive('error', 'running'), false);
   assert.equal(isRunOutputActive('scoring', 'succeeded'), false);
   const question = {}, answerBlock = {};
-  const node = { scrollTop: 0, scrollHeight: 800, children: [question, answerBlock] };
+  const node = {
+    scrollTop: 0, scrollHeight: 800, clientHeight: 400, children: [question, answerBlock], listeners: [],
+    addEventListener(type, handler) { if (type === 'scroll') this.listeners.push(handler); },
+    removeEventListener(type, handler) { if (type === 'scroll') this.listeners = this.listeners.filter(item => item !== handler); },
+  };
+  function scrollTo(top, height) {
+    node.scrollTop = top;
+    if (height !== undefined) node.scrollHeight = height;
+    for (const handler of node.listeners) handler();
+  }
   function render(id, active, answer, details) {
     cursor = 0; pending = [];
     // 此测试使用上面的 Hook 桩模拟渲染，不是应用组件调用。
@@ -50,19 +59,30 @@ test('运行时跟随正文和内容高度变化，结束后保留滚动位置�
   render('a', true, '第一段', details);
   assert.equal(node.scrollTop, 800);
   assert.deepEqual(observers[0].targets, [node, question, answerBlock]);
-  node.scrollTop = 100; node.scrollHeight = 1200;
+
+  // 用户向上翻走后，新增内容与高度变化都不再把用户拉回底部。
+  scrollTo(100, 1200);
   render('a', true, '第一段和增量', details);
-  assert.equal(node.scrollTop, 1200);
-  node.scrollTop = 200; node.scrollHeight = 1400;
+  assert.equal(node.scrollTop, 100);
+  node.scrollHeight = 1400;
   observers[0].callback();
+  assert.equal(node.scrollTop, 100);
+
+  // 用户滚回底部后恢复跟随。
+  scrollTo(1000);
+  render('a', true, '第一段再增量', details);
   assert.equal(node.scrollTop, 1400);
-  node.scrollTop = 300; node.scrollHeight = 1500;
+
+  // 结束时若仍在底部，补一次贴底。
+  scrollTo(1400, 1500);
   render('a', false, '最终文本', {});
   assert.equal(node.scrollTop, 1500);
   assert.equal(observers[0].disconnected, true);
-  node.scrollTop = 100;
+
+  // 已结束后用户翻阅的位置不被改写。
+  scrollTo(300);
   render('a', false, '最终文本', {});
-  assert.equal(node.scrollTop, 100);
+  assert.equal(node.scrollTop, 300);
   render('b', false, '历史记录', {});
-  assert.equal(node.scrollTop, 100);
+  assert.equal(node.scrollTop, 300);
 });

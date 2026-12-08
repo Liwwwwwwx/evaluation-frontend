@@ -1,6 +1,6 @@
 "use client";
 
-import { isValidElement, memo, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -98,8 +98,22 @@ function CodeBlock({ code, language, children, streaming = false, generating = f
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preRef = useRef<HTMLPreElement>(null);
+  const stick = useRef(true);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  const visible = streaming && !expanded && canCollapse ? source.split("\n").slice(-collapseLines).join("\n") : source;
+  useEffect(() => {
+    const node = preRef.current;
+    if (!streaming || !node) return;
+    const onScroll = () => {
+      stick.current = node.scrollHeight - node.clientHeight - node.scrollTop <= 8;
+    };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    return () => node.removeEventListener("scroll", onScroll);
+  }, [streaming]);
+  useLayoutEffect(() => {
+    const node = preRef.current;
+    if (streaming && node && !expanded && stick.current) node.scrollTop = node.scrollHeight;
+  }, [streaming, expanded, code]);
   async function copy() {
     try {
       await copyText(source);
@@ -124,7 +138,7 @@ function CodeBlock({ code, language, children, streaming = false, generating = f
         {canCollapse && <button type="button" className="code-block-action code-block-toggle" aria-expanded={expanded} aria-label={expanded ? "收起代码" : "展开代码"} onClick={() => setExpanded((value) => !value)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></button>}
       </div>
     </div>
-    <pre className="code-block-pre"><code className={language ? `language-${language}` : undefined} data-language={language}>{streaming ? visible : children ?? visible}</code></pre>
+    <pre ref={preRef} className="code-block-pre"><code className={language ? `language-${language}` : undefined} data-language={language}>{children ?? source}</code></pre>
   </div>;
 }
 
@@ -269,6 +283,16 @@ function MarkdownImage({ src, alt, title, width, height }: ComponentProps<"img">
   return <img src={src} alt={alt ?? ""} title={title} width={width} height={height} loading="lazy" />;
 }
 
+function makePre(flags: { streaming?: boolean; generating?: boolean } = {}) {
+  return function PreBlock({ children }: ComponentProps<"pre">) {
+    const child = Array.isArray(children) ? children[0] : children;
+    const props = isValidElement<CodeProps>(child) ? child.props : null;
+    const source = textOf(props?.children).replace(/\n$/, "");
+    const language = props?.["data-language"] ?? /language-([\w+.-]+)/.exec(props?.className ?? "")?.[1];
+    return <CodeBlock code={source} language={language} streaming={flags.streaming} generating={flags.generating}>{props?.children}</CodeBlock>;
+  };
+}
+
 const components: NonNullable<React.ComponentProps<typeof Markdown>["components"]> = {
   a: MarkdownLink,
   img: MarkdownImage,
@@ -277,19 +301,23 @@ const components: NonNullable<React.ComponentProps<typeof Markdown>["components"
     const language = /language-([\w+.-]+)/.exec(className ?? "")?.[1];
     return <code className={className} data-language={language}>{children}</code>;
   },
-  pre: ({ children }) => {
-    const child = Array.isArray(children) ? children[0] : children;
-    const props = isValidElement<CodeProps>(child) ? child.props : null;
-    const source = textOf(props?.children).replace(/\n$/, "");
-    const language = props?.["data-language"] ?? /language-([\w+.-]+)/.exec(props?.className ?? "")?.[1];
-    return <CodeBlock code={source} language={language}>{props?.children}</CodeBlock>;
-  },
+  pre: makePre(),
+};
+
+const streamingComponents: typeof components = {
+  ...components,
+  pre: makePre({ streaming: true, generating: true }),
 };
 
 const sharedComponents: typeof components = {
   ...components,
   a: SharedMarkdownLink,
   img: SharedMarkdownImage,
+};
+
+const sharedStreamingComponents: typeof sharedComponents = {
+  ...sharedComponents,
+  pre: makePre({ streaming: true, generating: true }),
 };
 
 function SharedMarkdownLink({ children, href }: ComponentProps<"a">) {
@@ -314,9 +342,11 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, streaming 
   const renderers = readOnlyShare ? sharedComponents : components;
   if (openFence) {
     const prefix = display.slice(0, openFence.start);
+    // 补一个闭合围栏让未完成的代码块也走完整高亮管线。
+    const partial = `${display.slice(openFence.start)}\n${openFence.delimiter}\n`;
     return <>
       {prefix.trim() && <Markdown remarkPlugins={REMARK_FULL(breaks)} rehypePlugins={REHYPE_LIGHT} urlTransform={transformUrl} components={renderers}>{prefix}</Markdown>}
-      <CodeBlock code={openFence.body} language={openFence.language} streaming generating variant={codeVariant(openFence.language, openFence.body)} />
+      <Markdown remarkPlugins={REMARK_FULL(breaks)} rehypePlugins={REHYPE_FULL} urlTransform={transformUrl} components={readOnlyShare ? sharedStreamingComponents : streamingComponents}>{partial}</Markdown>
     </>;
   }
   return <Markdown remarkPlugins={REMARK_FULL(breaks)} rehypePlugins={REHYPE_FULL} urlTransform={transformUrl} components={renderers}>{display.trim() ? display : empty}</Markdown>;
