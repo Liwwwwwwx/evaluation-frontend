@@ -97,12 +97,24 @@ test('代码块使用语言/状态工具条，未闭合围栏在流式阶段降�
   assert.doesNotMatch(streaming, /```python/);
 });
 
-test('已闭合代码块保留语法高亮，未知语言和流式代码仍保留原文', () => {
+test('已闭合与流式代码块都保留语法高亮，未知语言保留原文', () => {
   const highlighted = render('```javascript\nconst answer = "hello";\n```');
   assert.match(highlighted, /<span class="hljs-keyword">const<\/span>/);
   assert.match(highlighted, /<span class="hljs-string">&quot;hello&quot;<\/span>/);
   assert.match(render('```unknown-language\nplain <text>\n```'), /plain &lt;text&gt;/);
-  assert.match(render('```javascript\nconst pending = 1;', true), /const pending = 1;/);
+  const streaming = render('```javascript\nconst pending = 1;', true);
+  assert.match(streaming, /data-streaming="true"/);
+  assert.match(streaming, /<span class="hljs-keyword">const<\/span>/);
+  assert.match(streaming, /代码生成中/);
+});
+
+test('流式代码块不再只保留末尾几行，滚动查看完整内容', () => {
+  const lines = Array.from({ length: 8 }, (_, index) => `value = ${index}`).join('\n');
+  const html = render('```python\n' + lines, true);
+  assert.match(html, /value = <span class="hljs-number">0<\/span>/);
+  assert.match(html, /value = <span class="hljs-number">7<\/span>/);
+  assert.match(html, /data-collapsible="true"/);
+  assert.match(html, /代码生成中/);
 });
 
 test('历史 Python 工具输出保留代码缩进、注释和字符串，后续正文仍按 Markdown 渲染', () => {
