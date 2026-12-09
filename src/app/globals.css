@@ -1745,7 +1745,8 @@ dialog.run-artifacts-dialog {
   .conversation-tool-group > summary.conversation-tool-head,
   .conversation-output.is-plain .conversation-output-head,
   .conversation-appendix > summary.conversation-appendix-head { min-height: 44px; }
-  .conversation-tool-detail { display: none; }
+  .conversation-tool-entry { flex-wrap: wrap; }
+  .conversation-tool-detail { display: block; flex: 1 0 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .conversation-tool-file { max-width: 50%; }
 }
 .conversation-followup-answer { display: flex; gap: 8px; margin: 2px 0 6px; padding: 4px 0 4px 10px; border-left: 2px solid var(--color-border); color: var(--color-fg-muted); }
