@@ -16,6 +16,7 @@ const normalizerUrl = loadSource('../src/lib/answer-markdown.ts');
 const { normalizeAnswerMarkdown: normalize } = await import(normalizerUrl);
 const { AnswerMarkdown } = await import(loadSource('../src/components/answer-markdown.tsx', {
   '@/lib/answer-markdown': normalizerUrl,
+  '@/components/ui/action-message': loadSource('../src/components/ui/action-message.ts'),
   '@/lib/clipboard': loadSource('../src/lib/clipboard.ts'),
   '@/components/artifact-link-context': loadSource('../src/components/artifact-link-context.ts', {
     '@/lib/structured-results': loadSource('../src/lib/structured-results.ts'),

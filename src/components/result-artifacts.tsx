@@ -2,12 +2,13 @@
 
 /* eslint-disable @next/next/no-img-element -- 登录校验的同源产物直接读取，保留GIF动图及原始比例。 */
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { describeError } from "@/lib/error-message";
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RunActionIcon } from "@/components/ui/icons";
 import { AnswerMarkdown } from "@/components/answer-markdown";
-import { ArtifactLinkContext, artifactStorageIdentity } from "@/components/artifact-link-context";
+import { ArtifactLinkContext, ArtifactPreviewContext, artifactStorageIdentity } from "@/components/artifact-link-context";
 import { ArtifactStlPreview } from "@/components/artifact-stl-preview";
 import { parsePreviewTable } from "@/lib/artifact-preview";
 import { Button, Dialog } from "@/components/ui";
@@ -15,10 +16,11 @@ import { record, safeHttpUrl, text } from "@/lib/structured-results";
 import styles from "./result-artifact-list.module.css";
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
-const TEXT_EXTENSIONS = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "tsv", "cif", "py", "js", "jsx", "ts", "tsx", "html", "css", "scss", "xml", "yaml", "yml", "sh", "sql", "toml", "ini", "c", "cpp", "h", "hpp", "m", "r", "jl", "f90", "lean"];
+const TEXT_EXTENSIONS = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "tsv", "cif", "py", "js", "jsx", "ts", "tsx", "html", "htm", "css", "scss", "xml", "yaml", "yml", "sh", "sql", "toml", "ini", "c", "cpp", "h", "hpp", "m", "r", "jl", "f90", "lean"];
 const DOWNLOAD_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, ...TEXT_EXTENSIONS, "pdf", "glb", "gltf", "stl", "zip", "npz", "docx", "xlsx", "ipynb"]);
 
 function ModelPreview({ src, title }: { src: string; title: string }) {
+  const showMessage = useActionMessage();
   const [enabled, setEnabled] = useState(true); const [ready, setReady] = useState(false); const [loaded, setLoaded] = useState(false); const [error, setError] = useState(""); const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
@@ -33,12 +35,13 @@ function ModelPreview({ src, title }: { src: string; title: string }) {
     return () => { element.removeEventListener("load", onLoad); element.removeEventListener("error", onError); };
   }, []);
   if (!enabled) return <button type="button" className="secondary-button" onClick={() => setEnabled(true)}>查看三维模型</button>;
-  return <div className="result-model-preview">{error ? <div role="status"><p>{error}</p><button type="button" className="secondary-button" onClick={() => { setError(""); setLoaded(false); setAttempt(value => value + 1); }}>重试模型预览</button></div> : <>{!loaded && <p className="run-score-note" role="status">{ready ? "正在读取三维文件…" : "正在加载三维查看器…"}</p>}{ready && createElement("model-viewer", { key: attempt, ref: viewerRef, src: `${src}?previewAttempt=${attempt}`, alt: title, "camera-controls": true, "touch-action": "pan-y", "interaction-prompt": "none", "shadow-intensity": "0.5", class: "result-model-canvas" })}<p className="run-score-note">拖动旋转、滚轮缩放；模型内容以原服务文件为准。</p></>}</div>;
+  return <div className="result-model-preview">{error ? <div role="status"><p>{error}</p><button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新加载模型预览…"); setError(""); setLoaded(false); setAttempt(value => value + 1); }}>重试模型预览</button></div> : <>{!loaded && <p className="run-score-note" role="status">{ready ? "正在读取三维文件…" : "正在加载三维查看器…"}</p>}{ready && createElement("model-viewer", { key: attempt, ref: viewerRef, src: `${src}?previewAttempt=${attempt}`, alt: title, "camera-controls": true, "touch-action": "pan-y", "interaction-prompt": "none", "shadow-intensity": "0.5", class: "result-model-canvas" })}<p className="run-score-note">拖动旋转、滚轮缩放；模型内容以原服务文件为准。</p></>}</div>;
 }
 
 function ImagePreview({ src, title }: { src: string; title: string }) {
+  const showMessage = useActionMessage();
   const [error, setError] = useState(false); const [attempt, setAttempt] = useState(0);
-  if (error) return <div role="status"><p className="run-score-note">图片预览失败，可重试或下载原文件。</p><button type="button" className="secondary-button" onClick={() => { setError(false); setAttempt(value => value + 1); }}>重新加载图片</button></div>;
+  if (error) return <div role="status"><p className="run-score-note">图片预览失败，可重试或下载原文件。</p><button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新加载图片…"); setError(false); setAttempt(value => value + 1); }}>重新加载图片</button></div>;
   return <img className="result-preview-image" src={`${src}?previewAttempt=${attempt}`} alt={title} loading="lazy" onError={() => setError(true)} />;
 }
 
@@ -79,6 +82,7 @@ function FilePreview({ src, extension, title, readOnlyShare = false }: { src: st
   if (extension === "pdf" || mediaType === "application/pdf") return <PdfPreview content={content} title={title} />;
   let value = new TextDecoder().decode(content);
   if (extension === "md" || extension === "markdown") return <div className="run-answer result-preview-markdown"><AnswerMarkdown content={value} readOnlyShare={readOnlyShare} /></div>;
+  if (extension === "html" || extension === "htm") return <iframe className="result-preview-html" title={`${title} 预览`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={value} />;
   if (["csv", "tsv"].includes(extension) || ["text/csv", "text/tab-separated-values"].includes(mediaType)) {
     const table = parsePreviewTable(value, extension === "tsv" || mediaType === "text/tab-separated-values" ? "\t" : ",");
     return <div className="result-preview-table">{table.truncated && <p className="run-score-note">仅展示前 500 行、100 列，请下载查看完整文件。</p>}<div className="result-preview-table-scroll"><table><tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => i === 0 ? <th key={j}>{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div></div>;
@@ -198,7 +202,8 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children, share
   const headerButton = <Button type="button" aria-haspopup="dialog" onClick={() => setDrawerOpen(true)}>
     <RunActionIcon action="files" />文件 {valid.length}
   </Button>;
-  return <FilesContext.Provider value={{ groups, preview: setActiveSrc }}>
+  return <ArtifactPreviewContext.Provider value={setActiveSrc}>
+    <FilesContext.Provider value={{ groups, preview: setActiveSrc }}>
     <ArtifactLinkContext.Provider value={artifactLinks.size ? artifactLinks : null}>{children}</ArtifactLinkContext.Provider>
     {headerHost && valid.length > 0 && createPortal(headerButton, headerHost)}
     {valid.length > 0 && <Dialog open={drawerOpen} onClose={() => setDrawerOpen(false)} title={`生成文件 · ${valid.length}`}
@@ -245,5 +250,6 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children, share
         {(!share || activeExtension) && !IMAGE_EXTENSIONS.includes(activeExtension) && !["glb", "stl", "pdf"].includes(activeExtension) && !TEXT_EXTENSIONS.includes(activeExtension) && <p className="run-score-note">该格式暂不支持在线预览，请下载文件{activeOriginal ? "或打开原始地址" : ""}。</p>}
       </div>}
     </Dialog>
-  </FilesContext.Provider>;
+    </FilesContext.Provider>
+  </ArtifactPreviewContext.Provider>;
 }

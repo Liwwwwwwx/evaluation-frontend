@@ -783,10 +783,17 @@ body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-answer figcaption { margin-top: 8px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
 .run-answer a { color: var(--color-accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--color-accent) 40%, transparent); text-underline-offset: 2px; }
 .run-answer a:hover { text-decoration-color: currentColor; }
-.run-answer a.run-file-link { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--color-fg) 6%, transparent); color: var(--color-fg); font-size: .92em; line-height: 1.6; text-decoration: none; vertical-align: baseline; }
-.run-answer a.run-file-link:hover { background: color-mix(in srgb, var(--color-fg) 10%, transparent); color: var(--color-fg); text-decoration: none; }
-.run-answer a.run-file-link svg { width: 13px; height: 13px; flex: none; color: var(--color-fg-muted); }
-.run-answer a.run-file-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-answer a.run-file-link, .run-answer button.run-file-link { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 6px; border: 0; border-radius: 4px; background: color-mix(in srgb, var(--color-fg) 6%, transparent); color: var(--color-fg); font: inherit; font-size: .92em; line-height: 1.6; text-decoration: none; vertical-align: baseline; cursor: pointer; }
+.run-answer a.run-file-link:hover, .run-answer button.run-file-link:hover { background: color-mix(in srgb, var(--color-fg) 10%, transparent); color: var(--color-fg); text-decoration: none; }
+.run-answer a.run-file-link svg, .run-answer button.run-file-link svg { width: 13px; height: 13px; flex: none; color: var(--color-fg-muted); }
+.run-answer a.run-file-link span, .run-answer button.run-file-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-inline-html { display: block; width: 100%; margin: 8px 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: 8px; background: #fff; }
+.run-inline-html-head { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; background: var(--color-bg-subtle); color: var(--color-fg-muted); font-size: 12px; }
+.run-inline-html-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-fg); }
+.run-inline-html-head button, .run-inline-html-head a { border: 0; padding: 4px 0; background: transparent; color: var(--color-fg-muted); font: inherit; text-decoration: none; cursor: pointer; }
+.run-inline-html-head button:hover, .run-inline-html-head a:hover { color: var(--color-fg); text-decoration: underline; }
+.run-inline-html iframe { display: block; width: 100%; height: min(520px, 70vh); border: 0; background: #fff; }
+.run-inline-html-loading { display: block; padding: 20px; color: var(--color-fg-muted); font-size: 13px; }
 .run-answer :not(pre) > code { padding: .06em .32em; border: 0; border-radius: 4px; background: color-mix(in srgb, var(--color-fg) 6%, transparent); color: var(--color-fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86em; }
 .run-answer code { color: var(--color-fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86em; }
 .run-answer pre { margin: 0 0 14px; padding: 12px 14px; overflow-x: auto; border: 0; border-radius: 10px; background: var(--color-code-bg); color: var(--color-code-fg); }
@@ -804,7 +811,6 @@ body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-answer .code-block-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 .run-answer .code-block-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--color-code-muted); font-size: 10.5px; line-height: 1; white-space: nowrap; }
 .run-answer .code-block-action:hover { color: var(--color-code-fg); background: color-mix(in srgb, var(--color-code-fg) 8%, transparent); }
-.run-answer .code-block-action[data-copied="true"] { color: var(--color-code-fg); background: color-mix(in srgb, var(--color-code-fg) 10%, transparent); }
 .run-answer .code-block-action svg { width: 13px; height: 13px; }
 .run-answer .code-block-toggle { width: 24px; padding: 0; }
 .run-answer .code-block-toggle svg { transition: transform var(--motion-fast) var(--ease-out); }
@@ -1435,8 +1441,9 @@ dialog.score-detail-dialog { width: min(1120px, calc(100% - 32px)); }
 .result-preview-image { max-height: calc(90dvh - 180px); object-fit: contain; }
 .is-expanded .result-preview-image { max-height: calc(100dvh - 180px); }
 .result-preview-markdown, .result-preview-text, .result-preview-structured { max-height: none; }
-.result-preview-pdf { width: 100%; height: calc(90dvh - 180px); min-height: 280px; border: 0; }
-.is-expanded .result-preview-pdf { height: calc(100dvh - 180px); }
+.result-preview-pdf, .result-preview-html { width: 100%; height: calc(90dvh - 180px); min-height: 280px; border: 0; }
+.result-preview-html { background: #fff; }
+.is-expanded .result-preview-pdf, .is-expanded .result-preview-html { height: calc(100dvh - 180px); }
 .result-preview-table { width: 100%; min-width: 0; }
 .result-preview-table-scroll { max-height: calc(90dvh - 180px); overflow: auto; }
 .result-preview-table table { min-width: 100%; border-collapse: collapse; font-size: 13px; }

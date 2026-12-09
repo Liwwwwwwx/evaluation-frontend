@@ -2,6 +2,7 @@ import { createContext } from "react";
 import { safeHttpUrl } from "@/lib/structured-results";
 
 export const ArtifactLinkContext = createContext<ReadonlyMap<string, string> | null>(null);
+export const ArtifactPreviewContext = createContext<((src: string) => void) | null>(null);
 
 export function artifactStorageIdentity(value: unknown) {
   const address = safeHttpUrl(value);

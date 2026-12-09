@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { isValidElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -11,7 +12,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { normalizeAnswerMarkdown } from "@/lib/answer-markdown";
 import { copyText } from "@/lib/clipboard";
-import { ArtifactLinkContext, artifactStorageIdentity } from "@/components/artifact-link-context";
+import { ArtifactLinkContext, ArtifactPreviewContext, artifactStorageIdentity } from "@/components/artifact-link-context";
 
 type MdNode = {
   type: string;
@@ -77,7 +78,28 @@ function DownloadGlyph() {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v10" /><path d="m8 10 4 4 4-4" /><path d="M5 19h14" /></svg>;
 }
 
-function FileDownloadLink({ href, children, className, ...props }: ComponentProps<"a">) {
+
+function InlineHtmlArtifact({ src, href, label, fullscreen }: { src: string; href?: string; label: string; fullscreen?: () => void }) {
+  const [html, setHtml] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(src, { cache: "no-store", signal: controller.signal })
+      .then(async response => { if (!response.ok) throw Error(); return response.text(); })
+      .then(value => { if (!controller.signal.aborted) setHtml(value); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [src]);
+  if (failed) return <a className="run-file-link" href={href || src} target="_blank" rel="noreferrer noopener"><DownloadGlyph /><span>{label}</span></a>;
+  return <span className="run-inline-html">
+    <span className="run-inline-html-head"><span className="run-inline-html-name">{label}</span>{fullscreen && <button type="button" onClick={fullscreen}>全屏</button>}<a href={href || src} download={label}>下载</a></span>
+    {html === null ? <span className="run-inline-html-loading" role="status">正在加载网页…</span> : <iframe title={`${label} 预览`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={html} />}
+  </span>;
+}
+
+function FileDownloadLink({ href, previewSrc, children, className, ...props }: ComponentProps<"a"> & { previewSrc?: string }) {
+  const preview = useContext(ArtifactPreviewContext);
+  if (previewSrc && /\.html?$/i.test(String(children))) return <InlineHtmlArtifact src={previewSrc} href={href} label={String(children)} fullscreen={preview ? () => preview(previewSrc) : undefined} />;
   return <a {...props} href={href} className={["run-file-link", className].filter(Boolean).join(" ")} target="_blank" rel="noreferrer noopener"><DownloadGlyph /><span>{children}</span></a>;
 }
 
@@ -95,12 +117,9 @@ function CodeBlock({ code, language, children, streaming = false, generating = f
   const collapseLines = variant === "error" ? COLLAPSED_ERROR_LINES : variant === "result" || variant === "text" ? COLLAPSED_RESULT_LINES : COLLAPSED_CODE_LINES;
   const canCollapse = lineCount > collapseLines;
   const [expanded, setExpanded] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showMessage = useActionMessage();
   const preRef = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => {
     const node = preRef.current;
     if (!streaming || !node) return;
@@ -117,11 +136,8 @@ function CodeBlock({ code, language, children, streaming = false, generating = f
   async function copy() {
     try {
       await copyText(source);
-      setCopyFailed(false);
-      setCopied(true);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1200);
-    } catch { setCopied(false); setCopyFailed(true); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setCopyFailed(false), 3000); }
+      showMessage("success", "代码已复制", "copy-code");
+    } catch { showMessage("error", "复制失败，请手动选择代码", "copy-code"); }
   }
   const label = variant === "result" ? "运行结果" : variant === "error" ? "错误" : variant === "text" ? "文本" : language ? language.toUpperCase() : "代码";
   return <div className="code-block" data-variant={variant} data-collapsible={canCollapse} data-expanded={expanded} data-streaming={generating || undefined}>
@@ -131,9 +147,9 @@ function CodeBlock({ code, language, children, streaming = false, generating = f
         {variant === "code" && <span className="code-block-status">{generating ? "代码生成中" : "代码已完成"}</span>}
       </div>
       <div className="code-block-actions">
-        <button type="button" className="code-block-action" aria-label={copyFailed ? "复制失败，请手动选择文本" : copied ? "已复制代码" : "复制代码"} data-copied={copied || undefined} onClick={() => void copy()}>
-          {copied ? <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6" /></svg> : <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5h10" /></svg>}
-          <span className="code-block-copy-label">{copyFailed ? "复制失败" : copied ? "已复制" : "复制"}</span>
+        <button type="button" className="code-block-action" aria-label="复制代码" onClick={() => void copy()}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5h10" /></svg>
+          <span className="code-block-copy-label">复制</span>
         </button>
         {canCollapse && <button type="button" className="code-block-action code-block-toggle" aria-expanded={expanded} aria-label={expanded ? "收起代码" : "展开代码"} onClick={() => setExpanded((value) => !value)}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></button>}
       </div>
@@ -262,7 +278,7 @@ function MarkdownLink({ children, href, ...props }: ComponentProps<"a"> & { node
   const artifacts = useContext(ArtifactLinkContext);
   const artifact = artifacts?.get(artifactStorageIdentity(href));
   const downloadName = downloadLinkName(href, children);
-  if (downloadName) return <FileDownloadLink {...props} href={artifact || href} title={`下载 ${downloadName}`}>{downloadName}</FileDownloadLink>;
+  if (downloadName) return <FileDownloadLink {...props} href={artifact || href} previewSrc={artifact} title={`下载 ${downloadName}`}>{downloadName}</FileDownloadLink>;
   return <a {...props} href={artifact || href} target="_blank" rel="noreferrer noopener">{children}</a>;
 }
 
@@ -325,7 +341,7 @@ function SharedMarkdownLink({ children, href }: ComponentProps<"a">) {
   const path = href && artifacts?.get(href);
   if (!path) return <>{children}</>;
   const downloadName = downloadLinkName(href, children);
-  if (downloadName) return <FileDownloadLink href={path} title={`下载 ${downloadName}`}>{downloadName}</FileDownloadLink>;
+  if (downloadName) return <FileDownloadLink href={path} previewSrc={path} title={`下载 ${downloadName}`}>{downloadName}</FileDownloadLink>;
   return <a href={path} target="_blank" rel="noreferrer noopener">{children}</a>;
 }
 

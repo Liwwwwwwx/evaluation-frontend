@@ -16,6 +16,7 @@ const helperUrl = load('../src/lib/shared-daily-report.ts');
 const { readSharedDailyReport } = await import(helperUrl);
 const markdownUrl = load('../src/components/answer-markdown.tsx', {
   '@/lib/answer-markdown': load('../src/lib/answer-markdown.ts'),
+  '@/components/ui/action-message': load('../src/components/ui/action-message.ts'),
   '@/lib/clipboard': load('../src/lib/clipboard.ts'),
   '@/components/artifact-link-context': load('../src/components/artifact-link-context.ts', {
     '@/lib/structured-results': load('../src/lib/structured-results.ts'),
