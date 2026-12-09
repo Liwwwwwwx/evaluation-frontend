@@ -17,7 +17,17 @@ function source(path) {
 }
 const { ConversationAnswer } = await import(source('../src/components/conversation-answer.tsx'));
 const { UnifiedScores } = await import(source('../src/components/unified-scores.tsx'));
+const { buildRunRawAnswer } = await import(source('../src/lib/run-markdown.ts'));
 const render = (events, props = {}) => renderToStaticMarkup(React.createElement(ConversationAnswer, { content: '[start]独立正文[end]', run: { details: { displayEvents: events } }, ...props }));
+
+test('等待首段输出时显示三点，收到正文、过程或结束后移除', () => {
+  const waiting = render([], { content: '', streaming: true });
+  assert.match(waiting, /role="status" class="answer-waiting"/);
+  assert.equal((waiting.match(/<i aria-hidden="true"/g) || []).length, 3);
+  assert.doesNotMatch(render([], { content: '已开始回答', streaming: true }), /answer-waiting/);
+  assert.doesNotMatch(render([{ type: 'display.process.step', title: '查询资料' }], { content: '', streaming: true }), /answer-waiting/);
+  assert.match(render([], { content: '', streaming: false }), /暂无正文输出/);
+});
 
 test('过程、团队和总结各自展示，最终完整总结替换预览且不暴露传输标记', () => {
   const html = render([
@@ -102,6 +112,23 @@ test('长步骤详情保留键盘可展开入口', () => {
   assert.match(html, /class="conversation-step-detail" hidden=""/);
 });
 
+test('原始回答导出只拼接正文、团队输出和最终总结，不带装饰', () => {
+  const run = { runId: 'run-raw', answer: '[start]正文开头 [report.html](https://www.science42.tech/minio/jupyterfile-science-evaluation/agent_outputs/task-1/report.html?X-Amz-Signature=secret)[end]', run: { details: { artifacts: [{ name: 'one.csv', extension: 'csv', size: 2048, url: 'https://example.test/one.csv' }], displayEvents: [
+    { type: 'display.process.step', title: '执行命令', status: 'success', detail: '不应导出' },
+    { type: 'display.team_output', phase: 'end', content: '团队交付正文', team: { name: 'CAD几何建模与生成' } },
+    { type: 'display.final_answer', phase: 'end', content: '最终总结正文' },
+  ] } } };
+  const text = buildRunRawAnswer(run, { origin: 'https://app.test' });
+  assert.ok(text.includes('正文开头'));
+  assert.ok(text.includes('团队交付正文'));
+  assert.ok(text.includes('最终总结正文'));
+  assert.ok(text.includes('文件清单（1 个）'));
+  assert.ok(text.includes('report.html'));
+  assert.doesNotMatch(text, /X-Amz-Signature/);
+  assert.ok(text.includes('one.csv [CSV · 2 KB] https://app.test/api/evaluation/unified/runs/run-raw/artifacts/0'));
+  assert.doesNotMatch(text, /\*\*|执行命令|不应导出|评分|\[start\]|\[end\]/);
+});
+
 test('未知JSON不混入正文，HTML不执行，围栏风险按原文展示', () => {
   const html = render([{ type: 'unrecognized', password: '不得渲染', value: '原始JSON' }, { type: 'display.final_answer', event_id: 'f', phase: 'end', fence_risk: true, content: '<script>alert(1)</script>' }]);
   assert.doesNotMatch(html, /不得渲染|原始JSON|<script>/); assert.match(html, /&lt;script&gt;/);
@@ -154,5 +181,26 @@ test('缺失或为空的步骤状态不推断成功，明确的终态保持原�
     assert.equal((html.match(/状态待确认/g) || []).length, 2);
     assert.equal((html.match(/status-success/g) || []).length, 1);
     assert.equal((html.match(/status-failed/g) || []).length, 1);
+  }
+});
+
+test('ALPHA 实时与重新打开都在每条产品消息内穿插步骤，消息末尾显示本条总结', () => {
+  const first = '检查🔎。\n\n';
+  const content = first + '检查完毕。' + '补充说明。';
+  const run = { details: {
+    productMessages: [{ textStart: 0, eventStart: 0 }, { textStart: first.length + '检查完毕。'.length, eventStart: 2 }],
+    displayEvents: [
+      { type: 'display.process.step', event_id: 's', text_offset: first.length, title: '读取选材技能', status: 'success' },
+      { type: 'display.final_answer', event_id: 'f', phase: 'end', content: '第一条总结' },
+      { type: 'display.process.step', event_id: 's', text_offset: 0, title: '读取附录', status: 'success' },
+      { type: 'display.final_answer', event_id: 'f', phase: 'end', content: '第二条总结' },
+    ],
+  } };
+  for (const streaming of [true, false]) {
+    const html = render([], { content, run, streaming });
+    const positions = ['检查🔎', '读取选材技能', '检查完毕', '第一条总结', '读取附录', '补充说明', '第二条总结'].map(label => html.indexOf(label));
+    assert.ok(positions.every((position, i) => position >= 0 && (!i || position > positions[i - 1])));
+    assert.doesNotMatch(html, /class="conversation-steps-body" hidden/);
+    assert.equal((html.match(/class="conversation-final"/g) || []).length, 2);
   }
 });

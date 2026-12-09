@@ -88,3 +88,8 @@ ul.list[role="list"] {
   width: 16px;
   height: 16px;
 }
+
+[data-product-chat] ul.list[role="list"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  margin-block: 12px 4px;
+}

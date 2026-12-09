@@ -1,16 +1,17 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useRouter } from "next/navigation";
 import { questionDomains } from "@/lib/question-domains";
 import { useAuth } from "@/components/auth-gate";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, ConfirmDialog, Dialog, EmptyState, InlineAlert, Pagination, Select, ToastStack, useToasts } from "@/components/ui";
+import { Button, ConfirmDialog, Dialog, EmptyState, InlineAlert, Pagination, Select, Tabs, useActionMessage } from "@/components/ui";
 import { createUnifiedRun } from "@/lib/unified-run-request";
-import { availableEvaluationServices, evaluationServiceCatalog, isEvaluationService, preferredEvaluationService } from "@/lib/evaluation-services";
+import { availableEvaluationServices, evaluationServiceCatalog, evaluationMode, isEvaluationService, preferredEvaluationService } from "@/lib/evaluation-services";
 import { useGenerationServices } from "@/lib/use-generation-services";
 import { RunInputFileChips, RunInputFilePicker } from "@/components/run-input-file-picker";
-import { attachmentSelection, INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
-import { isInputFileAccepted, uploadRunInputFile } from "@/lib/run-input-upload";
+import { attachmentSelection, INPUT_FILES_PATH, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
+import { useComposerFiles } from "./use-composer-files";
 import { describeError } from "@/lib/error-message";
 
 type BankQuestion = {
@@ -72,6 +73,9 @@ export function Evaluate() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [service, setService] = useState("mission-material");
   const [services, setServices] = useState(evaluationServiceCatalog);
+  const mode = evaluationMode(service);
+  const modeServices = services.filter(item => evaluationMode(item.key) === mode);
+  const lastSelection = useRef({ direct: "mission-material", alpha: "alpha-web-material" });
   const catalog = useGenerationServices();
   const generationEntry = catalog.services.find(item => item.key === service);
   const scenarios = generationEntry?.scenarios || [];
@@ -79,9 +83,8 @@ export function Evaluate() {
   const [bankSource, setBankSource] = useState("");
   const [randomBusy, setRandomBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [uploadingFiles, setUploadingFiles] = useState(false);
   const dragDepth = useRef(0);
-  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const showMessage = useActionMessage();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
@@ -119,9 +122,11 @@ export function Evaluate() {
   const unsupportedPending = hasPendingRequest && !isEvaluationService(service);
   const sourceMatchesService = !source?.serviceKey || source.serviceKey === service;
   const supportsInputFiles = services.some(item => item.key === service && item.enabled && item.supportsInputFiles);
+  const { uploading: uploadingFiles, addFiles, onPaste } = useComposerFiles(files, setFiles, supportsInputFiles, submitting || randomBusy || hasPendingRequest || !canWrite);
   const draftValid = canWrite && (!files.length || supportsInputFiles) && sourceMatchesService && services.some(item => item.key === service && item.enabled) && trimmed.length > 0 && !submitting && !randomBusy && !uploadingFiles;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const serviceLabel = services.find((item) => item.key === service)?.label ?? "暂未接入的服务";
+  const optionLabel = (label: string) => mode === "alpha" ? label.replace(/^ALPHA 产品\s*·\s*/, "") : label;
+  const serviceLabel = optionLabel(modeServices.find(item => item.key === service)?.label ?? (mode === "alpha" ? "暂无可选团队" : "暂无可选服务"));
   const busy = submitting || randomBusy;
 
   useEffect(() => {
@@ -347,9 +352,9 @@ export function Evaluate() {
       }
       setDraft(row.question.trim());
       setSource(null);
-      pushToast("success", "题目已填入");
+      showMessage("success", "题目已填入");
     } catch (error) {
-      pushToast("error", message(error));
+      showMessage("error", message(error));
     } finally {
       setRandomBusy(false);
     }
@@ -381,33 +386,24 @@ export function Evaluate() {
     event.preventDefault();
     dragDepth.current = 0;
     setDragging(false);
-    const dropped = Array.from(event.dataTransfer.files || []);
-    if (!dropped.length) return;
-    if (!supportsInputFiles) { pushToast("error", "当前服务不支持附件，请切换服务后再添加。"); return; }
-    if (busy || hasPendingRequest || uploadingFiles) return;
-    setUploadingFiles(true);
-    let selected = files;
-    let added = 0;
-    for (const file of dropped) {
-      if (!isInputFileAccepted(file.name)) { pushToast("error", `不支持 ${file.name} 的格式，请选择 txt、md、csv、tsv、json、pdf 或 docx 文件。`); continue; }
-      if (selected.length >= MAX_RUN_INPUT_FILES || selected.reduce((bytes, item) => bytes + item.size, 0) + file.size > MAX_RUN_INPUT_TOTAL_BYTES) {
-        pushToast("error", "每次最多携带 6 个附件，合计不超过 12 MB。");
-        break;
-      }
-      try {
-        const stored = await uploadRunInputFile(file);
-        if (!selected.some(item => item.id === stored.id)) { selected = [...selected, stored]; setFiles(selected); added += 1; }
-      } catch (reason) {
-        pushToast("error", message(reason));
-      }
-    }
-    setUploadingFiles(false);
-    if (added) pushToast("success", `已添加 ${added} 个附件`);
+    await addFiles(Array.from(event.dataTransfer.files));
   }
 
   const draftError = files.length && !supportsInputFiles ? "请切换到支持附件的服务，或移除本题附件。" : !sourceMatchesService
     ? "这道题仅适用于原服务，请切回对应服务或重新选题。"
     : "";
+
+  function chooseService(key: string) {
+    setService(key);
+    if (source?.serviceKey && source.serviceKey !== key) setSource(null);
+    setMenuOpen(false);
+  }
+
+  function switchMode(next: string) {
+    if ((next !== "direct" && next !== "alpha") || next === mode) return;
+    lastSelection.current[mode] = service;
+    chooseService(preferredEvaluationService(services, lastSelection.current[next]));
+  }
 
   if (!canWrite) return <main className="eval-page"><EmptyState state="forbidden" title="发起测评需要写权限" description="你仍可查看有权限的题库和运行记录。" action={<Button href="/runs" variant="secondary">查看运行记录</Button>} /></main>;
 
@@ -416,7 +412,10 @@ export function Evaluate() {
       <div className="eval-inner">
         <section className="eval-intro eval-compose-heading">
           <h1>要测评什么？</h1>
-          <p>选择服务后直接输入题目；也可以从题库选题，或让 AI 按场景出题。</p>
+          <Tabs ariaLabel="测评模式" variant="segmented" className="eval-mode-switch" value={mode} onChange={switchMode}
+            items={[{ value: "direct", label: "单题测评" }, { value: "alpha", label: "多轮对话" }].map(item => ({
+              ...item, disabled: busy || uploadingFiles || hasPendingRequest,
+            }))} />
         </section>
 
         <form className="eval-composer eval-single" data-disabled={busy} data-dragging={dragging || undefined} onSubmit={handleSubmit}
@@ -452,12 +451,13 @@ export function Evaluate() {
           )}
 
           <div className="eval-attach-chips">
-            <RunInputFileChips files={files} disabled={busy || hasPendingRequest} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
+            <RunInputFileChips files={files} disabled={busy || hasPendingRequest || uploadingFiles} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
           </div>
 
           <label className="sr-only" htmlFor="eval-question">题目内容</label>
           <textarea
             ref={textareaRef}
+            onPaste={onPaste}
             id="eval-question"
             value={draft}
             disabled={busy || unsupportedPending}
@@ -477,7 +477,7 @@ export function Evaluate() {
 
           <div className="eval-bar">
             <div className="eval-tools">
-              {supportsInputFiles && <RunInputFilePicker iconOnly files={files} onChange={setFiles} disabled={busy || hasPendingRequest || uploadingFiles} />}
+              {supportsInputFiles && <RunInputFilePicker iconOnly nativeUpload={mode === "alpha"} files={files} onChange={setFiles} disabled={busy || hasPendingRequest || uploadingFiles} />}
               <div className="eval-service" ref={menuWrap}>
                 <button
                   type="button"
@@ -485,15 +485,15 @@ export function Evaluate() {
                   aria-haspopup="listbox"
                   aria-expanded={menuOpen}
                   aria-controls="eval-service-menu"
-                  disabled={busy || unsupportedPending}
+                  disabled={busy || uploadingFiles || hasPendingRequest || !modeServices.length}
                   onClick={() => setMenuOpen((value) => !value)}
                 >
                   <span>{serviceLabel}</span>
                   <Icon name="chevron" />
                 </button>
                 {menuOpen && (
-                  <div ref={serviceMenu} className="eval-menu eval-service-menu" id="eval-service-menu" role="listbox" aria-label="选择服务">
-                    {services.map((item) => (
+                  <div ref={serviceMenu} className="eval-menu eval-service-menu" id="eval-service-menu" role="listbox" aria-label={mode === "alpha" ? "选择 ALPHA 团队" : "选择服务"}>
+                    {modeServices.map((item) => (
                       <button
                         key={item.key}
                         type="button"
@@ -501,10 +501,10 @@ export function Evaluate() {
                         aria-selected={item.key === service}
                         aria-disabled={!item.enabled}
                         disabled={!item.enabled}
-                        onClick={() => { setService(item.key); if (source?.serviceKey && source.serviceKey !== item.key) setSource(null); setMenuOpen(false); }}
+                        onClick={() => chooseService(item.key)}
                       >
                         <span className="check"><Icon name="check" /></span>
-                        <span className="menu-option">{item.label}</span>
+                        <span className="menu-option">{optionLabel(item.label)}</span>
                         {!item.enabled && <span className="tag">{["new-material", "new-material-rsi"].includes(item.key) ? "暂停测评" : "未启用"}</span>}
                       </button>
                     ))}
@@ -555,7 +555,7 @@ export function Evaluate() {
         ) : null}
         {submitting && <p className="eval-hint" role="status">正在打开运行详情…</p>}
       </div>
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
 
       <Dialog
         open={pickerOpen}
@@ -582,7 +582,7 @@ export function Evaluate() {
         {loading ? (
           <EmptyState compact state="loading" title="正在加载题目…" />
         ) : loadError ? (
-          <EmptyState compact state="error" title={loadError} action={<Button type="button" variant="secondary" onClick={() => setReload((value) => value + 1)}>重试</Button>} />
+          <EmptyState compact state="error" title={loadError} action={<RetryReadButton type="button" variant="secondary" onClick={() => setReload((value) => value + 1)}>重试</RetryReadButton>} />
         ) : rows.length === 0 ? (
           <EmptyState compact state="empty" title={search ? "没有找到符合条件的题目。" : "当前条件下没有可用题目。"} />
         ) : (

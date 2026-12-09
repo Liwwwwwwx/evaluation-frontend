@@ -1,3 +1,5 @@
+import { records } from "@/lib/structured-results";
+
 type Event = Record<string, unknown>;
 export type ConversationSegment = { kind: "text"; key: string; content: string } | { kind: "event"; key: string; event: Event };
 export type TimelineSegment =
@@ -5,6 +7,20 @@ export type TimelineSegment =
   | { kind: "steps"; key: string; offset: number; steps: Event[] }
   | { kind: "team"; key: string; offset: number; event: Event }
   | { kind: "followup"; key: string; offset: number; event: Event };
+
+// 产品任务可以产生多条 assistant 消息。每条消息的步骤坐标从零开始，总结跟在本条正文之后。
+export function conversationMessages(content: string, details: Event | null) {
+  const events = records(details?.displayEvents);
+  const messages = records(details?.productMessages);
+  if (messages.length < 2) return [{ content, events }];
+  return messages.map((message, index) => {
+    const next = messages[index + 1];
+    return {
+      content: content.slice(Number(message.textStart), next ? Number(next.textStart) : undefined),
+      events: events.slice(Number(message.eventStart), next ? Number(next.eventStart) : undefined),
+    };
+  });
+}
 
 type Range = { start: number; end: number };
 
@@ -80,12 +96,20 @@ function moveOutside(offset: number, ranges: Range[]) {
   return offset;
 }
 
-function position(value: unknown, contentLength: number, ranges: Range[]) {
+function position(value: unknown, content: string, ranges: Range[], product: boolean) {
+  const contentLength = content.length;
   const raw = typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(contentLength, value)) : contentLength;
-  return moveOutside(raw, ranges);
+  const safe = moveOutside(raw, ranges);
+  if (!product || raw !== safe || raw === 0 || raw === contentLength) return safe;
+  // 产品端把段内到达的步骤贴到段末，避免拆开同一段 Markdown。
+  if (content.slice(Math.max(0, raw - 2), raw) === "\n\n" || content.slice(raw - 1, raw + 2).includes("\n\n")
+    || (raw === 1 && content[0] === "\n")) return raw;
+  const next = content.indexOf("\n\n", raw);
+  const boundary = next < 0 ? contentLength : next;
+  return moveOutside(boundary, ranges) === boundary ? boundary : safe;
 }
 
-export function conversationTimeline(content: string, steps: Event[], teamOutputs: Event[], followupAnswers: Event[]): TimelineSegment[] {
+export function conversationTimeline(content: string, steps: Event[], teamOutputs: Event[], followupAnswers: Event[], product = false): TimelineSegment[] {
   const ranges = blockRanges(content);
   const positioned: Event[] = [];
   const unpositioned: Event[] = [];
@@ -93,15 +117,16 @@ export function conversationTimeline(content: string, steps: Event[], teamOutput
     if (typeof step.text_offset === "number" && Number.isFinite(step.text_offset)) positioned.push(step);
     else unpositioned.push(step);
   }
-  positioned.sort((left, right) => Number(left.text_offset) - Number(right.text_offset) || Number(left.received_order ?? 0) - Number(right.received_order ?? 0));
+  const stepOrder = (event: Event) => Number((product ? event.seq : undefined) ?? event.received_order ?? 0);
+  positioned.sort((left, right) => Number(left.text_offset) - Number(right.text_offset) || stepOrder(left) - stepOrder(right));
   const groups: { offset: number; steps: Event[] }[] = [];
   let previous = 0;
   for (const step of positioned) {
-    const offset = position(step.text_offset, content.length, ranges);
+    const offset = position(step.text_offset, content, ranges, product);
     const gap = content.slice(previous, offset);
     previous = offset;
     const current = groups.at(-1);
-    if (current && gap.trim().length === 0) current.steps.push(step);
+    if (current && gap.trim().length === 0 && (!product || !gap.includes("\n\n"))) current.steps.push(step);
     else groups.push({ offset, steps: [step] });
   }
   if (unpositioned.length > 0) {
@@ -115,14 +140,14 @@ export function conversationTimeline(content: string, steps: Event[], teamOutput
     segment: { kind: "steps", key: `steps:${group.offset}:${String(group.steps[0]?.step_id ?? "")}`, offset: group.offset, steps: group.steps },
   }));
   for (const event of teamOutputs) {
-    const offset = position(event.text_offset, content.length, ranges);
+    const offset = position(event.text_offset, content, ranges, product);
     anchors.push({
       kind: "team", offset, rank: 1, order: Number(event.received_order ?? event.seq ?? 0),
-      segment: { kind: "team", key: `team:${String(event.event_id ?? "")}`, offset, event },
+      segment: { kind: "team", key: JSON.stringify(["team", event.run_id, event.event_id]), offset, event },
     });
   }
   for (const event of followupAnswers) {
-    const offset = position(event.text_offset, content.length, ranges);
+    const offset = position(event.text_offset, content, ranges, product);
     anchors.push({
       kind: "followup", offset, rank: 2, order: Number(event.received_order ?? event.seq ?? 0),
       segment: { kind: "followup", key: `followup:${String(event.event_id ?? "")}`, offset, event },

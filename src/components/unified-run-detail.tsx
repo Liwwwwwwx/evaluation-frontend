@@ -1,11 +1,13 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { RunActionIcon } from "@/components/ui/icons";
 import { formatScoringCost, formatScoringTokens } from "@/lib/scoring-usage";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { evaluationMode } from "@/lib/evaluation-services";
 import { RunConversation } from "@/components/research-followups";
 import { RunInputFileChips } from "@/components/run-input-file-picker";
 import { readInputFilesFromRun } from "@/lib/run-input-files";
@@ -18,6 +20,7 @@ import { RunMarkdownExport } from "@/components/run-markdown-export";
 import { RunShareButton } from "@/components/run-share-button";
 import { RerunButton } from "@/components/rerun-button";
 import { EndRunButton } from "@/components/end-run-button";
+import { ProductChatQuestion } from "@/components/product-chat-question";
 import { RunCopyButton } from "@/components/run-copy-button";
 import { BackLink, Button, Dialog, Select, Textarea } from "@/components/ui";
 import { MoreActions } from "@/components/ui/more-actions";
@@ -27,7 +30,7 @@ import { copyableRunAnswer } from "@/lib/copy-run-answer";
 import { type UnifiedRunSnapshot } from "@/lib/unified-run-poll";
 import { watchLiveUnifiedRun } from "@/lib/unified-run-watch";
 import { isRunOutputActive, useFollowRunOutput } from "@/lib/use-follow-run-output";
-import { formatRunTotalDuration, isTerminalRun, isUncertainRun, runStatusLabel, runTitle } from "@/lib/run-status";
+import { formatRunElapsed, formatRunTotalDuration, isTerminalRun, isUncertainRun, runStatusLabel, runTitle } from "@/lib/run-status";
 import { describeError } from "@/lib/error-message";
 
 type Run = UnifiedRunSnapshot;
@@ -45,10 +48,10 @@ const reviewDecisionLabels: Record<string, string> = { accepted: "已复核·采
 function RunReview({ runId, review, canReview, onReviewed }: { runId: string; review: unknown; canReview: boolean; onReviewed: () => void }) {
   const record = review && typeof review === "object" && !Array.isArray(review) ? review as Record<string, unknown> : null;
   const [editing, setEditing] = useState(!record);
+  const showMessage = useActionMessage();
   const [decision, setDecision] = useState(typeof record?.decision === "string" ? record.decision : "accepted");
   const [note, setNote] = useState(typeof record?.note === "string" ? record.note : "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   useEffect(() => {
     const next = review && typeof review === "object" && !Array.isArray(review) ? review as Record<string, unknown> : null;
     if (!next) return;
@@ -58,16 +61,17 @@ function RunReview({ runId, review, canReview, onReviewed }: { runId: string; re
   }, [review]);
   async function submit() {
     if (!canReview || busy) return;
-    setBusy(true); setError("");
+    setBusy(true);
     try {
       const response = await fetch(`/api/evaluation/unified/runs/${encodeURIComponent(runId)}/review`, {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ decision, note }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : data?.error?.message || `复核提交失败（HTTP ${response.status}）`);
+      showMessage("success", "复核结果已保存");
       onReviewed();
       setEditing(false);
-    } catch (reason) { setError(describeError(reason, "复核提交失败")); }
+    } catch (reason) { showMessage("error", describeError(reason, "复核提交失败")); }
     finally { setBusy(false); }
   }
   const reviewedAt = typeof record?.at === "string" ? new Date(record.at) : null;
@@ -80,7 +84,6 @@ function RunReview({ runId, review, canReview, onReviewed }: { runId: string; re
     </> : <>
       <Select label="复核结论" value={decision} options={reviewDecisionOptions} onChange={setDecision} disabled={!canReview || busy} />
       <Textarea label="复核备注（可选）" rows={3} maxLength={2000} value={note} onChange={event => setNote(event.target.value)} disabled={!canReview || busy} />
-      {error && <p className="run-score-note" role="alert">{error}</p>}
       {!canReview && <p className="run-score-note">当前没有复核权限。</p>}
       <div><Button size="sm" variant="primary" loading={busy} disabled={!canReview || busy} onClick={() => void submit()}>提交复核</Button></div>
     </>}
@@ -89,9 +92,11 @@ function RunReview({ runId, review, canReview, onReviewed }: { runId: string; re
 
 export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返回运行记录", selfHref }: { runId: string; backHref?: string; backLabel?: string; selfHref?: string }) {
   const router = useRouter();
+  const showMessage = useActionMessage();
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [scorePanelRun, setScorePanelRun] = useState<string | null>(null);
   const [scoreDetailOpen, setScoreDetailOpen] = useState(false);
   const [questionOpen, setQuestionOpen] = useState(false);
   useEffect(() => {
@@ -103,24 +108,50 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const following = !uncertain && isRunOutputActive(run?.status, run?.executionStatus);
   const [filesHost, setFilesHost] = useState<HTMLSpanElement | null>(null);
   const conversationRef = useFollowRunOutput(runId, following, run?.answer, run?.run);
+  const elapsedActive = Boolean(run && ["queued", "running", "scoring"].includes(run.status) && run.recoveryState !== "snapshot_only");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!elapsedActive) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [elapsedActive]);
   useEffect(() => watchLiveUnifiedRun(runId, {
     onData: data => { setRun(data); setError(""); },
     onError: (message, retrying) => setError(`${message}${retrying ? " 正在自动重试…" : " 请重试读取。"}`),
   }), [runId, retry]);
-  if (!run) return <div className="chat-state">{error ? <><p role="alert">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>重试</button></> : "正在读取运行…"}</div>;
+  if (!run) return <div className="chat-state">{error ? <><p role="alert">{error}</p><button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新读取运行…"); setRetry(value => value + 1); }}>重试</button></> : "正在读取运行…"}</div>;
   const native = run.run && typeof run.run === "object" ? run.run as Record<string, unknown> : null;
   const cleared = Boolean(native?.outputClearedAt);
+  const productChat = evaluationMode(run.serviceKey) === "alpha";
+  const showComposer = productChat && run.origin === "manual" && !run.batchId && !cleared;
+  const scorePanelVisible = !productChat || scorePanelRun === runId;
   const qwenScore = run.scores && typeof run.scores === "object" && "qwenScore" in run.scores ? run.scores.qwenScore : null;
   const retryQwen = Boolean(run.serviceKey === "self-iteration" && run.status === "done" && run.canRescore &&
     qwenScore && typeof qwenScore === "object" && "status" in qwenScore && qwenScore.status === "failed");
   const scoringRevision = JSON.stringify(native?.scoring ?? null);
   const replacement = typeof native?.replacementRunId === "string" ? native.replacementRunId : null;
   const ended = isTerminalRun(run.status);
+  const stoppedFirstTurn = productChat && run.status === "cancelled" && run.canFollowUp;
+  const stateLabel = stoppedFirstTurn ? "首轮已停止" : runStatusLabel(run.status, run.recoveryState);
   const duration = ended ? formatRunTotalDuration(run) : null;
+  const elapsed = elapsedActive ? formatRunElapsed(run.startedAt, now) : null;
+  const elapsedLabel = run.status === "queued" ? "已等待" : run.status === "scoring" ? "已耗时" : "已运行";
   const serviceName = run.serviceLabel || names[run.serviceKey] || run.serviceKey;
+  const copyAnswer = !cleared && <RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.run, following)} />;
+  const rerunProps = {
+    runId, allowed: run.canRerun, preservesOutput: run.rerunPreservesOutput === true,
+    onCreated: (id: string) => {
+      try { sessionStorage.setItem("evaluation-unified-run", id); } catch { /* 仍可通过新运行地址查看结果。 */ }
+      setRun(null); setError("");
+      window.dispatchEvent(new Event("evaluation-unified-change"));
+      router.push(`/runs/${encodeURIComponent(id)}`);
+    },
+  };
   return <div className="chat-view">
-    <div className="chat-top run-detail-top"><h1 className="run-detail-title" title={run.question}>{runTitle(run.question) || "运行详情"}</h1><span className={`run-dot ${run.status === "done" ? "done" : ["cancelled", "paused"].includes(run.status) ? "cancelled" : run.status === "error" ? "error" : uncertain ? "" : "running"}`} /><span className="run-detail-state">{cleared ? "输出已清除" : runStatusLabel(run.status, run.recoveryState)} · {run.serviceLabel || names[run.serviceKey] || run.serviceKey}</span><div className="run-detail-actions">{!cleared && <span className="run-files-anchor" ref={setFilesHost} />}
-      {run.canEnd && <EndRunButton runId={runId} onEnded={() => setRetry(value => value + 1)} />}
+    <div className="chat-top run-detail-top"><h1 className="run-detail-title" title={run.question}>{runTitle(run.question) || "运行详情"}</h1><span className={`run-dot ${run.status === "done" ? "done" : ["cancelled", "paused"].includes(run.status) ? "cancelled" : run.status === "error" ? "error" : uncertain ? "" : "running"}`} /><span className="run-detail-state">{cleared ? "输出已清除" : stateLabel} · {run.serviceLabel || names[run.serviceKey] || run.serviceKey}</span>{elapsed && <span className="run-detail-elapsed" title="从运行创建时开始计算">{elapsedLabel} {elapsed}</span>}<div className="run-detail-actions">{!cleared && <span className="run-files-anchor" ref={setFilesHost} />}
+      {productChat && <Button type="button" variant="secondary" aria-expanded={scorePanelVisible} aria-controls="first-score-panel"
+        onClick={() => setScorePanelRun(scorePanelVisible ? null : runId)}>首轮评分</Button>}
+      {!productChat && run.canEnd && <EndRunButton runId={runId} onEnded={() => setRetry(value => value + 1)} />}
       {(!cleared || run.canRerun || run.canRescore) && <MoreActions label="更多操作">{closeMore => <>
           {!cleared && <div className="run-menu-group">
             <button type="button" className="run-action-item" aria-haspopup="dialog" onClick={() => { closeMore(); setScoreDetailOpen(true); }}><RunActionIcon action="details" />评分详情</button>
@@ -129,48 +160,50 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
           <div className="run-menu-group">
             {retryQwen && <RescoreButton runId={run.runId} allowed judge="qwenScore" label="只重评千问" revision={scoringRevision} onRefresh={() => setRetry(value => value + 1)} />}
             <RescoreButton runId={run.runId} allowed={run.canRescore} revision={scoringRevision} onRefresh={() => setRetry(value => value + 1)} />
-            <RerunButton runId={runId} allowed={run.canRerun} onSelect={closeMore} preservesOutput={run.rerunPreservesOutput === true} onCreated={id => {
-              try { sessionStorage.setItem("evaluation-unified-run", id); } catch { /* 仍可通过新运行地址查看结果。 */ }
-              setRun(null); setError("");
-              window.dispatchEvent(new Event("evaluation-unified-change"));
-              router.push(`/runs/${encodeURIComponent(id)}`);
-            }} />
+            <RerunButton {...rerunProps} onSelect={closeMore} />
           </div>
           {!cleared && <div className="run-menu-group">
             {run.canShare && <RunShareButton key={runId} runId={runId} title={runTitle(run.question) || run.question} service={serviceName} createdAt={run.startedAt || undefined} onSelect={closeMore} />}
+            <RunMarkdownExport raw run={run} readError={error} onDownloaded={closeMore} />
             <RunMarkdownExport run={run} readError={error} onDownloaded={closeMore} />
           </div>}
       </>}</MoreActions>}
       <BackLink href={backHref}>{backLabel}</BackLink>
     </div></div>
-    <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout" data-followups={run.canFollowUp || undefined}>
+    <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout" data-followups={showComposer || undefined} data-score-hidden={!scorePanelVisible || undefined}>
       <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={filesHost} question={run.question} answer={run.answer} serviceName={serviceName}
-        available={run.researchTurnsAvailable} canSend={run.canFollowUp} canAttachFiles={run.canAttachFiles} fixedMaterial={run.serviceKey === "new-material"}>
-        <div className={`run-question-wrap${run.question.length > 600 && !questionOpen ? " is-clamped" : ""}`}>
+        available={run.researchTurnsAvailable} canSend={run.canFollowUp} canAttachFiles={run.canAttachFiles} productChat={productChat} showComposer={showComposer} waitingForFirstTurn={elapsedActive && !run.canFollowUp} firstGenerating={run.status === "running" && !uncertain} canStopGeneration={run.canStopGeneration}>
+        {productChat ? <ProductChatQuestion question={run.question} files={readInputFilesFromRun(run.run)} /> : <div className={`run-question-wrap${run.question.length > 600 && !questionOpen ? " is-clamped" : ""}`}>
           <div className="run-question-head"><span>题目</span><RunCopyButton label="提问" getText={() => run.question} /></div>
           <p className="run-question">{run.question}</p>
           <RunInputFileChips files={readInputFilesFromRun(run.run)} />
           {run.question.length > 600 && <button type="button" className="run-question-toggle" aria-expanded={questionOpen} onClick={() => setQuestionOpen(value => !value)}>{questionOpen ? "收起题目" : "展开全部题目"}</button>}
-        </div>
+        </div>}
         <section className="run-answer-block">
-          <div className="run-answer-head"><strong>{serviceName}</strong><span>回答</span>
+          <div className="run-answer-head"><strong>{serviceName}</strong>{!productChat && <span>回答</span>}
             {run.comparisonGroupId && <Link className="run-score-details-link" href={appendFrom(`/compare/${encodeURIComponent(run.comparisonGroupId)}`, selfHref || `/runs/${encodeURIComponent(runId)}`)}>双服务对比</Link>}
-            {!cleared && <RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.run, following)} />}</div>
-          {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer files={<TurnFilesList round={1} />} content={run.answer} run={run.run} streaming={!uncertain && (run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
+            {!productChat && copyAnswer}</div>
+          {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer
+            footer={<>
+              <TurnFilesList round={1} />
+              {productChat && <div className="product-message-actions">{copyAnswer}<RerunButton {...rerunProps} iconOnly /></div>}
+            </>}
+            content={run.answer} run={run.run} streaming={!uncertain && (run.status === "queued" || run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
           <RunServiceDetails run={run.run} runId={run.runId} error={run.error} canReply={run.canReply} snapshotOnly={run.recoveryState === "snapshot_only"} onRefresh={() => setRetry(value => value + 1)} />
+          {stoppedFirstTurn && <p className="run-score-note">本轮已停止生成</p>}
           {run.answerTruncated && <p className="run-score-note">保存的回答已截断。</p>}
           {error && <div role="alert"><p className="eval-error">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>重试读取运行</button></div>}
         </section>
       </RunConversation>
-      <aside className="run-panel" tabIndex={0} aria-label="评分">
-        <div className="run-panel-head"><h2>{run.researchTurnsAvailable ? "首轮评分" : "评分"}</h2></div>
+      {scorePanelVisible && <aside id="first-score-panel" className="run-panel" tabIndex={0} aria-label="评分">
+        <div className="run-panel-head"><h2>{productChat ? "首轮评分" : "评分"}</h2></div>
         {ended && <p className="run-score-note">{duration ? `总耗时 ${duration}` : "总耗时未记录"}</p>}
         <p className="run-score-note">{run.scoringUsage ? <>已记录评分用量（token） {formatScoringTokens(run.scoringUsage)} · 预估费用 {formatScoringCost(run.scoringUsage)}</> : "暂无评分用量记录"}</p>
         {uncertain && <p className="run-score-note">这是已保存的运行快照，当前进程无法确认远端任务是否仍在执行，也无法结束它；已保存的内容仍可查看。</p>}
         {run.persistenceError && <p role="alert" className="run-score-note">评分保存失败，当前仅显示内存结果，请稍后重试读取。</p>}
         {run.scoreError && <p className="run-score-note">{run.scoreError}</p>}
         {cleared ? <p className="run-score-note">本次评分已清除。</p> : uncertain && (["queued", "running"].includes(run.executionStatus || run.status) || !run.scores) ? <p className="run-score-note">当前没有可确认的评分结果。</p> : <UnifiedScores scores={run.scores} run={run.run} executionStatus={run.executionStatus} />}
-      </aside>
+      </aside>}
     </div></div></div>
     <Dialog open={scoreDetailOpen} onClose={() => setScoreDetailOpen(false)} title="评分详情" description="完整查看评分、复核项和每轮依据"
       className="score-detail-dialog" footer={<Button variant="secondary" onClick={() => setScoreDetailOpen(false)}>关闭</Button>}>

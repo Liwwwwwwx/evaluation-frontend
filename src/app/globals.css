@@ -315,12 +315,6 @@ a.nav-item.active:hover { background: var(--color-bg-selected); }
 .bank-message::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-success); }
 .bank-message.error { color: var(--color-danger); }
 .bank-message.error::before { background: var(--color-danger); }
-.toast-stack { position: fixed; z-index: 60; bottom: 24px; left: 50%; display: grid; gap: 8px; justify-items: center; width: max-content; max-width: calc(100% - 32px); transform: translateX(-50%); pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 10px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-surface); color: var(--color-fg); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; box-shadow: var(--elev-2); animation: toast-in 160ms var(--ease-out); }
-.toast::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; opacity: .55; }
-.toast.error { border: 1px solid var(--color-border); background: var(--color-bg-surface); color: var(--color-danger); }
-.toast.error::before { background: var(--color-danger); opacity: 1; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .selection-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; margin-top: 16px; padding: 0 12px 0 16px; border-radius: var(--radius-sm); background: var(--color-bg-elevated); font-size: 13px; line-height: 20px; }
 .selection-bar > div { display: flex; align-items: center; gap: 16px; }
 .text-danger-button { padding: 8px 4px; border: 0; background: transparent; color: var(--color-danger); font-weight: 600; }
@@ -428,7 +422,6 @@ a.nav-item.active:hover { background: var(--color-bg-selected); }
   .bank-dialog-content { padding: 20px 16px; }
   .bank-dialog-actions { flex-direction: column-reverse; align-items: stretch; }
   .bank-dialog-actions > div { justify-content: flex-end; }
-  .toast-stack { bottom: 16px; }
 }
 @media (hover: none) { .row-delete { opacity: 1; } }
 
@@ -484,6 +477,7 @@ a.nav-item.active:hover { background: var(--color-bg-selected); }
 .eval-ai[aria-busy="true"] { border-color: var(--color-accent-line); background: var(--color-accent-weak); color: var(--color-accent); }
 .eval-ai-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-danger); }
 .eval-compose-heading { margin-bottom: 24px; }
+.eval-mode-switch { margin: 16px auto 0; --batch-line: var(--composer-border); --batch-tool: var(--composer-bg); }
 .eval-compose-heading p { margin: 8px 0 0; color: var(--color-fg-muted); font-size: 14px; line-height: 22px; }
 .eval-single .eval-service { min-width: 0; margin-right: 6px; }
 .eval-single .eval-service-trigger { max-width: 100%; }
@@ -738,7 +732,8 @@ body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-muted { color: var(--color-fg-muted); font-size: 12px; }
 .run-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); gap: 32px; }
 .run-chat { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 40px; padding: 0 16px 0 8px; }
-.run-layout[data-followups="true"] .run-chat { padding-bottom: 0; }
+.run-layout[data-score-hidden="true"] { grid-template-columns: minmax(0, 1fr); }
+.run-layout[data-followups="true"] .run-chat { padding-bottom: 20px; }
 .run-chat:focus-visible, .run-panel:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .run-question-wrap { align-self: stretch; display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-width: none; padding: 14px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-accent) 4%, var(--color-bg-subtle)); }
 .run-question { align-self: stretch; max-width: none; margin: 0; padding: 0; border-radius: 0; background: transparent; font-size: 16px; line-height: 26px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -750,7 +745,12 @@ body:has(dialog[open]) .run-panel { overflow: hidden; }
 .run-copy-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-fg-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .run-copy-button:hover { background: var(--color-bg-hover); color: var(--color-fg); }
 .run-copy-button svg { width: 15px; height: 15px; }
-.run-copy-feedback { color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+.answer-waiting { display: inline-flex; align-items: center; gap: 4px; height: 24px; color: var(--color-fg-muted); }
+.answer-waiting > i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: answer-dot-pulse 1.2s ease-in-out infinite; }
+.answer-waiting > i:nth-of-type(2) { animation-delay: 150ms; }
+.answer-waiting > i:nth-of-type(3) { animation-delay: 300ms; }
+@keyframes answer-dot-pulse { 0%, 80%, 100% { opacity: .35; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .answer-waiting > i { animation: none; } }
 .run-answer-block { display: grid; gap: 10px; }
 .run-answer-head { display: flex; align-items: center; gap: 8px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
 .run-answer-head > .run-copy-control { margin-left: auto; }
@@ -900,6 +900,11 @@ body:has(dialog[open]) .run-panel { overflow: hidden; }
   .chat-scroll-inner { height: auto; min-height: 100%; }
   .run-layout { height: auto; display: flex; flex-direction: column; gap: 16px; }
   .run-chat { overflow: visible; padding-bottom: 16px; }
+  .chat-scroll-inner:has(.run-layout[data-followups="true"]) { height: 100%; }
+  .run-layout[data-followups="true"] { height: 100%; }
+  .run-layout[data-followups="true"] > :first-child { flex: 1; }
+  .run-layout[data-followups="true"] .run-chat { overflow-y: auto; }
+  .run-layout[data-followups="true"] .run-panel { order: -1; max-height: 34dvh; overflow-y: auto; }
   .run-panel { overflow: visible; padding: 16px 16px 24px 0; border-left: 0; border-top: 1px solid var(--color-border); }
 }
 @media (max-width: 899px) {
@@ -1092,17 +1097,6 @@ dialog.run-artifacts-dialog {
 .account-menu-error { margin: 4px 8px 0; color: var(--color-danger); font-size: 13px; line-height: 20px; }
 @media (max-width: 767px) { .account-menu-item { min-height: 44px; } }
 
-/* 规则管理：以文档式阅读为主，状态、版本和编辑动作分区呈现。 */
-.rules-page { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; width: 100%; max-width: 980px; margin: 0 auto; container-type: inline-size; }
-.rules-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 40px 32px 48px; }
-.rules-scroll.with-savebar { padding-bottom: 128px; }
-.rules-scroll:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-.rules-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
-.rules-page-head > div { min-width: 0; }
-.rules-page-head h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; }
-.rules-page-head p { max-width: 62ch; margin: 8px 0 0; color: var(--color-fg-muted); font-size: 14px; line-height: 22px; }
-.rules-page-head .primary-button, .rules-page-head .secondary-button { flex: none; }
-.rules-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 24px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--color-bg-subtle); overflow-wrap: anywhere; }
 .personal-settings-appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0; }
 .personal-settings-status { margin: 6px 0 0; font-size: 13px; color: var(--color-fg-muted); }
 .personal-settings-binding { margin-top: 16px; }
@@ -1123,6 +1117,17 @@ dialog.run-artifacts-dialog {
   .workspace-management a { min-height: 44px; }
 }
 
+/* 规则管理：以文档式阅读为主，状态、版本和编辑动作分区呈现。 */
+.rules-page { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; width: 100%; max-width: 980px; margin: 0 auto; container-type: inline-size; }
+.rules-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 40px 32px 48px; }
+.rules-scroll.with-savebar { padding-bottom: 128px; }
+.rules-scroll:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.rules-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
+.rules-page-head > div { min-width: 0; }
+.rules-page-head h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; }
+.rules-page-head p { max-width: 62ch; margin: 8px 0 0; color: var(--color-fg-muted); font-size: 14px; line-height: 22px; }
+.rules-page-head .primary-button, .rules-page-head .secondary-button { flex: none; }
+.rules-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 24px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--color-bg-subtle); overflow-wrap: anywhere; }
 .rules-feedback p { flex: 1; min-width: 180px; margin: 0; font-size: 14px; line-height: 22px; }
 .rules-feedback-mark { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-success); }
 .rules-feedback.error .rules-feedback-mark { background: var(--color-danger); }
@@ -1395,6 +1400,7 @@ button.conversation-recommendation-item:focus-visible { outline: 2px solid var(-
 
 /* 运行详情导出入口。 */
 .run-detail-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-detail-elapsed { flex: none; color: var(--color-fg-muted); font-size: 13px; white-space: nowrap; }
 dialog.score-detail-dialog { width: min(1120px, calc(100% - 32px)); }
 .score-review-guide { display: grid; gap: 8px; padding: 16px; margin-bottom: 16px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg-subtle); }
 .score-review-guide h3 { margin: 0; font-size: 14px; line-height: 20px; }

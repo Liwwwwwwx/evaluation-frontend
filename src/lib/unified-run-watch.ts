@@ -62,6 +62,10 @@ export function watchLiveUnifiedRun(runId: string, {
           // 订阅快照替换旧正文，避免将快照与后续增量重复拼接。
           update({ ...current, ...data } as UnifiedRunSnapshot);
           if (data.live === false) ended = true;
+          if (current.status === "scoring" && current.serviceKey.startsWith("alpha-web-") && !current.researchTurnsAvailable) {
+            ended = true;
+            controller?.abort();
+          }
         } else if (event === "text" && typeof data.delta === "string") {
           update({ ...current, answer: current.answer + data.delta });
         } else if (event === "answer_reset") {
@@ -74,6 +78,11 @@ export function watchLiveUnifiedRun(runId: string, {
           const cancelled = current.status === "cancelled" || current.executionStatus === "cancelled";
           const failed = data.status === "error" || current.executionStatus === "failed";
           update({ ...current, run: data, status: cancelled ? "cancelled" : failed ? "error" : "scoring", executionStatus: cancelled ? "cancelled" : failed ? "failed" : "succeeded" });
+          // 产品首轮返回后立即从详情接口读取追问权限，评分进度由轮询继续更新。
+          if (current.serviceKey.startsWith("alpha-web-") && data.status === "done") {
+            ended = true;
+            controller?.abort();
+          }
         } else if (event === "score") {
           update({ ...current, scores: data.scores ?? current.scores, scoringStatus: typeof data.scoringStatus === "string" ? data.scoringStatus : current.scoringStatus, scoreError: typeof data.scoreError === "string" ? data.scoreError : null });
         } else if (event === "done") {
@@ -94,7 +103,7 @@ export function watchLiveUnifiedRun(runId: string, {
       }, { onActivity: touchIdle });
       if (!stopped && !ended) onError("实时连接中断，正在读取原运行。", true);
     } catch (error) {
-      if (!stopped) onError(describeError(error, "实时连接不可用，正在读取原运行。"), true);
+      if (!stopped && !ended) onError(describeError(error, "实时连接不可用，正在读取原运行。"), true);
     } finally {
       clearTimeout(timeout);
       clearTimeout(idleTimer);

@@ -1,7 +1,7 @@
 import { createRequestKey } from "./request-key";
-import { INPUT_FILES_PATH, MAX_RUN_INPUT_FILE_BYTES, readInputFiles, type RunInputFile } from "./run-input-files";
+import { INPUT_FILES_PATH, MAX_RUN_INPUT_FILE_BYTES, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "./run-input-files";
 
-export const INPUT_FILE_ACCEPT = ".txt,.md,.csv,.tsv,.json,.pdf,.docx";
+export const INPUT_FILE_ACCEPT = ".txt,.md,.csv,.tsv,.json,.pdf,.docx,.png,.jpg,.jpeg,.webp";
 
 export function isInputFileAccepted(name: string) {
   const lower = name.toLowerCase();
@@ -31,4 +31,39 @@ export async function uploadRunInputFile(file: File): Promise<RunInputFile> {
   const [stored] = readInputFiles([data.file]);
   if (!stored) throw new Error("上传结果不完整，请重新打开个人附件");
   return stored;
+}
+
+export function clipboardFiles(data: DataTransfer): File[] {
+  const files = Array.from(data.files);
+  const chosen = files.length ? files : Array.from(data.items)
+    .filter(item => item.kind === "file").map(item => item.getAsFile()).filter((file): file is File => !!file);
+  const extensions: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+  return chosen.map(file => {
+    const extension = extensions[file.type];
+    return extension && !file.name.includes(".")
+      ? new File([file], (file.name || "截图") + "." + extension, { type: file.type }) : file;
+  });
+}
+
+export async function addRunInputFiles(chosen: File[], current: RunInputFile[],
+  onChange: (files: RunInputFile[]) => void, onError: (text: string) => void, onStored?: (file: RunInputFile) => void) {
+  let selected = current;
+  for (const file of chosen) {
+    if (!isInputFileAccepted(file.name)) { onError(`不支持 ${file.name} 的格式`); continue; }
+    if (selected.length >= MAX_RUN_INPUT_FILES || selected.reduce((sum, f) => sum + f.size, file.size) > MAX_RUN_INPUT_TOTAL_BYTES) {
+      onError("每次最多携带 6 个附件，合计不超过 12 MB。");
+      break;
+    }
+    try {
+      const stored = await uploadRunInputFile(file);
+      onStored?.(stored);
+      if (!selected.some(item => item.id === stored.id)) {
+        selected = [...selected, stored];
+        onChange(selected);
+      }
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "附件上传失败");
+    }
+  }
+  return selected.length - current.length;
 }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import ts from 'typescript';
 const source = fs.readFileSync(new URL('../src/lib/run-status.ts', import.meta.url), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
-const { formatRunTotalDuration, isTerminalRun, isUncertainRun, runStatusLabel } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const { formatRunTotalDuration, formatRunElapsed, isTerminalRun, isUncertainRun, runStatusLabel } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 test('已结束、失败和取消的运行允许开始下一次测评，未知或进行中的运行不允许', () => {
   for (const status of ['done', 'error', 'cancelled']) assert.equal(isTerminalRun(status), true);
   for (const status of ['queued', 'running', 'scoring', '', undefined, 'unknown']) assert.equal(isTerminalRun(status), false);
@@ -25,4 +25,14 @@ test('总耗时用同一运行的起止时间，未结束或无效时不补时�
   assert.equal(format('2026-12-02T00:59:59Z'), null);
   assert.equal(format('bad date'), null);
   assert.equal(format(null), null);
+});
+
+test('进行中的运行按开始时间持续计算，非法时间不显示', () => {
+  const startedAt = '2026-12-02T09:00:00+08:00';
+  assert.equal(formatRunElapsed(startedAt, Date.parse('2026-12-02T01:02:18Z')), '2 分 18 秒');
+  assert.equal(formatRunElapsed(startedAt, Date.parse('2026-12-02T02:00:03Z')), '1 小时 3 秒');
+  assert.equal(formatRunElapsed(startedAt, Date.parse('2026-12-02T01:00:00.250Z')), '不到 1 秒');
+  assert.equal(formatRunElapsed(startedAt, Date.parse('2026-12-02T00:59:59Z')), '不到 1 秒');
+  assert.equal(formatRunElapsed('bad date', Date.now()), null);
+  assert.equal(formatRunElapsed(null, Date.now()), null);
 });

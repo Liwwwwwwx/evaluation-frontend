@@ -53,7 +53,7 @@ function normalizeSteps(steps: Event[], uncertain: boolean, live: boolean) {
   });
 }
 
-export function InlineProcess({ steps, uncertain = false, live = true }: { steps: Event[]; uncertain?: boolean; live?: boolean }) {
+export function InlineProcess({ steps, uncertain = false, live = true, inline = false }: { steps: Event[]; inline?: boolean; uncertain?: boolean; live?: boolean }) {
   const groups = normalizeSteps(steps, uncertain, live);
   const problem = groups.find(step => ["failed", "error"].includes(step.status)) || groups.find(step => step.status === "warning");
   const failures = groups.filter(step => ["failed", "error"].includes(step.status));
@@ -70,22 +70,22 @@ export function InlineProcess({ steps, uncertain = false, live = true }: { steps
       : failures.length === groups.length ? "失败" : "部分失败"
     : "";
   return <section className="conversation-steps" aria-label="处理过程">
-    <button type="button" className="conversation-steps-head" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(value => !value)}>
+    {!inline && <button type="button" className="conversation-steps-head" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(value => !value)}>
       <span className={`conversation-steps-chevron${expanded ? " is-open" : ""}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m8 10 4 4 4-4" /></svg></span>
       <span className="conversation-steps-title">执行过程 · {steps.length} 步</span>
       {running ? <span className="conversation-steps-live"><span className="conversation-steps-live-dot" aria-hidden="true" />运行中</span> : problem && <span className={`conversation-steps-state tone-${problem.status}`}>{problemLabel}</span>}
-    </button>
-    <div id={bodyId} className="conversation-steps-body" hidden={!expanded}>
+    </button>}
+    <div id={bodyId} className="conversation-steps-body" hidden={!inline && !expanded}>
       {groups.map(step => {
         const detail = visibleDetail(step);
-        const cleanDetail = detail.replace(/^(?:完成|失败|错误|报错)[，,：:、\s]*/, "");
+        const cleanDetail = inline ? detail : detail.replace(/^(?:完成|失败|错误|报错)[，,：:、\s]*/, "");
         const file = /[^\s，,。；;]+\.(?:png|jpe?g|webp|gif|pdf|csv|tsv|json|md|txt|zip|log|lean|py)\b/i.exec(cleanDetail)?.[0] || "";
-        const rowTitle = /思考|thinking|reason/i.test(step.title) ? "已思考" : step.title;
+        const rowTitle = !inline && /思考|thinking|reason/i.test(step.title) ? "已思考" : step.title;
         const metrics = step.metrics.filter(metric => {
-          const metricLabel = text(metric.label); const metricValue = text(metric.value);
+          const metricLabel = text(metric.label); const metricValue = String(metric.value ?? "");
           return !(detail && metricLabel && metricValue && detail.includes(metricLabel) && detail.includes(metricValue));
         });
-        const metricText = metrics.map(metric => `${text(metric.label)}: ${text(metric.value)}${text(metric.unit) ? ` ${text(metric.unit)}` : ""}`).filter(Boolean).join(" · ");
+        const metricText = metrics.map(metric => `${text(metric.label)}: ${String(metric.value ?? "")}${text(metric.unit) ? ` ${text(metric.unit)}` : ""}`).filter(Boolean).join(" · ");
         const showDetail = Boolean(cleanDetail) && (cleanDetail.length > 80 || Boolean(file));
         const detailOpen = detailsOpen[step.key] === true;
         return <div key={step.key} className={`conversation-step tone-${step.status}`}>

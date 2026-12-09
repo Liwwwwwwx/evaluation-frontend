@@ -1,5 +1,5 @@
 import { normalizeAnswerMarkdown } from "@/lib/answer-markdown";
-import { conversationSegments } from "@/lib/conversation-layout";
+import { conversationMessages, conversationSegments, conversationTimeline, type ConversationSegment } from "@/lib/conversation-layout";
 import { record, records, text } from "@/lib/structured-results";
 import { type UnifiedRunSnapshot } from "@/lib/unified-run-poll";
 import { imageCoverageLabel } from "@/lib/score-image-coverage";
@@ -70,12 +70,30 @@ function modelReport(name: string, value: unknown): string[] {
 }
 
 // 与运行详情共用同一份正文、团队输出和最终总结导出逻辑。
+function exportSegments(content: string, details: Record<string, unknown> | null): ConversationSegment[] {
+  if (!Array.isArray(details?.productMessages)) {
+    const outputs = records(details?.displayEvents).filter(event => ["display.team_output", "display.final_answer"].includes(text(event.type)));
+    return conversationSegments(content, outputs);
+  }
+  const segments: ConversationSegment[] = [];
+  for (const message of conversationMessages(content, details)) {
+    const teams = message.events.filter(event => event.type === "display.team_output");
+    for (const segment of conversationTimeline(message.content, [], teams, [], true)) {
+      if (segment.kind === "text") segments.push(segment);
+      if (segment.kind === "team") segments.push({ kind: "event", key: segment.key, event: segment.event });
+    }
+    for (const event of message.events.filter(event => event.type === "display.final_answer")) {
+      segments.push({ kind: "event", key: text(event.event_id), event });
+    }
+  }
+  return segments;
+}
+
 export function buildRunAnswerMarkdown(run: { answer?: string | null; run?: unknown; executionStatus?: string; status?: string }): string {
   const details = record(record(run.run)?.details);
   const streaming = run.executionStatus === "running" || (!run.executionStatus && run.status === "running");
   const lines: string[] = [];
-  const outputs = records(details?.displayEvents).filter(event => ["display.team_output", "display.final_answer"].includes(text(event.type)));
-  const segments = conversationSegments(run.answer || "", outputs);
+  const segments = exportSegments(run.answer || "", details);
   let hasBody = false;
   for (const segment of segments) {
     if (segment.kind === "text") {
@@ -94,6 +112,48 @@ export function buildRunAnswerMarkdown(run: { answer?: string | null; run?: unkn
   if (!hasBody) lines.push(streaming ? "等待服务输出…" : "暂无正文。", "");
 
   return lines.join("\n");
+}
+
+function plainArtifactLinks(value: string): string {
+  return value.replace(/!?\[([^\]]*)\]\(([^)\s]+)\)/g, (full, label, href) => {
+    if (!/\/minio\//.test(href) && !/\/api\/evaluation\/.*\/artifacts\//.test(href)) return full;
+    let filename = "";
+    try { filename = decodeURIComponent(new URL(href, "http://local.invalid").pathname.split("/").pop() || ""); } catch { /* 保留原链接。 */ }
+    return label && !/^Generated Image$/i.test(label) ? label : filename || label || full;
+  });
+}
+
+// 只导出可见原文：正文片段、团队输出和最终总结；不写题目、过程、标签或评分。
+export function buildRunRawAnswer(run: { answer?: string | null; run?: unknown; runId?: string; executionStatus?: string; status?: string }, { origin = "" } = {}): string {
+  const details = record(record(run.run)?.details);
+  const segments = exportSegments(run.answer || "", details);
+  const artifacts = records(details?.artifacts);
+  const clean = artifacts.length ? plainArtifactLinks : (value: string) => value;
+  const parts: string[] = [];
+  for (const segment of segments) {
+    if (segment.kind === "text") {
+      const body = clean(segment.content.replace(/\[(?:start|end)\]/gi, "")).trim();
+      if (body) parts.push(body);
+      continue;
+    }
+    const event = segment.event;
+    const body = event.phase === "end" && typeof event.content === "string" ? event.content : text(event.delta);
+    if (body.trim()) parts.push(clean(body).trim());
+  }
+  if (artifacts.length) {
+    parts.push(`文件清单（${artifacts.length} 个）`);
+    for (const [index, raw] of artifacts.entries()) {
+      const file = record(raw);
+      if (!file) continue;
+      const name = text(file.name) || `文件 ${index + 1}`;
+      const extension = text(file.extension) || name.split(".").pop()?.toLowerCase() || "";
+      const type = extension.toUpperCase() || "文件";
+      const size = typeof file.size === "number" && Number.isFinite(file.size) ? `${Math.max(1, Math.round(file.size / 1024))} KB` : "";
+      const href = origin && run.runId ? `${origin}/api/evaluation/unified/runs/${encodeURIComponent(run.runId)}/artifacts/${index}` : text(file.url);
+      parts.push(`${name} [${[type, size].filter(Boolean).join(" · ")}]${href ? ` ${href}` : ""}`);
+    }
+  }
+  return parts.join("\n\n");
 }
 
 export function buildRunMarkdown(run: UnifiedRunSnapshot, { readError = "" } = {}): string {
@@ -120,4 +180,9 @@ export function buildRunMarkdown(run: UnifiedRunSnapshot, { readError = "" } = {
 export function runMarkdownFilename(runId: string): string {
   const safe = runId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "run";
   return `测评运行-${safe}.md`;
+}
+
+export function rawAnswerFilename(runId: string): string {
+  const safe = runId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80) || "run";
+  return `原始内容-${safe}.txt`;
 }
