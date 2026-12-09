@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { fetchBatchComparison } from "@/lib/batch-api";
@@ -58,7 +59,7 @@ export function BatchComparisonPage({ batchId, basePath, preview = false, backHr
     return <main className={`${styles.page} ${styles.comparePage}`}>
       <div className={styles.pageInner}>
       {preview && <PreviewNote />}
-      {error ? <EmptyState state="error" title="无法读取批次环比" description={error} action={<div className={styles.headerActions}><Button variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</Button><Button href={backHref || `${basePath}/${batchId}`} variant="secondary">{backLabel}</Button></div>} /> : <EmptyState state="loading" title="正在读取批次环比…" />}
+      {error ? <EmptyState state="error" title="无法读取批次环比" description={error} action={<div className={styles.headerActions}><RetryReadButton variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</RetryReadButton><Button href={backHref || `${basePath}/${batchId}`} variant="secondary">{backLabel}</Button></div>} /> : <EmptyState state="loading" title="正在读取批次环比…" />}
       </div>
     </main>;
   }

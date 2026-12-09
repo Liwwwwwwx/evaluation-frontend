@@ -1,12 +1,13 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { message } from "antd";
 import { type ScoreSummaryValue } from "@/components/score-summary";
 import { useRouter } from "next/navigation";
 import { useGenerationServices } from "@/lib/use-generation-services";
-import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineAlert, Input, Pagination, Select, Tabs, Textarea, ToastStack, useToasts, tabButtonId, tabPanelId } from "@/components/ui";
+import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineAlert, Input, Pagination, Select, Tabs, Textarea, useActionMessage, tabButtonId, tabPanelId } from "@/components/ui";
 import { questionDomains as domains } from "@/lib/question-domains";
 import { parseXlsxFirstSheet } from "@/lib/xlsx-parser";
 import { isTerminalRun } from "@/lib/run-status";
@@ -152,8 +153,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   const [focus, setFocus] = useState("general"); const [topic, setTopic] = useState(""); const [generateCount, setGenerateCount] = useState(3); const [generating, setGenerating] = useState(false);
   const [generationMode, setGenerationMode] = useState<"domain" | "service">("domain"); const [generationService, setGenerationService] = useState("literature"); const [serviceTopic, setServiceTopic] = useState("");
   const [confirmRows, setConfirmRows] = useState<Question[]>([]); const [deleting, setDeleting] = useState<{ done: number; total: number } | null>(null); const [deleteError, setDeleteError] = useState("");
-  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
-  function toast(kind: "success" | "error", text: string) { pushToast(kind, text); }
+  const showMessage = useActionMessage();
   const [drafts, setDrafts] = useState<Draft[]>([]); const [draftDomain, setDraftDomain] = useState("materials-rd"); const [draftQuestion, setDraftQuestion] = useState("");
   const [importMode, setImportMode] = useState<"manual" | "excel" | "generate">("manual");
   const [importTarget, setImportTarget] = useState<"fixed" | "random">("fixed");
@@ -285,27 +285,27 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     setDeleting(null);
     if (!failed.length) {
       setConfirmRows([]); setDetail(null);
-      toast("success", `已停用 ${target.length} 道题目。`);
+      showMessage("success", `已停用 ${target.length} 道题目。`);
       shiftPage(target.length);
       return;
     }
     setDeleteError(`有 ${failed.length} 道题目未能停用：${failed[0].message}${failed.length > 1 ? " 请重试其余题目。" : ""}`);
     setConfirmRows(failed.map((item) => item.row));
-    if (failed.length < target.length) { toast("success", `已停用 ${target.length - failed.length} 道题目。`); shiftPage(target.length - failed.length); }
+    if (failed.length < target.length) { showMessage("success", `已停用 ${target.length - failed.length} 道题目。`); shiftPage(target.length - failed.length); }
   }
 
   async function restoreQuestion(row: Question) {
     try {
       await jsonRequest("/api/question-bank/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: row.id, datasetVersion: row.datasetVersion }) });
-      toast("success", "已恢复题目。");
+      showMessage("success", "已恢复题目。");
       shiftPage(1);
-    } catch (err) { toast("error", getMessage(err)); }
+    } catch (err) { showMessage("error", getMessage(err)); }
   }
 
   async function prepareEvaluation(row: Question) {
     if (quickBusy || !["fixed", "random"].includes(row.sourceType)) return;
     if (isMoeQuestion(row)) { router.push("/moe"); return; }
-    if (sessionStorage.getItem("evaluation-unified-pending")) { toast("error", "上次提交结果尚未确认，请先返回测评页面处理。"); return; }
+    if (sessionStorage.getItem("evaluation-unified-pending")) { showMessage("error", "上次提交结果尚未确认，请先返回测评页面处理。"); return; }
     setQuickBusy(true);
     try {
       const current = sessionStorage.getItem("evaluation-unified-run");
@@ -316,19 +316,19 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       sessionStorage.setItem("evaluation-selected-question", JSON.stringify(row));
       sessionStorage.removeItem("evaluation-unified-run");
       router.push("/evaluate");
-    } catch (err) { toast("error", getMessage(err)); } finally { setQuickBusy(false); }
+    } catch (err) { showMessage("error", getMessage(err)); } finally { setQuickBusy(false); }
   }
 
   async function copyQuestion(text: string) {
-    try { await copyText(text); if (detail) void detailMessage.success("题目已复制到剪贴板。"); else toast("success", "题目已复制到剪贴板。"); }
-    catch { if (detail) void detailMessage.error("无法访问剪贴板，请手动选择文本复制。"); else toast("error", "无法访问剪贴板，请手动选择文本复制。"); }
+    try { await copyText(text); if (detail) void detailMessage.success("题目已复制到剪贴板。"); else showMessage("success", "题目已复制到剪贴板。"); }
+    catch { if (detail) void detailMessage.error("无法访问剪贴板，请手动选择文本复制。"); else showMessage("error", "无法访问剪贴板，请手动选择文本复制。"); }
   }
   function generateStandards(row: Question) {
     try {
       sessionStorage.setItem("evaluation-standards-selected-question", JSON.stringify({ id: row.id, datasetVersion: row.datasetVersion, question: row.question, domainKey: row.domainKey || null, sourceType: row.sourceType }));
       router.push(`/standards?returnTo=${encodeURIComponent(listHref)}`);
       setDetail(null);
-    } catch { toast("error", "无法带入题目，请在测评助手重新选择。"); }
+    } catch { showMessage("error", "无法带入题目，请在测评助手重新选择。"); }
   }
 
   function openImport(mode: "manual" | "excel" | "generate") { setImportTarget(source); setImportMode(mode); setDrafts([]); setDraftQuestion(""); importMessage.destroy(); setImportOpen(true); }
@@ -353,8 +353,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     setDomainBusy(true); setEditError("");
     try {
       const data = await jsonRequest("/api/question-bank/domain", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: detail.id, datasetVersion: detail.datasetVersion, domainKey: detailDomain }) });
-      setDetail(data.question); setTick(value => value + 1); toast("success", "领域已更新。");
-    } catch (err) { setEditError(getMessage(err)); } finally { setDomainBusy(false); }
+      setDetail(data.question); setTick(value => value + 1); showMessage("success", "领域已更新。");
+    } catch (err) { showMessage("error", getMessage(err)); } finally { setDomainBusy(false); }
   }
   async function saveEdit() {
     if (!detail || editBusy) return;
@@ -362,10 +362,10 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     if (editText.trim().length < 8 || editText.trim().length > max) { setEditError(`题目需要 8–${max} 个字符。`); return; }
     setEditBusy(true); setEditError("");
     try { await jsonRequest("/api/question-bank/update", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: detail.id, datasetVersion: detail.datasetVersion, question: editText.trim() }) });
-      setDetail(null); setEditMode(false); toast("success", "题目已更新，历史记录保留原版本。"); setTick(value => value + 1);
-    } catch (err) { setEditError(getMessage(err)); } finally { setEditBusy(false); }
+      setDetail(null); setEditMode(false); showMessage("success", "题目已更新，历史记录保留原版本。"); setTick(value => value + 1);
+    } catch (err) { showMessage("error", getMessage(err)); } finally { setEditBusy(false); }
   }
-  async function submitImport() { const problem = validate(drafts, labels); if (problem) { void importMessage.error(problem); return; } setImporting(true); importMessage.destroy(); try { const data = await jsonRequest(importTarget === "random" ? "/api/question-bank/random-save" : "/api/question-bank/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: drafts }) }); if (!Array.isArray(data.items)) throw new Error("保存结果格式异常，请刷新列表核实，避免重复提交。"); setImportOpen(false); toast("success", importTarget === "random" ? `已保存 ${data.created} 道随机题，复用 ${data.reused} 道已有题目。` : `已导入 ${data.items.length} 道固定题。`); setSource(importTarget); setService(""); setInput(""); setSearch(""); if (page !== 0) setPage(0); else setTick((value) => value + 1); }
+  async function submitImport() { const problem = validate(drafts, labels); if (problem) { void importMessage.error(problem); return; } setImporting(true); importMessage.destroy(); try { const data = await jsonRequest(importTarget === "random" ? "/api/question-bank/random-save" : "/api/question-bank/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: drafts }) }); if (!Array.isArray(data.items)) throw new Error("保存结果格式异常，请刷新列表核实，避免重复提交。"); setImportOpen(false); showMessage("success", importTarget === "random" ? `已保存 ${data.created} 道随机题，复用 ${data.reused} 道已有题目。` : `已导入 ${data.items.length} 道固定题。`); setSource(importTarget); setService(""); setInput(""); setSearch(""); if (page !== 0) setPage(0); else setTick((value) => value + 1); }
     catch (err) { void importMessage.error(`${getMessage(err)} 若连接中断，请先刷新列表核实结果，避免重复导入。`); } finally { setImporting(false); } }
 
   return <section className="bank-page" aria-labelledby="bank-title">
@@ -425,7 +425,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
 
     {!permissionReady && <EmptyState state="loading" title="正在检查访问权限…" />}
     {permissionReady && loading && <EmptyState state="loading" title="正在加载题目…" />}
-    {permissionReady && !loading && error && <EmptyState state="error" title={error} action={<Button variant="secondary" onClick={() => void load()}>重试</Button>} />}
+    {permissionReady && !loading && error && <EmptyState state="error" title={error} action={<RetryReadButton variant="secondary" onClick={() => void load()}>重试</RetryReadButton>} />}
     {permissionReady && !loading && !error && (rows.length > 0
       ? <div className="bank-table-wrap">
         <table className="bank-table">
@@ -559,7 +559,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
               {focus === "custom" && <Textarea label="自定义主题" value={topic} onChange={event => setTopic(event.target.value)} maxLength={500} disabled={generating || importing} placeholder="例如：高温合金的强度与成分比较" />}
             </> : <>
               <Select block label="被测服务" value={generationEntry?.key || ""} onChange={key => { setGenerationService(key); setScenarioChoice(""); }} disabled={generating || importing} options={generationCatalog.services.map(({ key, label }) => ({ value: key, label }))} />
-              {generationCatalog.error && <InlineAlert tone="danger" action={<Button type="button" size="sm" onClick={generationCatalog.retry}>重试</Button>}>{generationCatalog.error}</InlineAlert>}
+              {generationCatalog.error && <InlineAlert tone="danger" action={<RetryReadButton type="button" size="sm" onClick={generationCatalog.retry}>重试</RetryReadButton>}>{generationCatalog.error}</InlineAlert>}
               {generationEntry && generationEntry.scenarios.length === 0 && <InlineAlert tone="warning">该服务尚未配置出题场景。</InlineAlert>}
               {Boolean(generationEntry?.scenarios.length) && <Select block label="出题场景" value={selectedScenario?.id || ""} onChange={setScenarioChoice}
                 disabled={generating || importing} options={[{ value: "", label: "自动选择场景" }, ...(generationEntry?.scenarios || []).map(({ id, name }) => ({ value: id, label: name }))]} />}
@@ -583,6 +583,5 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
         </>}
     </div>}
 
-    <ToastStack toasts={toasts} onDismiss={dismissToast} />
   </section>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { describeError } from "@/lib/error-message";
 import { formatScoringCost } from "@/lib/scoring-usage";
 
@@ -190,7 +191,7 @@ export function BatchListPage({ basePath, preview = false, initialTab = "configs
     </div>}
     </>}
     {tab === "configs" ? <BatchSchemesList preview={preview} refresh={schemeRefresh} onOpen={openScheme} onHistory={(id, name) => { setSchemeFilter({ id, name }); setSource("all"); setState("all"); setFrom(""); setTo(""); setPage(1); setFilterOpen(false); setTab("batches"); }} /> : tab === "reports" ? <DailyReportList embedded /> : <>
-    {error ? <EmptyState state="error" title="无法读取批次列表" description={error} action={<Button variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</Button>} /> : !data ? <EmptyState state="loading" title="正在读取批次…" /> : data.storageReady === false ? <EmptyState state="empty" title="批次存储尚未迁移" description="夜间测评批次功能需要先完成数据库迁移。" /> : <>
+    {error ? <EmptyState state="error" title="无法读取批次列表" description={error} action={<RetryReadButton variant="secondary" onClick={() => setRetry((value) => value + 1)}>重试</RetryReadButton>} /> : !data ? <EmptyState state="loading" title="正在读取批次…" /> : data.storageReady === false ? <EmptyState state="empty" title="批次存储尚未迁移" description="夜间测评批次功能需要先完成数据库迁移。" /> : <>
       <div className={styles.tabBody}>
       {items.length === 0 ? <EmptyState
         state="empty"

@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useEffect, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { ResultArtifacts, TurnFilesList, type SharedArtifact } from "@/components/result-artifacts";
@@ -111,7 +112,7 @@ export function SharedRun({ shareId }: { shareId: string }) {
     <EmptyState state={view.state === "loading" ? "loading" : view.state === "error" ? "error" : "forbidden"}
       title={title[view.state]}
       description={view.state === "invalid" ? "请联系分享人获取新链接。" : undefined}
-      action={view.state === "error" ? <Button variant="secondary" onClick={() => { setView({ state: "loading" }); setRetry(value => value + 1); }}>重试</Button>
+      action={view.state === "error" ? <RetryReadButton variant="secondary" onClick={() => { setView({ state: "loading" }); setRetry(value => value + 1); }}>重试</RetryReadButton>
         : view.state === "login" ? <Button href={`/login?next=${encodeURIComponent(`/shared/runs/${shareId}`)}`}>登录</Button> : undefined} />
   </main>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { registerMessageDialog } from "./message-container";
 import { Button } from "./button";
 import { CloseIcon } from "./icons";
 import styles from "./ui.module.css";
@@ -30,9 +31,12 @@ export function Dialog({ open, onClose, title, description, children, footer, fo
   useEffect(() => {
     const node = dialog.current;
     if (!node) return;
-    if (open && !node.open) {
-      restore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      node.showModal();
+    if (open) {
+      if (!node.open) {
+        restore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        node.showModal();
+      }
+      return registerMessageDialog(node);
     } else if (!open && node.open) {
       node.close();
       requestAnimationFrame(() => {

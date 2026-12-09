@@ -3,7 +3,7 @@
 import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Dialog, InlineAlert, Input, ToastStack, useToasts } from "@/components/ui";
+import { Button, Dialog, InlineAlert, Input, useActionMessage } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { serviceLabel } from "@/lib/batch-types";
 import { isEvaluationService } from "@/lib/evaluation-services";
@@ -59,7 +59,7 @@ function updatedLabel(value: string | undefined) {
 
 export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "launch", initialSchemeId = "" }: { open: boolean; onClose: () => void; onSaved?: () => void; initialAction?: "create" | "edit" | "editDefault" | "launch"; initialSchemeId?: string }) {
   const router = useRouter();
-  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const showMessage = useActionMessage();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [selected, setSelected] = useState("");
@@ -159,10 +159,10 @@ export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "laun
       const updated = await api(BASE) as Catalog;
       setCatalog(updated); setSelected(result.item.id); setConfig(structuredClone(normalizeConfig(result.item.config, updated.defaultConfig)));
       setName(result.item.name); setNightly(result.item.isNightly); setNightlyCreate(false); setEditTarget(null); setMode("launch");
-      pushToast("success", result.item.isNightly ? "配置已保存为夜间配置" : "配置已保存");
+      showMessage("success", result.item.isNightly ? "配置已保存为夜间配置" : "配置已保存");
       onSaved?.();
       onClose();
-    } catch (err) { pushToast("error", describeError(err, "保存失败")); } finally { setBusy(false); }
+    } catch (err) { showMessage("error", describeError(err, "保存失败")); } finally { setBusy(false); }
   }
 
   async function run() {
@@ -170,7 +170,7 @@ export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "laun
     const item = selected ? catalog.items.find(value => value.id === selected) : null;
     const request = pending || { key: createRequestKey(), config: structuredClone(config), schemeId: item?.id || null, schemeVersion: item?.version ?? null };
     const pendingKey = `${PENDING}:${catalog.userId}`;
-    try { sessionStorage.setItem(pendingKey, JSON.stringify(request)); } catch { pushToast("error", "浏览器无法保存发起记录，请允许会话存储后重试。"); return; }
+    try { sessionStorage.setItem(pendingKey, JSON.stringify(request)); } catch { showMessage("error", "浏览器无法保存发起记录，请允许会话存储后重试。"); return; }
     setPending(request); setBusy(true); setError("");
     try {
       const result = await api(`${BASE}/run`, { config: request.config, schemeId: request.schemeId, schemeVersion: request.schemeVersion }, request.key);
@@ -292,6 +292,6 @@ export function BatchSchemePanel({ open, onClose, onSaved, initialAction = "laun
       {overServiceLimit && <InlineAlert tone="danger">1109 的配比题和制备专项合计不能超过 100 道。</InlineAlert>}
     </>)}
     </div>
-    <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
   </Dialog>;
 }

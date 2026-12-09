@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { describeError } from "@/lib/error-message";
 import { formatScoringCost, formatScoringTokens } from "@/lib/scoring-usage";
 
@@ -124,7 +125,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
     return <main className={styles.page}>
       <div className={styles.pageInner}>
       {preview && <PreviewNote />}
-      {detailError ? <EmptyState state="error" title="无法读取批次" description={detailError} action={<div className={styles.headerActions}><Button variant="secondary" onClick={() => setDetailRetry((value) => value + 1)}>重试</Button><Button href={backHref} variant="secondary">{backLabel}</Button></div>} /> : <EmptyState state="loading" title="正在读取批次…" />}
+      {detailError ? <EmptyState state="error" title="无法读取批次" description={detailError} action={<div className={styles.headerActions}><RetryReadButton variant="secondary" onClick={() => setDetailRetry((value) => value + 1)}>重试</RetryReadButton><Button href={backHref} variant="secondary">{backLabel}</Button></div>} /> : <EmptyState state="loading" title="正在读取批次…" />}
       </div>
     </main>;
   }
@@ -228,7 +229,7 @@ export function BatchDetailPage({ batchId, basePath, backHref = basePath, backLa
       <div className={styles.listFade} aria-hidden="true" />
       </div>
     : <>
-      {runsError ? <EmptyState state="error" title="无法读取批次运行" description={runsError} action={<Button variant="secondary" onClick={() => setRunsRetry((value) => value + 1)}>重试</Button>} /> : !runsData ? <EmptyState state="loading" title="正在读取运行记录…" /> : pageRuns.length === 0 ? <EmptyState state="empty" title="没有匹配的运行记录。" action={filtersActive ? <Button variant="secondary" onClick={() => { setService(""); setExecution(""); setPage(1); }}>清除筛选</Button> : undefined} /> : <>
+      {runsError ? <EmptyState state="error" title="无法读取批次运行" description={runsError} action={<RetryReadButton variant="secondary" onClick={() => setRunsRetry((value) => value + 1)}>重试</RetryReadButton>} /> : !runsData ? <EmptyState state="loading" title="正在读取运行记录…" /> : pageRuns.length === 0 ? <EmptyState state="empty" title="没有匹配的运行记录。" action={filtersActive ? <Button variant="secondary" onClick={() => { setService(""); setExecution(""); setPage(1); }}>清除筛选</Button> : undefined} /> : <>
         <div className={styles.runsPanel}>
         <div className={styles.runsListWrap}>
           <div className={styles.runsHead} aria-hidden="true"><span>题目</span><span>服务</span><span>状态</span><span>评分</span><span>耗时</span><span>开始时间</span><span /></div>

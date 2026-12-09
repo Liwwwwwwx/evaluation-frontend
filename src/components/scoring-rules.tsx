@@ -4,7 +4,7 @@ import { createRequestKey } from "@/lib/request-key";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { ScoringRuleForm } from "@/components/scoring-rule-form";
-import { Badge, Button, EmptyState, InlineAlert, Select, StatusDot, Tabs, ToastStack, type StatusTone, useToasts } from "@/components/ui";
+import { Badge, Button, EmptyState, InlineAlert, Select, StatusDot, Tabs, type StatusTone, useActionMessage } from "@/components/ui";
 import { requestRules, ruleDocument, stateNames, validateRuleForm, type RuleCatalog, type RuleFormValue, type RuleSnapshot, type ScoringRule } from "@/lib/scoring-rules";
 const base = "/api/evaluation/rules";
 const message = (error: unknown) => describeError(error, "操作失败，请稍后重试。");
@@ -22,7 +22,7 @@ export function ScoringRules() {
   const [creating,setCreating] = useState(false);
   const [tab,setTab] = useState("content");
   const [error,setError] = useState(""); const [reloadable,setReloadable] = useState(false);
-  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const showMessage = useActionMessage();
   const [loading,setLoading] = useState(true); const [busy,setBusy] = useState(false);
   const lock = useRef(false); const createKey = useRef("");
   const choose = useCallback((rule: RuleSnapshot | ScoringRule) => { setSelected(rule);setForm(formOf(rule));setCreating(false);setTab("content");setError("");setReloadable(false); },[]);
@@ -64,8 +64,8 @@ export function ScoringRules() {
       const result = creating ? await requestRules<{item:ScoringRule}>(base,form,createKey.current)
         : await requestRules<{item:ScoringRule}>(`${base}/${selected.id}/${action}`,action === "save" ? {...form,revision} : {revision,stateRevision:catalog.stateRevision});
       await load(result.item.id);
-      pushToast("success", action === "activate" ? "生效版本已更新，后续新运行将使用本版。" : action === "publish" ? "版本已发布；设为生效后用于新运行。" : action === "archive" ? "版本已归档，历史记录保留。" : "草稿已保存。");
-    } catch (e) {setError(message(e));setReloadable(true);} finally {lock.current=false;setBusy(false);}
+      showMessage("success", action === "activate" ? "生效版本已更新，后续新运行将使用本版。" : action === "publish" ? "版本已发布；设为生效后用于新运行。" : action === "archive" ? "版本已归档，历史记录保留。" : "草稿已保存。");
+    } catch (e) {showMessage("error", message(e));setError("请核对当前版本后再继续操作。");setReloadable(true);} finally {lock.current=false;setBusy(false);}
   }
   function download() {
     if (!form || !selected) return;
@@ -85,7 +85,7 @@ export function ScoringRules() {
       <div><h1>评测规则</h1><p>维护内容、交付体验与阶段效率标准。每次运行保留自己的规则快照。</p></div>
       {catalog?.canWrite && <Button type="button" variant={editable ? "secondary" : "primary"} disabled={busy || loading || creating} onClick={copy}>复制为新草稿</Button>}
     </header>
-    {error && <InlineAlert tone="danger" className="rules-feedback" action={reloadable ? <Button type="button" variant="secondary" size="sm" disabled={loading || busy} onClick={() => {if(!dirty || window.confirm("重新读取会放弃当前未保存输入。需要保留时可先复制为新草稿，继续读取？"))void load(selected?.id);}}>重新读取</Button> : undefined}>{error}</InlineAlert>}
+    {error && <InlineAlert tone="danger" className="rules-feedback" action={reloadable ? <Button type="button" variant="secondary" size="sm" disabled={loading || busy} onClick={() => {if(!dirty || window.confirm("重新读取会放弃当前未保存输入。需要保留时可先复制为新草稿，继续读取？")) { showMessage("info", "正在重新读取…"); void load(selected?.id); }}}>重新读取</Button> : undefined}>{error}</InlineAlert>}
     {loading && !catalog ? <EmptyState state="loading" title="正在读取规则…" /> : catalog && selected && form && <>
       <section className="rules-context" aria-label="当前生效规则与版本">
         <div className="rules-context-main">
@@ -151,6 +151,6 @@ export function ScoringRules() {
       {published && !isActive && <><Button type="button" variant="primary" disabled={busy || loading} onClick={() => void mutate("activate")}>设为生效</Button><Button type="button" variant="ghost" size="sm" disabled={busy || loading} onClick={() => void mutate("archive")}>归档版本</Button></>}
     </div>
     </div>}
-    <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
   </main>;
 }

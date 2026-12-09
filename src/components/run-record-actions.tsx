@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -22,6 +23,7 @@ export function RunRecordActions({ runId, label, from, moeTarget, hasStandard, o
   runId: string; label: string; from: string; moeTarget?: MoeRerunTarget; hasStandard?: boolean; children?: (close: () => void) => ReactNode; onRescored: () => void;
 }) {
   const router = useRouter();
+  const showMessage = useActionMessage();
   const [actions, setActions] = useState<Actions | null>(null);
   const [error, setError] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -70,7 +72,7 @@ export function RunRecordActions({ runId, label, from, moeTarget, hasStandard, o
   return <MoreActions variant="row" label={label} onOpen={() => void loadActions()}>{close => <>
     <Link className="run-action-item" href={detailHref(runId)} onClick={close}><RunActionIcon action="details" />查看详情</Link>
     {!actions && (error
-      ? <button type="button" className="run-action-item" onClick={() => void loadActions()}>重试加载操作</button>
+      ? <button type="button" className="run-action-item" onClick={() => { showMessage("info", "正在重新读取可用操作…"); void loadActions(); }}>重试加载操作</button>
       : <p className="run-action-status" role="status">正在读取操作…</p>)}
     <RerunButton runId={runId} allowed={actions?.rerun} preservesOutput={actions?.preservesOutput === true}
       moeTarget={actions?.moeSingle ? moeTarget : undefined} disabledReason={actions?.rerunDisabledReason}

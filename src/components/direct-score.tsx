@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
 import { Button, InlineAlert, Select, Textarea } from "@/components/ui";
@@ -79,6 +80,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
   const [scoring, setScoring] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState("");
+  const showMessage = useActionMessage();
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -182,8 +184,8 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
       if (!Array.isArray(data.explicitRequirements) || !Array.isArray(data.evaluationCriteria) || !Array.isArray(data.missingInformation) || typeof data.domain !== "string" || typeof data.taskType !== "string") throw new Error("生成结果格式异常，请重试。");
       const generated = standardText(data);
       if (generated.length > 20000) throw new Error("生成的标准过长，请缩短后使用。");
-      setStandardId(""); setStandard(generated); setNotice("标准已生成，请查看并按需修改后评分。生成内容尚未保存到题库。");
-    } catch (reason) { setError(describeError(reason, "生成标准失败。")); }
+      setStandardId(""); setStandard(generated); showMessage("success", "标准已生成，请查看并按需修改后评分。生成内容尚未保存到题库。");
+    } catch (reason) { showMessage("error", describeError(reason, "生成标准失败。")); }
     finally { setGenerating(false); }
   }
 
@@ -197,7 +199,8 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
       const data = await readResponse<Result>(await fetch("/api/evaluation/direct-score", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.trim(), standard: chosen, answer, attachments: files }) }));
       if (!data.scores?.deepSeekScore || !data.scores?.qwenScore) throw new Error("评分结果格式异常，请重试。");
       setResult(data);
-    } catch (reason) { setError(describeError(reason, "评分失败，请重试。")); }
+      showMessage("success", "评分已完成");
+    } catch (reason) { showMessage("error", describeError(reason, "评分失败，请重试。")); }
     finally { setScoring(false); }
   }
 

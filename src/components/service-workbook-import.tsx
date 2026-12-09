@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { describeError } from "@/lib/error-message";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, InlineAlert } from "@/components/ui";
@@ -24,6 +25,7 @@ export function ServiceWorkbookImport({ version, onClose, onImport, onRefresh }:
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const showMessage = useActionMessage();
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -56,7 +58,7 @@ export function ServiceWorkbookImport({ version, onClose, onImport, onRefresh }:
     setSaving(true); setError("");
     try { await onImport(preview.items, preview.version); onClose(); }
     catch (reason) {
-      setError(describeError(reason, "保存失败，请重试"));
+      showMessage("error", describeError(reason, "保存失败，请重试"));
       setPreview(null);
       await onRefresh().catch(() => {});
     } finally { setSaving(false); }

@@ -1,8 +1,9 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
-import { Button, Dialog, Pagination, Select } from "@/components/ui";
+import { Dialog, Pagination, Select } from "@/components/ui";
 import { questionDomains } from "@/lib/question-domains";
 import styles from "./standards-assistant.module.css";
 
@@ -64,7 +65,7 @@ export function StandardsQuestionPicker({ open, onClose, onSelect, description =
         </div>}
       </div>
       <div className={styles.questionList} aria-live="polite">
-        {loading ? <p>正在读取题库…</p> : error ? <div role="alert"><p>{error}</p><Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>重试</Button></div> : items.length ? items.map(item => { const applicable = Array.isArray(item.applicableServices) ? item.applicableServices : []; const crossUsable = item.serviceKey == null || (applicable.includes(comparison?.left || "") && applicable.includes(comparison?.right || "")); const unavailable = !!comparison && (!crossUsable || item.layer !== "base" || item.status !== "active" || item.criteria != null || !["fixed", "random"].includes(item.sourceType) || item.question.trim().length < 8 || item.question.trim().length > comparison.max); return <button type="button" className={styles.questionRow} key={`${item.id}:${item.datasetVersion}`} disabled={unavailable} onClick={() => onSelect(item)}><span>{item.question}</span><small>{item.testSet ? `${item.testSet} · ` : ""}{questionDomains[item.domainKey || ""] || "未分类"} · {item.sourceType === "fixed" ? "固定题" : item.sourceType === "random" ? "随机题" : "题目"} · {unavailable ? "不符合本次对比条件" : "选择"}</small></button>; }) : <p>没有找到符合条件的题目。</p>}
+        {loading ? <p>正在读取题库…</p> : error ? <div role="alert"><p>{error}</p><RetryReadButton variant="secondary" onClick={() => setAttempt(value => value + 1)}>重试</RetryReadButton></div> : items.length ? items.map(item => { const applicable = Array.isArray(item.applicableServices) ? item.applicableServices : []; const crossUsable = item.serviceKey == null || (applicable.includes(comparison?.left || "") && applicable.includes(comparison?.right || "")); const unavailable = !!comparison && (!crossUsable || item.layer !== "base" || item.status !== "active" || item.criteria != null || !["fixed", "random"].includes(item.sourceType) || item.question.trim().length < 8 || item.question.trim().length > comparison.max); return <button type="button" className={styles.questionRow} key={`${item.id}:${item.datasetVersion}`} disabled={unavailable} onClick={() => onSelect(item)}><span>{item.question}</span><small>{item.testSet ? `${item.testSet} · ` : ""}{questionDomains[item.domainKey || ""] || "未分类"} · {item.sourceType === "fixed" ? "固定题" : item.sourceType === "random" ? "随机题" : "题目"} · {unavailable ? "不符合本次对比条件" : "选择"}</small></button>; }) : <p>没有找到符合条件的题目。</p>}
       </div>
       <Pagination page={page} pages={Math.max(1, Math.ceil(total / pageSize))} total={total} pageSize={pageSize} disabled={loading} onPageChange={setPage} />
     </div>

@@ -1,4 +1,6 @@
 "use client";
+import { RetryReadButton } from "@/components/ui/retry-read-button";
+import { useActionMessage } from "@/components/ui/action-message";
 import { createRequestKey } from "@/lib/request-key";
 
 import { useEffect, useState } from "react";
@@ -25,6 +27,7 @@ async function generate(date: string) {
 }
 
 export function DailyReportList({ embedded = false }: { embedded?: boolean } = {}) {
+  const showMessage = useActionMessage();
   const router = useRouter();
   const [data, setData] = useState<Catalog | null>(null);
   const [error, setError] = useState("");
@@ -42,12 +45,12 @@ export function DailyReportList({ embedded = false }: { embedded?: boolean } = {
   async function submit() {
     if (!date || submitting) return;
     setSubmitting(true); setError("");
-    try { await generate(date); router.push(`/daily-reports/${date}?generating=1`); }
-    catch (err) { setError(describeError(err, "无法生成报告。")); }
+    try { await generate(date); showMessage("success", "已提交日报生成请求"); router.push(`/daily-reports/${date}?generating=1`); }
+    catch (err) { showMessage("error", describeError(err, "无法生成报告。")); }
     finally { setSubmitting(false); }
   }
   const content = <>
-    {error && <InlineAlert tone="danger" action={<Button type="button" variant="secondary" onClick={() => setRetry(v => v + 1)}>重试</Button>}>{error}</InlineAlert>}
+    {error && <InlineAlert tone="danger" action={<RetryReadButton type="button" variant="secondary" onClick={() => setRetry(v => v + 1)}>重试</RetryReadButton>}>{error}</InlineAlert>}
     {!data && !error && <EmptyState state="loading" title="正在读取测评日报…" />}
     {data && <>
       <div className={styles.statusRow}>
@@ -85,6 +88,7 @@ export function DailyReportList({ embedded = false }: { embedded?: boolean } = {
 }
 
 export function DailyReportDetail({ date, pending = false, backHref = "/daily-reports", backLabel = "返回测评日报" }: { date: string; pending?: boolean; backHref?: string; backLabel?: string }) {
+  const showMessage = useActionMessage();
   const [data, setData] = useState<Report | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -104,8 +108,8 @@ export function DailyReportDetail({ date, pending = false, backHref = "/daily-re
   }, [date, pending, retry]);
   async function resubmit() {
     setSubmitting(true); setError("");
-    try { await generate(date); setRetry(v => v + 1); }
-    catch (err) { setError(describeError(err, "无法重新生成。")); }
+    try { await generate(date); showMessage("success", "已提交重新生成请求"); setRetry(v => v + 1); }
+    catch (err) { showMessage("error", describeError(err, "无法重新生成。")); }
     finally { setSubmitting(false); }
   }
   return <div className={styles.detailViewport} role="region" aria-label="测评日报内容" tabIndex={0}>
@@ -118,7 +122,7 @@ export function DailyReportDetail({ date, pending = false, backHref = "/daily-re
         {data?.status === "ready" && data.markdown && <a className="secondary-button" href={`${base}/${date}/markdown`}>下载 Markdown</a>}
       </div>
     </header>
-    {error && <InlineAlert tone="danger" action={<Button type="button" variant="secondary" onClick={() => setRetry(v => v + 1)}>重试读取</Button>}>{error}</InlineAlert>}
+    {error && <InlineAlert tone="danger" action={<RetryReadButton type="button" variant="secondary" onClick={() => setRetry(v => v + 1)}>重试读取</RetryReadButton>}>{error}</InlineAlert>}
     {!data && !error && <EmptyState state="loading" title={pending ? "正在等待总结生成…" : "正在读取总结…"} />}
     {data && <>
       <p className={styles.muted} role="status">{states[data.status] || "状态未知"} · {analysisStates[data.analysisState] || "状态未知"}{data.model && ` · ${data.model}`}</p>
