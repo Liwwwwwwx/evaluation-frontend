@@ -13,7 +13,7 @@ import { RunInputFileChips } from "@/components/run-input-file-picker";
 import { readInputFilesFromRun } from "@/lib/run-input-files";
 import { ConversationAnswer } from "@/components/conversation-answer";
 import { TurnFilesList } from "@/components/result-artifacts";
-import { RunServiceDetails } from "@/components/run-service-details";
+import { ReviewForm, RunServiceDetails } from "@/components/run-service-details";
 import { RescoreButton } from "@/components/rescore-button";
 import { UnifiedScores } from "@/components/unified-scores";
 import { RunMarkdownExport } from "@/components/run-markdown-export";
@@ -172,8 +172,12 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
     </div></div>
     <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout" data-followups={showComposer || undefined} data-score-hidden={!scorePanelVisible || undefined}>
       <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={filesHost} question={run.question} answer={run.answer} serviceName={serviceName}
+        canRetryFirst={run.canRetryFirst} retryingFirst={run.firstRetry?.status === "running"} onFirstRetry={accepted => {
+          if (accepted) setRun(value => value?.runId === runId ? { ...value, firstRetry: { status: "running" } } : value);
+          setRetry(value => value + 1);
+        }}
         available={run.researchTurnsAvailable} canSend={run.canFollowUp} canAttachFiles={run.canAttachFiles} productChat={productChat} showComposer={showComposer} waitingForFirstTurn={elapsedActive && !run.canFollowUp} firstGenerating={run.status === "running" && !uncertain} canStopGeneration={run.canStopGeneration}>
-        {productChat ? <ProductChatQuestion question={run.question} files={readInputFilesFromRun(run.run)} /> : <div className={`run-question-wrap${run.question.length > 600 && !questionOpen ? " is-clamped" : ""}`}>
+        {firstRetryButton => <>{productChat ? <ProductChatQuestion question={run.question} files={readInputFilesFromRun(run.run)} /> : <div className={`run-question-wrap${run.question.length > 600 && !questionOpen ? " is-clamped" : ""}`}>
           <div className="run-question-head"><span>题目</span><RunCopyButton label="提问" getText={() => run.question} /></div>
           <p className="run-question">{run.question}</p>
           <RunInputFileChips files={readInputFilesFromRun(run.run)} />
@@ -186,14 +190,20 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
           {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer
             footer={<>
               <TurnFilesList round={1} />
-              {productChat && <div className="product-message-actions">{copyAnswer}<RerunButton {...rerunProps} iconOnly /></div>}
+              {productChat && <div className="product-message-actions">{copyAnswer}{firstRetryButton}</div>}
             </>}
             content={run.answer} run={run.run} streaming={!uncertain && (run.status === "queued" || run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
           <RunServiceDetails run={run.run} runId={run.runId} error={run.error} canReply={run.canReply} snapshotOnly={run.recoveryState === "snapshot_only"} onRefresh={() => setRetry(value => value + 1)} />
+          {run.firstRetry?.status === "running" && run.firstRetry.pendingReview && <section className="run-service-section">
+            <h3>{String(run.firstRetry.pendingReview.title || "请确认产品任务条件")}</h3>
+            {run.canReply && <ReviewForm key={String(run.firstRetry.pendingReview.requestId)} review={run.firstRetry.pendingReview}
+              runId={runId} onRefresh={() => setRetry(value => value + 1)} />}
+          </section>}
+          {run.firstRetry?.status === "failed" && <p className="run-score-note" role="status">已保留首轮原回答。{run.firstRetry.error}</p>}
           {stoppedFirstTurn && <p className="run-score-note">本轮已停止生成</p>}
           {run.answerTruncated && <p className="run-score-note">保存的回答已截断。</p>}
           {error && <div role="alert"><p className="eval-error">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>重试读取运行</button></div>}
-        </section>
+        </section></>}
       </RunConversation>
       {scorePanelVisible && <aside id="first-score-panel" className="run-panel" tabIndex={0} aria-label="评分">
         <div className="run-panel-head"><h2>{productChat ? "首轮评分" : "评分"}</h2></div>

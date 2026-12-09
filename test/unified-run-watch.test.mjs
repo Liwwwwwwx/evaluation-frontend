@@ -162,3 +162,23 @@ test('实时连接重试有上限，预算耗尽继续只读轮询', async t => 
   await flush(); t.mock.timers.tick(1000); await flush(); t.mock.timers.tick(2000); await flush(); assert.equal(connections, 3);
   t.mock.timers.tick(30000); await flush(); assert.equal(connections, 3);
 });
+
+test('首轮重试轮询同一条已结束的测评，只在成功后切换回答', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const states = [];
+  const paths = [];
+  const old = snapshot({ serviceKey: 'alpha-web-material', status: 'done', answer: '原回答', firstRetry: { status: 'running' } });
+  const stop = watchLiveUnifiedRun(id, {
+    onData: value => states.push(value.answer), onError: assert.fail,
+    request: async path => {
+      paths.push(path);
+      return Response.json(paths.length === 1 ? old : { ...old, answer: '重试结果', firstRetry: { status: 'done' } });
+    },
+  });
+  t.after(stop);
+  await flush();
+  t.mock.timers.tick(5000); await flush();
+  t.mock.timers.tick(10000); await flush();
+  assert.deepEqual(paths, [base, base]);
+  assert.deepEqual(states, ['原回答', '重试结果']);
+});

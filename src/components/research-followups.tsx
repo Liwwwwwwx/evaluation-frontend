@@ -32,6 +32,7 @@ type Turn = {
   productCheckpoint?: Record<string, unknown>;
   error?: string;
   retryError?: string;
+  retrying?: boolean;
   files?: RunInputFile[];
   artifacts?: unknown[];
   sentMaterialConditions?: { target_formula: string; max_candidates: number };
@@ -48,7 +49,10 @@ type Props = {
   run: unknown;
   filesHost: HTMLElement | null;
   conversationRef: RefObject<HTMLDivElement | null>;
-  children: ReactNode;
+  children: (firstRetryButton: ReactNode) => ReactNode;
+  canRetryFirst?: boolean;
+  retryingFirst: boolean;
+  onFirstRetry: (accepted: boolean) => void;
   serviceName: string;
   question: string;
   answer: string;
@@ -62,7 +66,7 @@ type Props = {
   productChat?: boolean;
 };
 
-export function RunConversation({ run, filesHost, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, canStopGeneration, productChat }: Props) {
+export function RunConversation({ run, filesHost, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, canStopGeneration, productChat, canRetryFirst, retryingFirst, onFirstRetry }: Props) {
   const url = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}/turns`;
   const inputId = useId();
   const { message } = App.useApp();
@@ -72,6 +76,7 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
   const [files, setFiles] = useState<RunInputFile[]>([]);
   const [loadError, setLoadError] = useState("");
   const [sending, setSending] = useState(false);
+  const firstRetryKey = useRef<string | null>(null);
   const retryKeys = useRef(new Map<string, string>());
   const [acting, setActing] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Turn | null>(null);
@@ -82,14 +87,14 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
   const lastTurnId = lastTurn?.id;
   const [stopRequestedFor, setStopRequestedFor] = useState("");
   const runningAny = Boolean(turns?.some(turn => turn.status === "running"));
-  const generatingTurn = firstGenerating ? "first" : turns?.find(turn => turn.status === "running")?.id;
+  const generatingTurn = (firstGenerating || retryingFirst) ? "first" : turns?.find(turn => turn.status === "running")?.id;
   const stopping = !!generatingTurn && (stopRequestedFor === generatingTurn || acting.startsWith("stop:"));
   const atBottom = useRef(true);
   const draftError = draft.trim().length > 2000 ? "追问最多 2000 个字符，请精简后发送。" : "";
   const failedProductTurn = productChat && turns?.some(turn => turn.status === "failed");
   const { uploading, onPaste } = useComposerFiles(files, setFiles, !!canAttachFiles, sending || !!failedProductTurn || !canSend);
   const canSubmit = !uploading && showComposer && !failedProductTurn && available && canSend && turns !== null && !loadError && !sending && !acting &&
-    !runningAny && (!files.length || canAttachFiles) && !draftError && Boolean(draft.trim());
+    !runningAny && !retryingFirst && (!files.length || canAttachFiles) && !draftError && Boolean(draft.trim());
 
   useEffect(() => {
     if (!available || sending) return;
@@ -173,6 +178,33 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
     }
   }
 
+  async function retryFirst() {
+    if (!canRetryFirst || retryingFirst || acting || runningAny || sending || (available && !turns)) return;
+    setActing("retry:first-answer");
+    firstRetryKey.current ??= createRequestKey();
+    let accepted = false;
+    try {
+      const response = await fetch(`/api/evaluation/unified/runs/${encodeURIComponent(runId)}/retry-first`, {
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": firstRetryKey.current },
+        body: "{}", signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) {
+        if (response.status >= 400 && response.status < 500) firstRetryKey.current = null;
+        const data = await response.json().catch(() => null);
+        throw new Error(typeof data?.error === "string" ? data.error : data?.error?.message || "首轮重新生成请求失败");
+      }
+      accepted = true;
+      firstRetryKey.current = null;
+      setStopRequestedFor("");
+      void message.success({ key: "first-retry", content: "已提交首轮重新生成请求" });
+    } catch (reason) {
+      void message.error({ key: "first-retry", content: describeError(reason, "无法确认首轮重试结果") });
+    } finally {
+      onFirstRetry(accepted);
+      setActing("");
+    }
+  }
+
   async function command(turn: Turn, action: "stop" | "retry" | "delete") {
     if (!canSend || acting) return false;
     setActing(`${action}:${turn.id}`);
@@ -208,7 +240,7 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
 
   async function stopRunning() {
     if (!generatingTurn || stopping || acting) return;
-    if (firstGenerating) {
+    if (firstGenerating || retryingFirst) {
       if (!canStopGeneration) return;
       setActing("stop:first");
 
@@ -237,13 +269,13 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
   }
 
   function turnActions(turn: Turn) {
-    if (turn.status === "running") return null;
+    if (turn.status === "running" && !turn.retrying) return null;
     return <div className={styles.actions}>
       {(turn.answer || turn.productOutput) && <RunCopyButton iconClassName={styles.iconAction} label="回答" getText={() => turn.productOutput
         ? copyableRunAnswer(turn.answer, { details: turn.productOutput }) : turn.answer} />}
       {canSend && (productChat || turn.status === "failed") && <button type="button" className={styles.iconAction} aria-label="重新生成本轮"
-        title="重新生成本轮" disabled={Boolean(acting) || runningAny || sending || firstGenerating} onClick={() => void command(turn, "retry")}>
-        {acting === `retry:${turn.id}` ? <span className="eval-spinner" /> : <RunActionIcon action="retry" />}
+        title="重新生成本轮" aria-busy={turn.retrying || undefined} disabled={Boolean(acting) || runningAny || sending || firstGenerating || retryingFirst} onClick={() => void command(turn, "retry")}>
+        {turn.retrying || acting === `retry:${turn.id}` ? <span className="eval-spinner" /> : <RunActionIcon action="retry" />}
       </button>}
       {canSend && !productChat && <button type="button" className={styles.iconAction} aria-label="删除这条追问"
         title="删除" disabled={Boolean(acting)} onClick={() => setDeleteTarget(turn)}>
@@ -267,7 +299,12 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
       <div ref={conversationRef} className={`run-chat ${styles.history}`} role="region" aria-label="对话内容" tabIndex={0}
         onScroll={({ currentTarget: node }) => { atBottom.current = node.scrollHeight - node.clientHeight - node.scrollTop <= 2; }}>
         <div data-conversation-turn={0} tabIndex={-1} className={styles.firstTurn}>
-          {children}
+          {children((canRetryFirst || retryingFirst) && <button type="button" className={styles.iconAction}
+            aria-label="重新生成首轮回答" title="重新生成首轮回答" aria-busy={retryingFirst || undefined}
+            disabled={(available && !turns) || !!loadError || !!acting || sending || runningAny || firstGenerating || retryingFirst}
+            onClick={() => void retryFirst()}>
+            {retryingFirst || acting === "retry:first-answer" ? <span className="eval-spinner" /> : <RunActionIcon action="retry" />}
+          </button>)}
         </div>
         {available && turns?.map((turn, index) => <div key={turn.id} data-conversation-turn={index + 1} tabIndex={-1} className={styles.turn}>
           {productChat ? <ProductChatQuestion question={turn.question} files={readInputFiles(turn.files)} /> : <div className="run-question-wrap">
@@ -285,8 +322,8 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
               <span>候选数 <strong>{turn.sentMaterialConditions.max_candidates}</strong></span>
             </p>}
             {(turn.answer || turn.productOutput) && <div className="run-answer">
-              {turn.productOutput ? <ConversationAnswer content={turn.answer} run={{ details: turn.productOutput }} footer={<><TurnFilesList round={index + 2} />{turnActions(turn)}</>} streaming={turn.status === "running"} />
-                : <AnswerMarkdown content={turn.answer} streaming={turn.status === "running"} />}
+              {turn.productOutput ? <ConversationAnswer content={turn.answer} run={{ details: turn.productOutput }} footer={<><TurnFilesList round={index + 2} />{turnActions(turn)}</>} streaming={turn.status === "running" && !turn.retrying} />
+                : <AnswerMarkdown content={turn.answer} streaming={turn.status === "running" && !turn.retrying} />}
             </div>}
             {turn.status === "running" && !turn.productOutput && (turn.progress
               ? <p role="status" className="run-score-note">{turn.progress}</p>

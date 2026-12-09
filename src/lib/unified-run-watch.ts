@@ -34,7 +34,7 @@ export function watchLiveUnifiedRun(runId: string, {
   const poll = (reconnect = false) => {
     if (!stopped) stopPolling = watchUnifiedRun(runId, { onData: data => {
       update(data);
-      if (!stopped && reconnect && isRunActive(data) && data.recoveryState !== "snapshot_only" && attempts <= maxReconnects) {
+      if (!stopped && reconnect && isRunActive(data) && data.firstRetry?.status !== "running" && data.recoveryState !== "snapshot_only" && attempts <= maxReconnects) {
         stopPolling();
         reconnectTimer = setTimeout(() => { if (!stopped) void subscribe(); }, 1000 * 2 ** (attempts - 1));
       }
@@ -116,7 +116,7 @@ export function watchLiveUnifiedRun(runId: string, {
   stopPolling = watchUnifiedRun(runId, {
     onData: data => {
       update(data);
-      if (!stopped && isRunActive(data) && data.recoveryState !== "snapshot_only") {
+      if (!stopped && isRunActive(data) && data.firstRetry?.status !== "running" && data.recoveryState !== "snapshot_only") {
         stopPolling();
         void subscribe();
       }
