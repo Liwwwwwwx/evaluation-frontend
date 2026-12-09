@@ -3,32 +3,38 @@
 import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useEffect, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
+import { ConversationAnswer } from "@/components/conversation-answer";
 import { ResultArtifacts, TurnFilesList, type SharedArtifact } from "@/components/result-artifacts";
 import { ScoreSummary, type ScoreSummaryValue } from "@/components/score-summary";
 import { UnifiedScores } from "@/components/unified-scores";
 import { Button, EmptyState } from "@/components/ui";
 import { serviceLabel } from "@/lib/batch-types";
-import { historicalServiceLabels } from "@/lib/evaluation-services";
+import { evaluationMode, evaluationServiceCatalog, historicalServiceLabels } from "@/lib/evaluation-services";
 import { formatRunTotalDuration, runStatusLabel } from "@/lib/run-status";
 import layout from "./shared-daily-report.module.css";
 import styles from "./shared-run.module.css";
 
+type SharedDetails = { displayEvents?: Record<string, unknown>[]; productMessages?: Record<string, unknown>[] };
 type Result = {
   question: string; serviceKey: string; status: string; answer: string; truncated: boolean;
   sections: { title: string; content: string }[]; scores: ScoreSummaryValue; expiresAt: string;
   startedAt?: string | null; finishedAt?: string | null;
   artifacts?: SharedArtifact[];
-  turns?: { id: string; question: string; answer: string; status: string; artifacts: SharedArtifact[] }[];
+  details?: SharedDetails;
+  turns?: { id: string; question: string; answer: string; narration?: string; status: string; artifacts: SharedArtifact[]; details?: SharedDetails }[];
   scoreDetails?: { scores: unknown; scoring: unknown };
 };
 type View = { state: "loading" | "invalid" | "forbidden" | "login" | "error" } | { state: "ready"; result: Result };
 const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short", hour12: false });
 
 export function SharedRunContent({ shareId, result }: { shareId: string; result: Result }) {
-  const service = historicalServiceLabels[result.serviceKey] || serviceLabel(result.serviceKey);
+  const service = evaluationServiceCatalog.find(item => item.key === result.serviceKey)?.label
+    || historicalServiceLabels[result.serviceKey] || serviceLabel(result.serviceKey);
+  const productChat = evaluationMode(result.serviceKey) === "alpha";
   const artifacts = Array.isArray(result.artifacts) ? result.artifacts : [];
   const turns = Array.isArray(result.turns) ? result.turns : [];
   const duration = formatRunTotalDuration(result);
+  const hasDetails = Boolean(result.details && Array.isArray(result.details.displayEvents) && result.details.displayEvents.length);
   return <main className={`chat-view ${styles.page}`}>
     <header className={`chat-top ${styles.header}`}>
       <h1>评测分享</h1>
@@ -39,12 +45,14 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
         <ResultArtifacts share={{ id: shareId, artifacts, turns }} turns={[]} headerHost={null}>
           <div className="run-question-wrap"><p className="run-question">{result.question}</p></div>
           <section className="run-answer-block" aria-label="首轮回答">
-            <div className="run-answer-head"><strong>{service}</strong><span>回答</span></div>
+            <div className="run-answer-head"><strong>{service}</strong>{!productChat && <span>回答</span>}</div>
             <div className="run-answer conversation-answer">
-              {(result.answer.trim() || !result.sections.length) && <AnswerMarkdown content={result.answer} readOnlyShare />}
-              {result.sections.map((section, index) => <section key={index} className={`conversation-final ${styles.output}`} aria-label={section.title}>
-                <h3>{section.title}</h3><AnswerMarkdown content={section.content} readOnlyShare />
-              </section>)}
+              {hasDetails ? <ConversationAnswer content={result.answer} run={{ details: result.details }} streaming={false} processTiming={duration} readOnlyShare /> : <>
+                {(result.answer.trim() || !result.sections.length) && <AnswerMarkdown content={result.answer} readOnlyShare />}
+                {result.sections.map((section, index) => <section key={index} className={`conversation-final ${styles.output}`} aria-label={section.title}>
+                  <h3>{section.title}</h3><AnswerMarkdown content={section.content} readOnlyShare />
+                </section>)}
+              </>}
             </div>
             <TurnFilesList round={1} />
             {result.truncated && <p className="run-score-note">当前分享只包含部分回答。</p>}
@@ -52,9 +60,11 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
           {turns.map((turn, index) => <section key={turn.id} className={styles.turn} aria-label={`第 ${index + 2} 轮`}>
             <div className="run-question-wrap"><p className="run-question">{turn.question}</p></div>
             <div className="run-answer-block">
-              <div className="run-answer-head"><strong>{service}</strong><span>回答</span></div>
+              <div className="run-answer-head"><strong>{service}</strong>{!productChat && <span>回答</span>}</div>
               <div className="run-answer conversation-answer">
-                <AnswerMarkdown content={turn.answer} readOnlyShare />
+                {turn.details && Array.isArray(turn.details.displayEvents) && turn.details.displayEvents.length
+                  ? <ConversationAnswer content={turn.narration || ""} run={{ details: turn.details }} streaming={false} readOnlyShare />
+                  : <AnswerMarkdown content={turn.answer} readOnlyShare />}
               </div>
               <TurnFilesList round={index + 2} />
             </div>
