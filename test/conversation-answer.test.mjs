@@ -201,6 +201,6 @@ test('ALPHA 实时与重新打开都在每条产品消息内穿插步骤，消�
     const positions = ['检查🔎', '读取选材技能', '检查完毕', '第一条总结', '读取附录', '补充说明', '第二条总结'].map(label => html.indexOf(label));
     assert.ok(positions.every((position, i) => position >= 0 && (!i || position > positions[i - 1])));
     assert.doesNotMatch(html, /class="conversation-steps-body" hidden/);
-    assert.equal((html.match(/class="conversation-final"/g) || []).length, 2);
+    assert.equal((html.match(/class="conversation-final(?: |")/g) || []).length, 2);
   }
 });
