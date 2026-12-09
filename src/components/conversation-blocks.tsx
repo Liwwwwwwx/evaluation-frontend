@@ -110,7 +110,6 @@ export function TeamOutputBlock({ event, live, uncertain = false, plain = false,
   const settled = status === "running" && !live;
   const streaming = status === "running" && live;
   const [expanded, setExpanded] = useState(true);
-  useEffect(() => { if (streaming) setExpanded(true); }, [streaming]);
   const team = event.team && typeof event.team === "object" ? event.team as Event : {};
   const teamName = (text(team.name) || "未命名团队").replace(/\(/g, "（").replace(/\)/g, "）");
   const body = ended && typeof event.content === "string" ? event.content : text(event.delta);
