@@ -1,5 +1,7 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { createRequestKey } from "@/lib/request-key";
@@ -25,6 +27,7 @@ const statusLabels: Record<Comparison["status"], string> = {
 export function AnswerComparison({ runId, backHref }: { runId: string; backHref: string }) {
   const [result, setResult] = useState<Comparison | null>(null);
   const [error, setError] = useState("");
+  const showMessage = useActionMessage();
   const [sending, setSending] = useState(false);
   const [revision, setRevision] = useState(0);
   const endpoint = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}/answer-comparison`;
@@ -46,8 +49,9 @@ export function AnswerComparison({ runId, backHref }: { runId: string; backHref:
     setSending(true); setError("");
     try {
       const value = await requestComparison(endpoint, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: "{}" });
+      showMessage("success", "已提交对比请求");
       setResult(value); setRevision(n => n + 1);
-    } catch (e) { setError(describeError(e, "发起失败")); }
+    } catch (e) { showMessage("error", describeError(e, "发起失败")); }
     finally { setSending(false); }
   }
 
@@ -83,7 +87,7 @@ export function AnswerComparison({ runId, backHref }: { runId: string; backHref:
 
       {error && <div className={styles.alertCard} role="alert">
         <div><strong>读取失败</strong><p>{error}</p></div>
-        <Button onClick={() => setRevision(n => n + 1)}>重新读取</Button>
+        <RetryReadButton onClick={() => setRevision(n => n + 1)}>重新读取</RetryReadButton>
       </div>}
 
       {result?.status === "idle" && !error && <section className={styles.stateCard}>

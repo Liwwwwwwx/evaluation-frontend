@@ -1,13 +1,18 @@
 import { normalizeAnswerMarkdown } from "@/lib/answer-markdown";
-import { conversationTimeline } from "@/lib/conversation-layout";
+import { conversationMessages, conversationTimeline } from "@/lib/conversation-layout";
 import { record, records, text } from "@/lib/structured-results";
 
 // 保持对话正文、团队输出、最终总结和建议的显示顺序，不复制过程状态或评分。
 export function copyableRunAnswer(content: string, run: unknown, streaming = false): string {
-  const events = records(record(record(run)?.details)?.displayEvents);
+  const details = record(record(run)?.details);
+  return conversationMessages(content, details).map(message =>
+    copyMessage(message.content, message.events, streaming, Array.isArray(details?.productMessages))).filter(Boolean).join("\n\n");
+}
+
+function copyMessage(content: string, events: Record<string, unknown>[], streaming: boolean, product: boolean) {
   const teams = events.filter(event => text(event.type) === "display.team_output");
   const followups = events.filter(event => text(event.type) === "display.followup_answer");
-  const timeline = conversationTimeline(content, [], teams, followups);
+  const timeline = conversationTimeline(content, [], teams, followups, product);
   const parts: string[] = [];
   const add = (value: string) => { if (value.trim()) parts.push(value.trim()); };
   const body = (event: Record<string, unknown>) => event.phase === "end" && typeof event.content === "string" ? event.content : text(event.delta);

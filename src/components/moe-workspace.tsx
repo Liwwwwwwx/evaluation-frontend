@@ -1,5 +1,7 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
+import { useActionMessage } from "@/components/ui/action-message";
 import { explainError, MoeRequestError, request, post, useData } from "@/lib/moe-client";
 import { usePendingApprovalCount } from "@/lib/moe-pending-count";
 import { RescoreButton } from "@/components/rescore-button";
@@ -316,22 +318,20 @@ function ImportDialog({ data, onClose, onSaved, onRecognized }: { data: Catalog;
 
 function SettingsDialog({ data, onClose, onSaved }: { data: Catalog; onClose: () => void; onSaved: () => void }) {
   const [draft, setDraft] = useState({ ...data.settings.config, passScore: data.settings.config.passScore?.toString() ?? "" });
-  const [error, setError] = useState("");
+  const showMessage = useActionMessage();
   const [busy, setBusy] = useState(false);
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError("");
     try {
       await post("/settings", { version: data.settings.version, config: { ...draft, passScore: draft.passScore.trim() ? Number(draft.passScore) : null } });
       onSaved();
-    } catch (reason) { setError(explainError(reason)); }
+    } catch (reason) { showMessage("error", explainError(reason)); }
     finally { setBusy(false); }
   }
   return <Dialog open onClose={onClose} title="专项设置" busy={busy}
     footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>取消</Button><Button variant="primary" type="submit" form="moe-settings" loading={busy}>保存设置</Button></>}>
     <form id="moe-settings" className={styles.form} onSubmit={save}>
-      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
       <Input label="专项合格线（百分制）" hint="分数低于合格线的题会在下一轮重测。可暂时留空，确定后再开始测评。" type="number" min={0} max={100} step="any"
         value={draft.passScore} disabled={busy} onChange={event => setDraft({ ...draft, passScore: event.target.value })} />
       <Checkbox label="同时要求关键验收项全部通过" checked={draft.requireCritical} disabled={busy} onChange={requireCritical => setDraft({ ...draft, requireCritical })} />
@@ -403,7 +403,7 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
   const navigate = (tab: string, nextPage = page, nextHistory = historyPage) => router.replace(workspaceHref(tab, nextPage, nextHistory), { scroll: false });
   const [refresh, setRefresh] = useState(0);
   const [dialog, setDialog] = useState<"import" | "settings" | "launch" | null>(null);
-  const [note, setNote] = useState("");
+  const showMessage = useActionMessage();
   const [actionError, setActionError] = useState("");
   const [launching, setLaunching] = useState(false);
   const [records, setRecords] = useState<ProposalList | null>(null);
@@ -417,8 +417,8 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
       notice = sessionStorage.getItem(moeImportNoticeKey) || "";
       if (notice) sessionStorage.removeItem(moeImportNoticeKey);
     } catch { /* 存储不可用。 */ }
-    if (notice) setNote(notice);
-  }, []);
+    if (notice) showMessage("info", notice);
+  }, [showMessage]);
   useEffect(() => {
     if (!autoUpload) return;
     setDialog("import");
@@ -470,7 +470,7 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
   const config = data?.settings.config;
   const setupPrimary = view === "questions" && !data?.active && Boolean(data?.queued) && config?.passScore === null;
   const openDialog = (next: "import" | "settings" | "launch") => {
-    setNote(""); setActionError(""); setDialog(next);
+    setActionError(""); setDialog(next);
   };
   return <div className={styles.workspace}>
     <header className={styles.header}>
@@ -478,8 +478,7 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
         {data?.storageReady && <p className={styles.byline}>Physics MoE 作答 · {data.model} 评分</p>}</div>
       {data?.storageReady && <Tabs items={views} value={view} onChange={tab => navigate(tab)} variant="segmented" idBase="moe" ariaLabel="MOE 专项视图" />}
     </header>
-    {error && <InlineAlert tone="danger" action={<Button variant="secondary" size="sm" onClick={reload}>重试</Button>}>{error}</InlineAlert>}
-    {note && <InlineAlert tone="success">{note}</InlineAlert>}
+    {error && <InlineAlert tone="danger" action={<RetryReadButton variant="secondary" size="sm" onClick={reload}>重试</RetryReadButton>}>{error}</InlineAlert>}
     {!data && !error && <EmptyState state="loading" title="正在读取 MOE 专项…" />}
     {data && !data.storageReady && <EmptyState state="error" title="专项存储尚未初始化" description="初始化后可上传题目、设置评判条件和查看批次。" />}
     {data?.storageReady && config && <>
@@ -536,8 +535,8 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
           {record.status === "published" && <div><Button variant="secondary" size="sm" href={questionHref({ questionId: record.questionId, datasetVersion: record.datasetVersion }, "/moe")}>查看题目并重测</Button></div>}
         </li>)}</ul> : !recordsBusy && <EmptyState state="empty" title="还没有训练提交记录"  />}
       </Dialog>}
-      {dialog === "import" && <ImportDialog data={data} onClose={() => setDialog(null)} onRecognized={() => { setDialog(null); router.push("/moe/import"); }} onSaved={(count, note) => { setNote(note || `已上传 ${count} 道题，请在题目行打开「准备细则」。`); setDialog(null); navigate("questions", 1); reload(); }} />}
-      {dialog === "settings" && <SettingsDialog data={data} onClose={() => setDialog(null)} onSaved={() => { setNote("专项设置已保存。"); setDialog(null); reload(); }} />}
+      {dialog === "import" && <ImportDialog data={data} onClose={() => setDialog(null)} onRecognized={() => { setDialog(null); router.push("/moe/import"); }} onSaved={(count, note) => { showMessage("success", note || `已上传 ${count} 道题，请在题目行打开「准备细则」。`); setDialog(null); navigate("questions", 1); reload(); }} />}
+      {dialog === "settings" && <SettingsDialog data={data} onClose={() => setDialog(null)} onSaved={() => { showMessage("success", "专项设置已保存。"); setDialog(null); reload(); }} />}
       {dialog === "launch" && <ConfirmDialog open title="开始本轮测评？" description={`Physics MoE 将作答，${data.model} 按逐题细则评分。预计 ${data.queued} 道，以启动时的名单为准。`}
         onClose={() => setDialog(null)} onConfirm={() => void launch()} confirmLabel="开始测评" busy={launching}>{actionError && <InlineAlert tone="danger">{actionError}</InlineAlert>}</ConfirmDialog>}
     </>}

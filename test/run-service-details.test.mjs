@@ -118,6 +118,17 @@ test('各模块正文的同一对象使用稳定的文件入口，保留外链�
   }
 });
 
+test('HTML 文件链接直接嵌入预览而不是裸下载', async () => {
+  const { ResultArtifacts } = await import(loadSource('../src/components/result-artifacts.tsx'));
+  const { AnswerMarkdown } = await import(loadSource('../src/components/answer-markdown.tsx'));
+  const url = 'https://www.science42.tech/minio/jupyterfile-science-evaluation/agent_outputs/task-1/report.html';
+  const run = { taskId: 'task-1', details: { artifacts: [{ name: 'report.html', url }] } };
+  const html = renderToStaticMarkup(React.createElement(ResultArtifacts, { run, runId: 'run-1', turns: [], headerHost: null }, React.createElement(AnswerMarkdown, { content: `[report.html](${url})` })));
+  assert.match(html, /class="run-inline-html"/);
+  assert.match(html, /class="run-inline-html-name">report\.html/);
+  assert.match(html, /download="report\.html"/);
+});
+
 test('分享页沿用对话和评分布局，只呈现同一分享授权的文件和图片', async () => {
   const { SharedRunContent } = await import(loadSource('../src/components/shared-run.tsx'));
   const shareId = '11111111-1111-4111-8111-111111111111';
@@ -134,7 +145,7 @@ test('分享页沿用对话和评分布局，只呈现同一分享授权的文�
   const html=renderToStaticMarkup(React.createElement(SharedRunContent,{shareId,result:fixture}));
   assert.match(html,/class="run-question">首轮问题/);
   assert.match(html,/<strong>自我迭代<\/strong>/);
-  assert.match(html,/class="run-panel [^"]+" tabindex="0" aria-label="评分"/);
+  assert.match(html,/class="run-workspace [^"]+" tabindex="0" aria-label="运行工作栏"/);
   assert.match(html,/85 \/ 100/);
   assert.ok(html.includes(`src="${root}/artifacts/1" alt="运行图"`));
   assert.ok(html.includes(`href="${root}/artifacts/2" download="统计表"`));

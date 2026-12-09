@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-gate";
@@ -23,9 +24,9 @@ export function EmailReportSettings() {
   const [config, setConfig] = useState<Config | null>(null);
   const [recipients, setRecipients] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const showMessage = useActionMessage();
   const [saving, setSaving] = useState(false);
-  const canEdit = Boolean(user.permissions?.includes("team-services:write"));
+  const canEdit = user.canManageAccounts === true;
 
   useEffect(() => {
     if (!canEdit) return;
@@ -41,18 +42,17 @@ export function EmailReportSettings() {
   async function save() {
     if (!data || !config || saving) return;
     const list = recipients.split(/[\s,，;；]+/).map(item => item.trim()).filter(Boolean);
-    setSaving(true); setError(""); setNotice("");
+    setSaving(true); setError("");
     try {
       const next = await read(await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ version: data.version, config: { ...config, recipients: list } }) }));
-      setData(next); setConfig(next.config); setRecipients(next.config.recipients.join("\n")); setNotice("邮件日报配置已保存。");
-    } catch (reason) { setError(describeError(reason, "保存邮件配置失败")); }
+      setData(next); setConfig(next.config); setRecipients(next.config.recipients.join("\n")); showMessage("success", "邮件日报配置已保存。");
+    } catch (reason) { showMessage("error", describeError(reason, "保存邮件配置失败")); }
     finally { setSaving(false); }
   }
 
   return <div className={styles.emailSettings}>
     <div className={styles.emailBody}>
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-      {notice && <p role="status" className={styles.muted}>{notice}</p>}
       {!data ? (!error && <p className={styles.muted}>正在读取邮件配置…</p>) : <>
         {!data.storageReady && <InlineAlert tone="warning">邮件配置存储尚未迁移。</InlineAlert>}
         {!data.smtpConfigured && <InlineAlert tone="warning">SMTP 发件服务尚未配置；保存的发件人和收件人会在运维配置 SMTP 后生效。</InlineAlert>}
@@ -70,8 +70,8 @@ export function EmailReportSettings() {
 
 export function EmailSettingsPage() {
   const { user } = useAuth();
-  const canEdit = Boolean(user.permissions?.includes("team-services:write"));
-  if (!canEdit) return <main className={styles.page}><EmptyState state="forbidden" title="没有邮件配置权限" description="仅拥有测评写权限的成员可以配置邮件日报。" /></main>;
+  const canEdit = user.canManageAccounts === true;
+  if (!canEdit) return <main className={styles.page}><EmptyState state="forbidden" title="没有邮件配置权限" description="仅 admin 账号可以配置邮件日报。" /></main>;
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><h1>邮件配置</h1><p>配置每日测评总结的发件人和收件人。SMTP 登录信息只保存在部署环境。</p></div>

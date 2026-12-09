@@ -6,7 +6,7 @@ import { message } from "antd";
 import { Button, Dialog } from "@/components/ui";
 import { CloseIcon } from "@/components/ui/icons";
 import { INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
-import { INPUT_FILE_ACCEPT, isInputFileAccepted, uploadRunInputFile } from "@/lib/run-input-upload";
+import { INPUT_FILE_ACCEPT, addRunInputFiles } from "@/lib/run-input-upload";
 import styles from "./run-input-file-picker.module.css";
 
 function FileIcon() {
@@ -54,8 +54,8 @@ function withinLimits(files: RunInputFile[], file: RunInputFile) {
   return files.length < MAX_RUN_INPUT_FILES && files.reduce((bytes, item) => bytes + item.size, 0) + file.size <= MAX_RUN_INPUT_TOTAL_BYTES;
 }
 
-export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnly }: {
-  files: RunInputFile[]; onChange: (files: RunInputFile[]) => void; disabled?: boolean; compact?: boolean; iconOnly?: boolean;
+export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnly, nativeUpload }: {
+  files: RunInputFile[]; onChange: (files: RunInputFile[]) => void; disabled?: boolean; compact?: boolean; iconOnly?: boolean; nativeUpload?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [library, setLibrary] = useState<RunInputFile[] | null>(null);
@@ -74,7 +74,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
       .then(readResponse).then(data => {
         if (controller.signal.aborted) return;
         setLibrary(readInputFiles(data.files));
-        if (data.deliveryReady === false) messageApi.warning({ content: "当前环境还未配置团队服务可访问的下载地址。文件可以保存，暂时无法随提问发送。", key: "input-file-delivery", duration: 5 });
+        if (!nativeUpload && data.deliveryReady === false) messageApi.warning({ content: "当前环境还未配置团队服务可访问的下载地址。文件可以保存，暂时无法随提问发送。", key: "input-file-delivery", duration: 5 });
       }).catch(reason => {
         if (controller.signal.aborted) return;
         const text = describeError(reason, "读取个人附件失败");
@@ -82,31 +82,14 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
         messageApi.error(text);
       });
     return () => controller.abort();
-  }, [open, refresh, messageApi]);
+  }, [open, refresh, messageApi, nativeUpload]);
 
   async function uploadMany(chosen: File[]) {
     if (!chosen.length) return;
     setBusy(true);
-    let selected = files;
-    let added = 0;
-    for (const file of chosen) {
-      if (!isInputFileAccepted(file.name)) {
-        messageApi.error(`不支持 ${file.name} 的格式，请选择 txt、md、csv、tsv、json、pdf 或 docx 文件。`);
-        continue;
-      }
-      if (!withinLimits(selected, { id: "", name: file.name, size: file.size })) {
-        messageApi.error("每次最多携带 6 个附件，合计不超过 12 MB。");
-        break;
-      }
-      try {
-        const stored = await uploadRunInputFile(file);
-        setLibrary(previous => [stored, ...(previous || []).filter(item => item.id !== stored.id)]);
-        if (!selected.some(item => item.id === stored.id)) { selected = [...selected, stored]; added += 1; }
-      } catch (reason) {
-        messageApi.error(describeError(reason, "附件上传失败"));
-      }
-    }
-    onChange(selected);
+    const added = await addRunInputFiles(chosen, files, onChange, text => { void messageApi.error(text); }, stored => {
+      setLibrary(previous => [stored, ...(previous || []).filter(item => item.id !== stored.id)]);
+    });
     setBusy(false);
     if (added) messageApi.success(`已添加 ${added} 个附件`, 2);
   }
@@ -118,7 +101,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
   }
 
   return <>
-    <button type="button" className={compact ? styles.compact : iconOnly ? styles.iconOnly : "eval-tool"} aria-label="添加附件" title="添加附件 · txt/md/csv/tsv/json/pdf/docx · 单个 ≤4MB" disabled={disabled}
+    <button type="button" className={compact ? styles.compact : iconOnly ? styles.iconOnly : "eval-tool"} aria-label="添加附件" title="添加附件 · 文档、数据文件或图片 · 单个 ≤4MB" disabled={disabled}
       onClick={() => { setError(""); setLibrary(null); setOpen(true); }}>
       <FileIcon />{!compact && !iconOnly && <span>附件</span>}
     </button>
@@ -138,7 +121,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
         onDrop={event => { event.preventDefault(); event.stopPropagation(); setZoneOver(false); if (!busy) void uploadMany(Array.from(event.dataTransfer.files)); }}>
         <span className={styles.dropIcon}>{busy ? <span className="eval-spinner" /> : <UploadIcon />}</span>
         <p className={styles.dropTitle}>{busy ? "正在上传…" : "拖拽文件到此处，或点击上传"}</p>
-        <p className={styles.dropHint}>支持 txt / md / csv / tsv / json / pdf / docx · 单个 ≤4MB</p>
+        <p className={styles.dropHint}>支持 TXT、MD、CSV、TSV、JSON、PDF、DOCX、PNG、JPEG、WebP · 单个 ≤4MB</p>
       </div>
       <input ref={input} type="file" accept={INPUT_FILE_ACCEPT} multiple className="sr-only" tabIndex={-1}
         aria-label="上传个人附件" disabled={busy} onChange={event => {

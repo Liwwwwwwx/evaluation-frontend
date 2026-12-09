@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { describeError } from "@/lib/error-message";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui";
@@ -88,7 +89,7 @@ export function ComparisonWorkspace({ groupId, backHref = "/runs", backLabel = "
     return <div className="chat-state">
       <p role={error ? "alert" : undefined}>{error || "对比组不存在或尚未创建。"}</p>
       <div className="run-review-actions">
-        <Button type="button" variant="secondary" onClick={retryLoad}>重试读取</Button>
+        <RetryReadButton type="button" variant="secondary" onClick={retryLoad}>重试读取</RetryReadButton>
         <Button href="/compare" variant="secondary">新建对比</Button>
       </div>
     </div>;
@@ -98,7 +99,7 @@ export function ComparisonWorkspace({ groupId, backHref = "/runs", backLabel = "
       <p>对比组只创建了一条运行，另一条可能创建失败。</p>
       <div className="run-review-actions">
         <Button href="/runs" variant="secondary">查看运行记录</Button>
-        <Button type="button" variant="secondary" onClick={retryLoad}>重试读取</Button>
+        <RetryReadButton type="button" variant="secondary" onClick={retryLoad}>重试读取</RetryReadButton>
       </div>
     </div>;
   }

@@ -164,3 +164,112 @@
 .turnPreview strong, .turnPreview p { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
 .turnPreview strong { margin-top: 3px; -webkit-line-clamp: 1; }
 .turnPreview p { margin: 4px 0 0; -webkit-line-clamp: 2; }
+
+.conversation[data-product-chat] {
+  --reading-width: 55rem;
+}
+
+.conversation[data-product-chat] .history > *,
+.conversation[data-product-chat] .footer > * {
+  width: min(100%, var(--reading-width));
+  margin-inline: auto;
+}
+
+.conversation[data-product-chat] .footer {
+  padding-inline-start: 8px;
+}
+
+.conversation[data-product-chat] :is(.firstTurn, .turn) {
+  gap: 18px;
+}
+
+.conversation[data-product-chat] :global(.product-chat-question) {
+  display: grid;
+  justify-items: end;
+  align-self: end;
+  max-width: 85%;
+  gap: 2px;
+}
+
+.conversation[data-product-chat] :global(.run-question-wrap) {
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 20px 20px 6px 20px;
+  background: var(--color-bg-elevated);
+}
+
+.conversation[data-product-chat] .iconAction,
+.conversation[data-product-chat] :global(.run-copy-button) {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
+.conversation[data-product-chat] :global(.run-copy-button) > span { display: none; }
+.conversation[data-product-chat] :global(.product-message-actions),
+.conversation[data-product-chat] .actions { display: flex; align-items: center; gap: 0; margin: 0; }
+.conversation[data-product-chat] :global(.run-copy-control) { gap: 0; }
+.conversation[data-product-chat] :global(.run-copy-button) svg,
+.conversation[data-product-chat] .iconAction svg { display: block; width: 13px; height: 13px; }
+.conversation[data-product-chat] :global(.run-answer-block) { grid-template-columns: minmax(0, 1fr); }
+.conversation[data-product-chat] :global(.run-answer-head) strong { color: var(--color-fg-muted); }
+
+.conversation[data-product-chat] :global(.conversation-recommendation) {
+  padding: 8px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.conversation[data-product-chat] :global(.conversation-recommendation-title) { color: var(--color-fg-muted); }
+.conversation[data-product-chat] :global(.conversation-recommendation-head) { margin-bottom: 6px; }
+.conversation[data-product-chat] :global(.conversation-recommendation-spark),
+.conversation[data-product-chat] :global(.conversation-recommendation-count),
+.conversation[data-product-chat] :global(.conversation-recommendation-index) { display: none; }
+
+.conversation[data-product-chat] :global(.conversation-recommendation-list) {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.conversation[data-product-chat] :global(.conversation-recommendation-item) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+
+.conversation[data-product-chat] :global(.conversation-recommendation-item) + :global(.conversation-recommendation-item) {
+  border-top: 1px solid var(--color-border);
+}
+
+.conversation[data-product-chat] button:global(.conversation-recommendation-item)::after {
+  content: "↗" / "";
+  flex: none;
+  margin-inline-end: 4px;
+  color: var(--color-fg-muted);
+}
+
+.conversation[data-product-chat] button:global(.conversation-recommendation-item):hover {
+  background: var(--color-bg-hover);
+}
+
+@media (max-width: 767px) {
+  .conversation[data-product-chat] .nav { margin-inline-end: 0; }
+  .conversation[data-product-chat] .marks button { width: 18px; }
+  .conversation[data-product-chat] .history { padding-inline: 4px 0; }
+  .conversation[data-product-chat] .footer { padding-inline: 4px 0; }
+  .conversation[data-product-chat] :global(.product-chat-question) { max-width: 93%; }
+  .conversation[data-product-chat] .iconAction,
+  .conversation[data-product-chat] :global(.run-copy-button) { width: 44px; height: 44px; min-height: 44px; }
+  .conversation[data-product-chat] button:global(.conversation-recommendation-item) { min-height: 44px; }
+}

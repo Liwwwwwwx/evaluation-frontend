@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { RunActionIcon } from "@/components/ui/icons";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -64,7 +65,7 @@ export function RunShareButton({ runId, title, service, createdAt, onSelect }: {
         <Button variant="secondary" disabled={busy} onClick={() => void request("revoke")}>撤销链接</Button>
         <Button disabled={busy} onClick={() => void copy()}>复制链接</Button>
       </> : <Button loading={busy} onClick={() => void request("create")}>生成链接</Button>
-        : error && <Button variant="secondary" onClick={() => void request()}>重试</Button>}>
+        : error && <RetryReadButton variant="secondary" onClick={() => void request()}>重试</RetryReadButton>}>
       <div ref={container}>{messageHolder}</div>
       {share && <div className={styles.card}>
         <div className={styles.cardHead}><span className={styles.badge}>评测分享</span><span className={styles.expiry}>有效至 {time.format(new Date(share.expiresAt))}（北京时间）</span></div>

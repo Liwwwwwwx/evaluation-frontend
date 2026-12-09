@@ -1,4 +1,5 @@
 "use client";
+import { useActionMessage } from "@/components/ui/action-message";
 import { describeError } from "@/lib/error-message";
 import { createRequestKey } from "@/lib/request-key";
 
@@ -19,28 +20,29 @@ function FollowupNotice({ title, questions, heading = "服务追问" }: { title:
   return <section className="run-service-section" aria-label={heading}><h3>{heading}</h3>{title && <p>{title}</p>}{questions.length > 0 ? <ul className="run-list">{questions.map((question, index) => <li key={index}>{question}</li>)}</ul> : !title && <p className="run-score-note">服务未说明需要补充的具体信息。</p>}</section>;
 }
 
-function ReviewForm({ review, runId, onRefresh }: { review: ObjectValue; runId: string; onRefresh?: () => void }) {
+export function ReviewForm({ review, runId, turnId, onRefresh }: { review: ObjectValue; runId: string; turnId?: string; onRefresh?: () => void }) {
   const questions = Array.isArray(review.questions) ? review.questions.map(object).filter((item): item is ObjectValue => !!item) : [];
+  const showMessage = useActionMessage();
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false); const [handled, setHandled] = useState(false); const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false); const [handled, setHandled] = useState(false);
   async function send(action: string) {
     if (busy || handled) return;
-    setBusy(true); setError("");
+    setBusy(true);
     try {
-      const response = await fetch(`/api/evaluation/unified/runs/${encodeURIComponent(runId)}/reply`, {
+      const response = await fetch(`/api/evaluation/unified/runs/${encodeURIComponent(runId)}${turnId ? `/turns/${encodeURIComponent(turnId)}` : ""}/reply`, {
         method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
         body: JSON.stringify({ requestId: review.requestId, action, answers: questions.map(q => ({ id: q.id, answer: answers[text(q.id)] || "" })) }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error?.message || result.error || `答复失败（${response.status}）`);
+      showMessage("success", "答复已提交");
       setHandled(true); onRefresh?.();
-    } catch (err) { setError(describeError(err, "答复失败，请刷新原运行确认状态。")); }
+    } catch (err) { showMessage("error", describeError(err, "答复失败，请刷新原运行确认状态。")); }
     finally { setBusy(false); }
   }
   return <form className="run-review-form" onSubmit={event => { event.preventDefault(); void send(questions.length ? "apply" : "continue"); }}>
     {questions.map(q => <label key={text(q.id)}>{text(q.question)}{q.required === true && "（必填）"}<textarea value={answers[text(q.id)] || ""} maxLength={2000} required={q.required === true} disabled={busy || handled} onChange={event => setAnswers(current => ({ ...current, [text(q.id)]: event.target.value }))} />{text(q.suggestedAnswer) && <span className="run-score-note">服务建议：{text(q.suggestedAnswer)}。请核对后明确填写。</span>}</label>)}
-    {error && <p className="eval-error" role="alert">{error}</p>}
-    {handled ? <p role="status">答复已提交，正在读取运行状态。</p> : <div className="run-review-actions"><button type="submit" className="primary-button" disabled={busy}>{busy ? "提交中…" : questions.length ? "提交答复" : "确认继续"}</button><button type="button" className="secondary-button" disabled={busy} onClick={() => void send("stop")}>停止本次运行</button></div>}
+    {!handled && <div className="run-review-actions"><button type="submit" className="primary-button" disabled={busy}>{busy ? "提交中…" : questions.length ? "提交答复" : "确认继续"}</button><button type="button" className="secondary-button" disabled={busy} onClick={() => void send("stop")}>停止本次运行</button></div>}
   </form>;
 }
 

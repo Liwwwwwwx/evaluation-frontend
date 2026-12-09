@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,7 +11,7 @@ import { isMoeQuestion, moeQuestionTitle, questionEditLimit } from "@/lib/moe-qu
 import { RunRecordActions } from "@/components/run-record-actions";
 import { MoeSingleRunButton } from "@/components/moe-single-run-button";
 import type { ScoreSummaryValue } from "@/components/score-summary";
-import { BackLink, Badge, Button, ConfirmDialog, EmptyState, InlineAlert, Pagination, StatusDot, Tabs, Textarea, ToastStack, tabButtonId, tabPanelId, useToasts, type StatusTone } from "@/components/ui";
+import { BackLink, Badge, Button, ConfirmDialog, EmptyState, InlineAlert, Pagination, StatusDot, Tabs, Textarea, tabButtonId, tabPanelId, useActionMessage, type StatusTone } from "@/components/ui";
 import { questionDomains as domains } from "@/lib/question-domains";
 import { createRequestKey } from "@/lib/request-key";
 import { describeError } from "@/lib/error-message";
@@ -123,7 +124,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
   const [editText, setEditText] = useState("");
   const [editBusy, setEditBusy] = useState(false);
   const [actionError, setActionError] = useState("");
-  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const showMessage = useActionMessage();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -175,8 +176,8 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
 
   async function copyQuestion() {
     if (!question) return;
-    try { await copyText(question.question); setActionError(""); pushToast("success", "题目已复制到剪贴板。"); }
-    catch { setActionError("无法访问剪贴板，请手动选择题目复制。"); }
+    try { await copyText(question.question); setActionError(""); showMessage("success", "题目已复制到剪贴板。"); }
+    catch { showMessage("error", "无法访问剪贴板，请手动选择题目复制。"); }
   }
 
   async function generateStandard(afterUpdate = false, incomingBaseline?: ReviewBaseline) {
@@ -190,7 +191,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
         createdAt: currentStandard.createdAt, supplements: [] } : generationBaseline || readReview(reviewKey(questionId, datasetVersion)));
       setGenerationBaseline(baseline);
       setGeneratedStandard({ id: "", state: "unsaved", content: result, model: result.model, createdAt: new Date().toISOString() });
-      pushToast("success", isMoeQuestion(question) ? "评分细则已生成，审阅后可在这里确认启用。" : "标准已生成，保存草稿后可再次查看。");
+      showMessage("success", isMoeQuestion(question) ? "评分细则已生成，审阅后可在这里确认启用。" : "标准已生成，保存草稿后可再次查看。");
     } catch (error) { setStandardActionError((afterUpdate ? "补充条件已保存，可直接重试生成。" : "") + (describeError(error, "生成失败，请稍后重试。"))); }
     finally { setStandardBusy(null); }
   }
@@ -224,11 +225,11 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
         if (result.id !== saved.id || result.state !== "confirmed") throw new Error("确认结果格式异常，请刷新核实。");
         setGeneratedStandard(null);
         setStandards(items => (items || []).map(entry => entry.id === saved.id ? { ...entry, state: "confirmed" } : entry.state === "confirmed" ? { ...entry, state: "superseded" } : entry));
-        pushToast("success", "评分细则已生效，下次专项测评将使用这份细则。");
+        showMessage("success", "评分细则已生效，下次专项测评将使用这份细则。");
       } else {
-        pushToast("success", "草稿已保存，确认后生效。");
+        showMessage("success", "草稿已保存，确认后生效。");
       }
-    } catch (error) { setStandardActionError(`${describeError(error, "保存失败。")} 若连接中断，请刷新核实当前状态。`); }
+    } catch (error) { showMessage("error", `${describeError(error, "保存失败。")} 若连接中断，请刷新核实当前状态。`); }
     finally { setStandardBusy(null); }
   }
 
@@ -257,10 +258,10 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
     try {
       const updated = await updateQuestionText(question, editText.trim());
       setEditing(false);
-      pushToast("success", "题目已更新，历史运行保留原版本。");
+      showMessage("success", "题目已更新，历史运行保留原版本。");
       if (updated.datasetVersion !== question.datasetVersion || updated.id !== question.id) router.replace(questionHref(updated));
       else setQuestion(updated);
-    } catch (error) { setActionError(describeError(error, "保存失败，请稍后重试。")); }
+    } catch (error) { showMessage("error", describeError(error, "保存失败，请稍后重试。")); }
     finally { setEditBusy(false); }
   }
 
@@ -294,7 +295,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
   }, [generatedStandard]);
   if (!question) {
     return <main className={styles.page}>
-      {questionError ? <EmptyState state="error" title="无法读取题目" description={questionError} action={<div className={styles.actions}><Button variant="secondary" onClick={() => setQuestionRetry((value) => value + 1)}>重试</Button><Button href="/question-bank" variant="secondary">返回题库</Button></div>} /> : <EmptyState state="loading" title="正在读取题目…" />}
+      {questionError ? <EmptyState state="error" title="无法读取题目" description={questionError} action={<div className={styles.actions}><RetryReadButton variant="secondary" onClick={() => setQuestionRetry((value) => value + 1)}>重试</RetryReadButton><Button href="/question-bank" variant="secondary">返回题库</Button></div>} /> : <EmptyState state="loading" title="正在读取题目…" />}
     </main>;
   }
 
@@ -319,10 +320,11 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       const updated = await updateQuestionText(question, supplementedText);
       const baseline = { content: currentStandard.content, standardId: currentStandard.id, version: datasetVersion, createdAt: currentStandard.createdAt, supplements: supplemented };
       rememberReview(reviewKey(updated.id, updated.datasetVersion), baseline);
+      showMessage("success", "补充条件已保存");
       pendingGeneration = { id: updated.id, datasetVersion: updated.datasetVersion, baseline };
       router.replace(questionHref(updated, true));
     } catch (error) {
-      setConditionError(describeError(error, "保存失败，填写的条件已保留。"));
+      showMessage("error", describeError(error, "保存失败，填写的条件已保留。"));
       setStandardBusy(null);
     }
   }
@@ -414,7 +416,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
 
     {tab === "records" && <section className={styles.panel} id={tabPanelId("question-detail", "records")} role="tabpanel" aria-labelledby={tabButtonId("question-detail", "records")}>
       <div className={styles.panelHead}><div><h2>测评记录</h2><p>该题在当前版本下的最近运行</p></div><span>{runs?.total || 0} 条</span></div>
-      {runsError ? <EmptyState compact state="error" title="无法读取测评记录" description={runsError} action={<Button variant="secondary" size="sm" onClick={() => setRunsRetry((value) => value + 1)}>重试</Button>} /> : !runs ? <EmptyState compact state="loading" title="正在读取测评记录…" /> : runs.items.length === 0 ? <EmptyState compact state="empty" title="暂无测评记录" description="完成一次测评后，记录会显示在这里。" action={!question.criteria ? <Button variant="secondary" size="sm" onClick={() => void prepareEvaluation()}>{isMoeQuestion(question) ? "前往 MOE 专项" : "使用这道题测评"}</Button> : undefined} /> : <>
+      {runsError ? <EmptyState compact state="error" title="无法读取测评记录" description={runsError} action={<RetryReadButton variant="secondary" size="sm" onClick={() => setRunsRetry((value) => value + 1)}>重试</RetryReadButton>} /> : !runs ? <EmptyState compact state="loading" title="正在读取测评记录…" /> : runs.items.length === 0 ? <EmptyState compact state="empty" title="暂无测评记录" description="完成一次测评后，记录会显示在这里。" action={!question.criteria ? <Button variant="secondary" size="sm" onClick={() => void prepareEvaluation()}>{isMoeQuestion(question) ? "前往 MOE 专项" : "使用这道题测评"}</Button> : undefined} /> : <>
         <div key={runs.page} className={styles.tableWrap} role="region" aria-label="测评记录列表" tabIndex={0}
           onScroll={event => event.currentTarget.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover()}>
           <table className={styles.table}>
@@ -428,7 +430,6 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
                 label={`${run.serviceLabel || serviceNames[run.serviceKey] || run.serviceKey} · ${formatDate(run.startedAt)} · 记录操作`}
                 moeTarget={moeQuestion && canRunMoe ? { questionId: question.id, datasetVersion: question.datasetVersion } : undefined}
                 hasStandard={Boolean(matchingStandard)} onRescored={() => {
-                  pushToast("success", "已提交重新评分。");
                   setRunsRetry(value => value + 1);
                 }} /></td>
             </tr>)}</tbody>
@@ -457,7 +458,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       <div className={styles.panelBody}>
         {standardActionError && <InlineAlert tone="danger">{standardActionError}</InlineAlert>}
         {standardBusy === "generate" && <p role="status" className={styles.notice}>正在理解题目并整理检查项，请稍候。</p>}
-        {standardsError ? <InlineAlert tone="warning" action={<Button variant="secondary" size="sm" onClick={() => setStandardsRetry((value) => value + 1)}>重试</Button>}>{standardsError}</InlineAlert> : !standards ? <EmptyState compact state="loading" title="正在读取测评标准…" /> : !currentStandard ? <EmptyState compact state="empty" title={moeQuestion ? "这道题还没有评分细则" : "暂无测评标准"} description={canManage ? "可根据题面生成草稿，再逐项审阅。" : "有题库写权限的成员可以为这道题准备细则。"} action={canManage && <Button variant="primary" size="sm" loading={standardBusy === "generate"} disabled={!!standardBusy} onClick={() => void generateStandard()}>{standardBusy === "generate" ? "正在生成…" : moeQuestion ? "生成评分细则" : "生成测评标准"}</Button>} /> : <div className={styles.standard}>
+        {standardsError ? <InlineAlert tone="warning" action={<RetryReadButton variant="secondary" size="sm" onClick={() => setStandardsRetry((value) => value + 1)}>重试</RetryReadButton>}>{standardsError}</InlineAlert> : !standards ? <EmptyState compact state="loading" title="正在读取测评标准…" /> : !currentStandard ? <EmptyState compact state="empty" title={moeQuestion ? "这道题还没有评分细则" : "暂无测评标准"} description={canManage ? "可根据题面生成草稿，再逐项审阅。" : "有题库写权限的成员可以为这道题准备细则。"} action={canManage && <Button variant="primary" size="sm" loading={standardBusy === "generate"} disabled={!!standardBusy} onClick={() => void generateStandard()}>{standardBusy === "generate" ? "正在生成…" : moeQuestion ? "生成评分细则" : "生成测评标准"}</Button>} /> : <div className={styles.standard}>
           {review && <div ref={reviewPanel}><StandardRevisionReview baseline={review} current={currentStandard.content} />
             {moeQuestion && canManage && <div className={styles.actions}><Button variant="primary" size="sm" disabled={!!standardBusy}
               loading={standardBusy === "confirm"} onClick={() => void saveStandard(currentStandard, true)}>确认并启用</Button></div>}
@@ -526,6 +527,6 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       <p className={styles.deleteText}>{question.question}</p>
       {deleteError && <InlineAlert tone="danger">{deleteError}</InlineAlert>}
     </ConfirmDialog>
-    <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
   </main>;
 }

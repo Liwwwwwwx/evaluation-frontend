@@ -10,15 +10,17 @@ export type UnifiedRunSnapshot = {
   runId: string; serviceKey: string; serviceLabel?: string; question: string; status: string; answer: string;
   executionStatus?: string; scoringStatus?: string; answerTruncated: boolean;
   run: unknown; scores: unknown; scoreError: string | null; error: string | null;
-  researchTurnsAvailable?: boolean; canFollowUp?: boolean; canAttachFiles?: boolean;
+  firstRetry?: { status: "running" | "done" | "failed"; error?: string; pendingReview?: Record<string, unknown> };
+  canRetryFirst?: boolean;
+  researchTurnsAvailable?: boolean; canFollowUp?: boolean; canStopGeneration?: boolean; canAttachFiles?: boolean;
   comparisonAvailable?: boolean; canCompareAnswers?: boolean;
   recoveryState?: string; canReply?: boolean; canEnd?: boolean; canRescore?: boolean; canRerun?: boolean; canShare?: boolean; rerunPreservesOutput?: boolean; persistenceError?: boolean;
-  origin: string; questionId: string | null; datasetVersion: string | null; comparisonGroupId?: string | null;
+  origin: string; batchId?: string | null; questionId: string | null; datasetVersion: string | null; comparisonGroupId?: string | null;
   startedAt?: string | null; finishedAt?: string | null;
 };
 
 export function isRunActive(data: UnifiedRunSnapshot): boolean {
-  if (["queued", "running", "scoring"].includes(data.status)) return true;
+  if (data.firstRetry?.status === "running" || ["queued", "running", "scoring"].includes(data.status)) return true;
   const run = data.run && typeof data.run === "object" ? data.run as Record<string, unknown> : null;
   const scoring = run?.scoring && typeof run.scoring === "object" ? run.scoring as Record<string, unknown> : null;
   return !!(scoring?.attemptId && !scoring.finishedAt && typeof scoring.expiresAt === "string" && Date.parse(scoring.expiresAt) > Date.now());

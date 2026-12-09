@@ -21,12 +21,23 @@ export function runTitle(question?: string | null) {
 
 type RunTiming = { startedAt?: string | null; finishedAt?: string | null };
 
+function formatDuration(seconds: number) {
+  if (seconds === 0) return "不到 1 秒";
+  const parts = [[Math.floor(seconds / 3600), "小时"], [Math.floor(seconds % 3600 / 60), "分"], [seconds % 60, "秒"]] as const;
+  return parts.filter(([value]) => value > 0).map(([value, unit]) => `${value} ${unit}`).join(" ");
+}
+
+export function formatRunElapsed(startedAt?: string | null, now = Date.now()) {
+  if (!startedAt) return null;
+  const started = Date.parse(startedAt);
+  if (!Number.isFinite(started)) return null;
+  const seconds = Math.floor(Math.max(0, now - started) / 1000);
+  return formatDuration(seconds);
+}
+
 export function formatRunTotalDuration(timing?: RunTiming | null) {
   if (!timing?.startedAt || !timing.finishedAt) return null;
   const elapsedMs = Date.parse(timing.finishedAt) - Date.parse(timing.startedAt);
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return null;
-  const seconds = Math.floor(elapsedMs / 1000);
-  if (seconds === 0) return "不到 1 秒";
-  const parts = [[Math.floor(seconds / 3600), "小时"], [Math.floor(seconds % 3600 / 60), "分"], [seconds % 60, "秒"]] as const;
-  return parts.filter(([value]) => value > 0).map(([value, unit]) => `${value} ${unit}`).join(" ");
+  return formatDuration(Math.floor(elapsedMs / 1000));
 }

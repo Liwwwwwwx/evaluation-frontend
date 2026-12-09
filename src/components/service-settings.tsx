@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-gate";
 import {
@@ -218,7 +219,7 @@ export function ServiceSettings() {
   const [importOpen, setImportOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const showMessage = useActionMessage();
 
   useEffect(() => {
     if (!user.canManageAccounts) return;
@@ -273,7 +274,6 @@ export function ServiceSettings() {
   function openEditor(service: Service, detail = false) {
     if (!settings) return;
     const draft = cloneService(service);
-    setNotice("");
     setError("");
     setEditorTab("basic");
     resetScenarioExpansion(draft);
@@ -290,7 +290,6 @@ export function ServiceSettings() {
       enabled: false,
       generation: emptyGeneration(),
     }, 0);
-    setNotice("");
     setError("");
     setEditorTab("basic");
     resetScenarioExpansion(draft);
@@ -391,9 +390,9 @@ export function ServiceSettings() {
       setError("当前抽屉中有未保存修改，请先关闭抽屉再重新读取。编辑草稿不会被自动覆盖。");
       return;
     }
-    setNotice("");
     setError("");
     setSettings(null);
+    showMessage("info", "正在重新读取…");
     setReload(value => value + 1);
   }
 
@@ -415,7 +414,6 @@ export function ServiceSettings() {
 
     setSaving(true);
     setError("");
-    setNotice("");
     try {
       const item = servicePayload(editor.service, editor.mode === "new" ? { create: true } : {});
       const next = await settingsRequest({
@@ -425,13 +423,14 @@ export function ServiceSettings() {
       });
       setSettings(next);
       setEditor(null);
-      setNotice("服务配置已保存。");
+      showMessage("success", "服务配置已保存。");
     } catch (reason) {
       if (reason instanceof SettingsRequestError && reason.code === "SERVICE_SETTINGS_CONFLICT") {
         await refreshLatestSettings();
-        setError("服务配置已被其他人更新。当前编辑草稿已保留，请关闭抽屉并重新打开后再继续修改。");
+        setError("当前编辑草稿已保留。请重新读取服务配置，再继续修改。");
+        showMessage("error", "保存失败，服务配置已被其他人更新。");
       } else {
-        setError(errorMessage(reason, "保存服务配置失败"));
+        showMessage("error", errorMessage(reason, "保存服务配置失败"));
       }
     } finally {
       setSaving(false);
@@ -450,14 +449,14 @@ export function ServiceSettings() {
       });
       setSettings(next);
       setDeleteTarget(null);
-      setNotice(`已删除「${deleteTarget.label}」。`);
+      showMessage("success", `已删除「${deleteTarget.label}」。`);
       setPage(current => Math.min(current, Math.max(1, Math.ceil(next.items.length / PAGE_SIZE))));
     } catch (reason) {
       if (reason instanceof SettingsRequestError && reason.code === "SERVICE_SETTINGS_CONFLICT") {
         setDeleteTarget(null);
         await refreshLatestSettings();
       }
-      setError(errorMessage(reason, "删除服务失败"));
+      showMessage("error", errorMessage(reason, "删除服务失败"));
     } finally {
       setDeleting(false);
     }
@@ -466,7 +465,6 @@ export function ServiceSettings() {
   async function toggleService(service: Service, close: () => void) {
     close();
     setError("");
-    setNotice("");
     try {
       if (!settings?.storageReady) throw new Error("服务配置存储暂未开放保存。");
       const next = await settingsRequest({
@@ -475,10 +473,10 @@ export function ServiceSettings() {
         body: JSON.stringify({ version: settings.version, items: [servicePayload({ ...service, enabled: !service.enabled })] }),
       });
       setSettings(next);
-      setNotice(`${service.label}已${!service.enabled ? "启用" : "暂停"}。`);
+      showMessage("success", `${service.label}已${!service.enabled ? "启用" : "暂停"}。`);
     } catch (reason) {
       if (reason instanceof SettingsRequestError && reason.code === "SERVICE_SETTINGS_CONFLICT") await refreshLatestSettings();
-      setError(errorMessage(reason, "更新服务状态失败"));
+      showMessage("error", errorMessage(reason, "更新服务状态失败"));
     }
   }
 
@@ -513,7 +511,6 @@ export function ServiceSettings() {
                 {error}
               </InlineAlert>
             )}
-            {notice && <p role="status">{notice}</p>}
             {settings && !settings.storageReady && (
               <InlineAlert tone="warning">服务配置暂未开放保存。当前显示后端已配置的服务。</InlineAlert>
             )}
@@ -643,7 +640,7 @@ export function ServiceSettings() {
           onRefresh={async () => { setSettings(await settingsRequest()); }}
           onImport={async (items, version) => {
             const next = await settingsRequest({ method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ version, items }) });
-            setSettings(next); setNotice(`已导入 ${items.length} 个服务配置。`); setError("");
+            setSettings(next); showMessage("success", `已导入 ${items.length} 个服务配置。`); setError("");
           }} />}
 
         <Dialog

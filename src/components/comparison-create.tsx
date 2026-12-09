@@ -4,7 +4,7 @@ import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-gate";
-import { Button, InlineAlert, ToastStack, useToasts } from "@/components/ui";
+import { Button, InlineAlert, useActionMessage } from "@/components/ui";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
 import { comparisonErrorMessage } from "@/lib/comparison-api";
 import { availableEvaluationServices, type EvaluationService } from "@/lib/evaluation-services";
@@ -64,7 +64,7 @@ export function ComparisonCreate() {
       setRestored(true);
     } catch { setError("无法读取待确认的对比请求，请检查浏览器会话存储。"); }
   }, [storageKey]);
-  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const showMessage = useActionMessage();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -105,8 +105,8 @@ export function ComparisonCreate() {
       const generated = data?.items?.[0]?.question;
       if (data?.generationMode !== "comparison" || !Array.isArray(data.serviceKeys) || data.serviceKeys.length !== 2 || data.serviceKeys[0] !== left || data.serviceKeys[1] !== right || typeof generated !== "string" || generated.trim().length < 8 || generated.trim().length > max) throw new Error("生成结果不符合当前服务或字数要求，请重试。");
       setQuestion(generated.trim()); setSource(null); setGenerated(true);
-      pushToast("success", "已生成对比题");
-    } catch (err) { pushToast("error", describeError(err, "无法读取题库，请重试。")); }
+      showMessage("success", "已生成对比题");
+    } catch (err) { showMessage("error", describeError(err, "无法读取题库，请重试。")); }
     finally { setRandomBusy(false); }
   }
 
@@ -211,7 +211,7 @@ export function ComparisonCreate() {
       {error && <InlineAlert tone="danger" className="eval-alert" action={<Button href="/runs" target="_blank" rel="noopener noreferrer" variant="secondary" size="sm">查看运行记录</Button>}>{error}</InlineAlert>}
       <p className="eval-hint">{loading ? "正在读取可用服务…" : submitting ? "正在创建对比运行，请勿重复提交。" : pending ? "点击发送按钮重试原请求。" : "每次对比保留题目、两份回答及评分状态。"}</p>
     </div>
-    <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
     <StandardsQuestionPicker key={`${left}:${right}`} open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={selectQuestion} comparison={{ left, right, max }} description="选择未绑定单一服务、无专属评分规则且符合字数上限的题目；请自行确认题目适合两个服务。" />
   </main>;
 }

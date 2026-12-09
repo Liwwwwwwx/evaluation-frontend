@@ -1,6 +1,8 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { useEffect, useRef, useState } from "react";
+import { AnswerWaiting } from "@/components/answer-waiting";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { describeError } from "@/lib/error-message";
 
@@ -183,6 +185,7 @@ function ModelScore({ name, state, running }: { name: string; state: ScoreState;
 }
 
 export function RunDetail({ runId }: { runId: string }) {
+  const showMessage = useActionMessage();
   const [data, setData] = useState<RunResult | null>(null);
   const [meta, setMeta] = useState<RunMeta | null>(null);
   const [loading, setLoading] = useState(true);
@@ -253,7 +256,7 @@ export function RunDetail({ runId }: { runId: string }) {
           ) : error && !data ? (
             <div className="chat-state">
               <p>{error}</p>
-              <button type="button" className="secondary-button" onClick={() => { setLoading(true); setError(""); setTick((value) => value + 1); }}>重试</button>
+              <button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新读取运行…"); setLoading(true); setError(""); setTick((value) => value + 1); }}>重试</button>
             </div>
           ) : data ? (
             <div className="run-layout">
@@ -273,7 +276,7 @@ export function RunDetail({ runId }: { runId: string }) {
                 </div>
               ) : (
                 <p className="run-answer empty">
-                  {data.status === "running" ? "服务正在生成回答，单题通常需要数分钟，页面会自动刷新。" : data.error || "本次运行没有返回回答。"}
+                  {data.status === "running" ? <AnswerWaiting /> : data.error || "本次运行没有返回回答。"}
                 </p>
               )}
             </section>

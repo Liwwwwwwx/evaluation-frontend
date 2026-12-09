@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { createRequestKey } from "@/lib/request-key";
 import { isMoeQuestion } from "@/lib/moe-question";
@@ -27,6 +28,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
   const [busy, setBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selected, setSelected] = useState<Question | null>(null);
+  const showMessage = useActionMessage();
   const [saved, setSaved] = useState<Saved[]>([]); const [currentId, setCurrentId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false); const [notice, setNotice] = useState("");
   const [storageBusy, setStorageBusy] = useState(false); const requestRef = useRef(0);
@@ -77,8 +79,8 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "生成失败，请稍后重试。");
       if (!Array.isArray(data.evaluationCriteria) || !Array.isArray(data.explicitRequirements) || !Array.isArray(data.missingInformation) || typeof data.verification?.message !== "string") throw new Error("返回结果格式异常，请稍后重试。");
-      setResult(data); setStep(2);
-    } catch (reason) { setError(describeError(reason, "生成失败，请稍后重试。")); }
+      setResult(data); setStep(2); showMessage("success", "测评标准已生成");
+    } catch (reason) { showMessage("error", describeError(reason, "生成失败，请稍后重试。")); }
     finally { setBusy(false); }
   }
   function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void generate(question); }
@@ -118,14 +120,14 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
       const response = await fetch('/api/evaluation/question-standards', { method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()}, body:JSON.stringify({questionId:selected.id,datasetVersion:selected.datasetVersion,question:selected.question,content:result,model:result.model}) });
       const data=await response.json(); if (!response.ok) throw new Error(data.error?.message || data.error || '保存失败');
       const item:Saved={id:data.id,state:'draft',question:selected.question,content:result,model:result.model || null,createdAt:new Date().toISOString()};
-      setSaved(current=>[item,...current]);setCurrentId(item.id);setEditing(false);setNotice('草稿已保存，确认后才会成为当前标准。');
-    } catch(reason) { setError(describeError(reason, "保存失败")); } finally { setStorageBusy(false); }
+      setSaved(current=>[item,...current]);setCurrentId(item.id);setEditing(false);showMessage("success", '草稿已保存，确认后才会成为当前标准。');
+    } catch(reason) { showMessage("error", describeError(reason, "保存失败")); } finally { setStorageBusy(false); }
   }
   async function confirm() {
     if (!currentId || storageBusy || editing) return;
     setStorageBusy(true);setError('');
-    try { const response=await fetch(`/api/evaluation/question-standards/${encodeURIComponent(currentId)}/confirm`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()},body:'{}'});const data=await response.json();if(!response.ok)throw new Error(data.error?.message || data.error || '确认失败');setSaved(current=>current.map(item=>({...item,state:item.id===currentId?'confirmed':item.state==='confirmed'?'superseded':item.state})));setNotice(selected && isMoeQuestion(selected) ? '评分细则已生效，下次专项测评将使用这份细则。' : '已确认该题标准，不会自动用于实际评分。'); }
-    catch(reason){setError(describeError(reason, "确认失败"));}finally{setStorageBusy(false);}
+    try { const response=await fetch(`/api/evaluation/question-standards/${encodeURIComponent(currentId)}/confirm`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':createRequestKey()},body:'{}'});const data=await response.json();if(!response.ok)throw new Error(data.error?.message || data.error || '确认失败');setSaved(current=>current.map(item=>({...item,state:item.id===currentId?'confirmed':item.state==='confirmed'?'superseded':item.state})));showMessage("success", selected && isMoeQuestion(selected) ? '评分细则已生效，下次专项测评将使用这份细则。' : '已确认该题标准，不会自动用于实际评分。'); }
+    catch(reason){showMessage("error", describeError(reason, "确认失败"));}finally{setStorageBusy(false);}
   }
   function exportMarkdown() {
     if (!result) return;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionMessage } from "@/components/ui/action-message";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -104,7 +105,7 @@ export function OpenTestDetail({ setId }: { setId: string }) {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [batch, setBatch] = useState<Batch | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const showMessage = useActionMessage();
   const [loading, setLoading] = useState(true);
   const [concurrency, setConcurrency] = useState("2");
   const [openCreate, setOpenCreate] = useState(false);
@@ -159,30 +160,30 @@ export function OpenTestDetail({ setId }: { setId: string }) {
   }
 
   async function startBatch() {
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     const storageKey = `evaluation-open-test-batch:${setId}`;
     try {
       const body = JSON.stringify({ serviceKey: "advanced_research", mode: "batch", concurrency: Number(concurrency) || 2 });
       const data = await postIdempotent<{ batchId: string; state: string }>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}/batches`, body, storageKey);
       setOpenCreate(false);
-      setNotice("已发起整批测评，可在测评批次中查看。");
+      showMessage("success", "已发起整批测评，可在测评批次中查看。");
       await loadSet();
       await loadBatch(data.batchId);
     } catch (reason) {
       const retry = readPending(storageKey) ? " 上次结果未确认，再次点击会沿用同一请求。" : "";
-      setError(`${describeError(reason, "发起批次失败")}${retry}`);
+      showMessage("error", `${describeError(reason, "发起批次失败")}${retry}`);
     } finally { setBusy(false); }
   }
 
   async function runOne(questionId: string) {
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     const storageKey = `evaluation-open-test-run:${setId}:${questionId}`;
     try {
       const data = await postIdempotent<{ runId: string }>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}/runs`, JSON.stringify({ questionId }), storageKey);
       router.push(`/runs/${encodeURIComponent(data.runId)}`);
     } catch (reason) {
       const retry = readPending(storageKey) ? " 上次结果未确认，再次点击会沿用同一请求。" : "";
-      setError(`${describeError(reason, "发起单题测评失败")}${retry}`);
+      showMessage("error", `${describeError(reason, "发起单题测评失败")}${retry}`);
       setBusy(false);
     }
   }
@@ -196,8 +197,9 @@ export function OpenTestDetail({ setId }: { setId: string }) {
         headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
         body: JSON.stringify({ questionId }),
       });
+      showMessage("success", "已提交本题重跑请求");
       await loadBatch(batch.id);
-    } catch (reason) { setError(describeError(reason, "重跑失败")); } finally { setBusy(false); }
+    } catch (reason) { showMessage("error", describeError(reason, "重跑失败")); } finally { setBusy(false); }
   }
 
   function openEdit(question: Question) {
@@ -213,9 +215,10 @@ export function OpenTestDetail({ setId }: { setId: string }) {
         headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
         body: JSON.stringify({ prompt: editPrompt, acceptance: editAcceptance, evidence: editEvidence }),
       });
+      showMessage("success", "验收要点已保存");
       setEditing(null);
       await loadSet();
-    } catch (reason) { setError(describeError(reason, "保存验收要点失败")); } finally { setBusy(false); }
+    } catch (reason) { showMessage("error", describeError(reason, "保存验收要点失败")); } finally { setBusy(false); }
   }
 
   async function toggleEnabled(question: Question, enabled: boolean) {
@@ -226,8 +229,9 @@ export function OpenTestDetail({ setId }: { setId: string }) {
         headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
         body: JSON.stringify({ enabled }),
       });
+      showMessage("success", enabled ? "题目已启用" : "题目已停用");
       setQuestions(current => current.map(item => item.id === question.id ? { ...item, enabled } : item));
-    } catch (reason) { setError(describeError(reason, "更新参与状态失败")); } finally { setBusy(false); }
+    } catch (reason) { showMessage("error", describeError(reason, "更新参与状态失败")); } finally { setBusy(false); }
   }
 
   if (loading && !set) return <section className={styles.page}><p className={styles.muted} role="status">正在读取测试集…</p></section>;
@@ -248,7 +252,6 @@ export function OpenTestDetail({ setId }: { setId: string }) {
       </div>
     </header>
     {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-    {notice && <p className={styles.notice} role="status">{notice}</p>}
 
     <section className={styles.section}>
       <div className={styles.sectionHead}><h2>题目</h2><span className={styles.meta}>验收要点和应有证据只发送给 AI 评委</span></div>

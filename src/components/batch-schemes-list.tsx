@@ -1,5 +1,6 @@
 "use client";
 
+import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useEffect, useState } from "react";
 import { Button, ConfirmDialog, Dialog, EmptyState, InlineAlert, Pagination } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
@@ -71,7 +72,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
   const nightlyItem = nightlyCard?.item || null;
 
   return <div className={styles.schemeManagement}>
-    {error && <InlineAlert tone="danger" action={<Button size="sm" onClick={() => setRetry(value => value + 1)}>重试</Button>}>{error}</InlineAlert>}
+    {error && <InlineAlert tone="danger" action={<RetryReadButton size="sm" onClick={() => setRetry(value => value + 1)}>重试</RetryReadButton>}>{error}</InlineAlert>}
     {!catalog && !error && <EmptyState state="loading" title="正在读取批次配置…" />}
     {catalog && <>
       <div className={styles.schemeStatusBar}>

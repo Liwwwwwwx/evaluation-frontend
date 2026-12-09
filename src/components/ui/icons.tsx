@@ -44,7 +44,7 @@ const runActionSymbols = {
   retry: <><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 4v5h-5" /></>,
   rerun: <path d="m7 4 13 8-13 8Z" />,
   share: <><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="m8.2 10.7 7.6-4.4m-7.6 7 7.6 4.4" /></>,
-  copy: <><rect x="9" y="9" width="11" height="12" rx="2" /><path d="M15 6V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></>,
+  copy: <><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M15 6V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></>,
   edit: <><path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12Z" /></>,
   delete: <><path d="M4 7h16M9 7V5h6v2M6.5 7l.9 13h9.2l.9-13M10.5 11v5.5m3-5.5v5.5" /></>,
   disable: <><circle cx="12" cy="12" r="9" /><path d="m6 6 12 12" /></>,
