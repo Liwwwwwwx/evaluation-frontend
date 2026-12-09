@@ -811,6 +811,42 @@
   font-weight: 600;
 }
 
+/* Scope switch */
+.scopeSwitch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-subtle);
+}
+
+.scopeSwitch button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.scopeSwitch button:hover { color: var(--color-fg); }
+
+.scopeSwitch button[aria-pressed="true"] {
+  background: var(--color-bg-selected);
+  color: var(--color-fg);
+}
+
+@media (pointer: coarse) {
+  .scopeSwitch button { min-height: 32px; }
+}
+
 /* Dialog */
 .dialog {
   width: min(640px, calc(100% - 32px));

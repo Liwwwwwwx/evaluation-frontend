@@ -48,6 +48,8 @@ type Props = {
   runId: string;
   run: unknown;
   filesHost: HTMLElement | null;
+  workspaceHost?: HTMLElement | null;
+  onFilesChange?: (count: number) => void;
   conversationRef: RefObject<HTMLDivElement | null>;
   children: (firstRetryButton: ReactNode) => ReactNode;
   canRetryFirst?: boolean;
@@ -66,7 +68,7 @@ type Props = {
   productChat?: boolean;
 };
 
-export function RunConversation({ run, filesHost, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, canStopGeneration, productChat, canRetryFirst, retryingFirst, onFirstRetry }: Props) {
+export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, canStopGeneration, productChat, canRetryFirst, retryingFirst, onFirstRetry }: Props) {
   const url = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}/turns`;
   const inputId = useId();
   const { message } = App.useApp();
@@ -289,7 +291,7 @@ export function RunConversation({ run, filesHost, runId, conversationRef, childr
     <RetryReadButton type="button" size="sm" onClick={() => setRefresh(value => value + 1)}>重试读取</RetryReadButton>
   </div>;
 
-  return <ResultArtifacts run={run} runId={runId} turns={available && turns ? turns : []} headerHost={filesHost}>
+  return <ResultArtifacts run={run} runId={runId} turns={available && turns ? turns : []} headerHost={filesHost} workspaceHost={workspaceHost} onFilesChange={onFilesChange}>
     <div className={styles.conversation} data-product-chat={productChat || undefined}>
       <ConversationNavigation history={conversationRef} entries={[
         { id: "first", question, answer },

@@ -6,6 +6,8 @@ import { useActionMessage } from "@/components/ui/action-message";
 import { describeError } from "@/lib/error-message";
 import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import Markdown from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
 import { RunActionIcon } from "@/components/ui/icons";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { ArtifactLinkContext, ArtifactPreviewContext, artifactStorageIdentity } from "@/components/artifact-link-context";
@@ -18,6 +20,22 @@ import styles from "./result-artifact-list.module.css";
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
 const TEXT_EXTENSIONS = ["md", "markdown", "txt", "log", "json", "jsonl", "csv", "tsv", "cif", "py", "js", "jsx", "ts", "tsx", "html", "htm", "css", "scss", "xml", "yaml", "yml", "sh", "sql", "toml", "ini", "c", "cpp", "h", "hpp", "m", "r", "jl", "f90", "lean"];
 const DOWNLOAD_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, ...TEXT_EXTENSIONS, "pdf", "glb", "gltf", "stl", "zip", "npz", "docx", "xlsx", "ipynb"]);
+
+const CODE_LANGUAGES: Record<string, string> = {
+  py: "python", js: "javascript", jsx: "javascript", ts: "typescript", tsx: "typescript",
+  sh: "bash", bash: "bash", sql: "sql", yaml: "yaml", yml: "yaml", toml: "ini",
+  json: "json", jsonl: "json", css: "css", scss: "scss", xml: "xml",
+  c: "c", cpp: "cpp", h: "c", hpp: "cpp", m: "objectivec", r: "r", jl: "julia",
+  f90: "fortran", lean: "lean",
+};
+
+function HighlightedCodePreview({ code, language }: { code: string; language: string }) {
+  const longestRun = Math.max(0, ...(code.match(/`+/g) ?? []).map(run => run.length));
+  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  return <div className="run-answer result-preview-code">
+    <Markdown rehypePlugins={[rehypeHighlight]}>{`${fence}${language}\n${code}\n${fence}`}</Markdown>
+  </div>;
+}
 
 function ModelPreview({ src, title }: { src: string; title: string }) {
   const showMessage = useActionMessage();
@@ -88,6 +106,8 @@ function FilePreview({ src, extension, title, readOnlyShare = false }: { src: st
     return <div className="result-preview-table">{table.truncated && <p className="run-score-note">仅展示前 500 行、100 列，请下载查看完整文件。</p>}<div className="result-preview-table-scroll"><table><tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => i === 0 ? <th key={j}>{cell}</th> : <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div></div>;
   }
   if (extension === "json" || mediaType === "application/json") { try { value = JSON.stringify(JSON.parse(value), null, 2); } catch { /* 保留原始文本。 */ } }
+  const codeLanguage = CODE_LANGUAGES[extension];
+  if (codeLanguage) return <HighlightedCodePreview code={value} language={codeLanguage} />;
   return <pre className="result-preview-text">{value}</pre>;
 }
 
@@ -148,6 +168,27 @@ function sharedFileEntries(values: SharedArtifact[], prefix: string): ReturnType
 type Group = { round: number; files: ReturnType<typeof fileEntries> };
 const FilesContext = createContext<{ groups: Group[]; preview: (src: string) => void } | null>(null);
 
+function ArtifactWorkspace({ groups, onPreview }: { groups: Group[]; onPreview: (src: string) => void }) {
+  return <div className="run-workspace-file-groups">
+    {groups.map(group => <section key={group.round} className="run-workspace-file-group" aria-label={group.round ? `第 ${group.round} 轮` : "本次测评"}>
+      <h3>{group.round ? `第 ${group.round} 轮` : "本次测评"}<span>{group.files.length}</span></h3>
+      <ul className="run-workspace-file-list">
+        {group.files.map(item => <li key={item.src}>
+          <button type="button" className="run-workspace-file" aria-haspopup="dialog" onClick={() => onPreview(item.src)}>
+            <span className="run-workspace-file-ext">{item.extension.toUpperCase() || "FILE"}</span>
+            <span className="run-workspace-file-copy">
+              <strong title={item.title}>{item.title}</strong>
+              <small>{[item.extension.toUpperCase() || "文件", item.size].filter(Boolean).join(" · ")}</small>
+            </span>
+            <span className="run-workspace-file-open" aria-hidden="true">›</span>
+          </button>
+        </li>)}
+      </ul>
+    </section>)}
+    {!groups.length && <p className="run-score-note">没有可查看的生成文件。</p>}
+  </div>;
+}
+
 export function TurnFilesList({ round }: { round: number }) {
   const context = useContext(FilesContext);
   const group = context?.groups.find(item => item.round === round);
@@ -171,8 +212,9 @@ export function TurnFilesList({ round }: { round: number }) {
   </ul>;
 }
 
-export function ResultArtifacts({ run, runId, turns, headerHost, children, share }: {
-  run?: unknown; runId?: string; turns: { artifacts?: unknown }[]; headerHost: HTMLElement | null; children: ReactNode;
+export function ResultArtifacts({ run, runId, turns, headerHost, workspaceHost, onFilesChange, children, share }: {
+  run?: unknown; runId?: string; turns: { artifacts?: unknown }[]; headerHost: HTMLElement | null;
+  workspaceHost?: HTMLElement | null; onFilesChange?: (count: number) => void; children: ReactNode;
   share?: { id: string; artifacts: SharedArtifact[]; turns: { id: string; artifacts: SharedArtifact[] }[] };
 }) {
   const native = record(run);
@@ -187,6 +229,7 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children, share
     ...turns.map((turn, i) => ({ round: i + 2, files: fileEntries(turn.artifacts, `${base}/turns/${i + 2}`) })),
   ]).filter(group => group.files.length);
   const valid = groups.flatMap(group => group.files);
+  useEffect(() => { onFilesChange?.(valid.length); }, [valid.length, onFilesChange]);
   const artifactLinks = new Map<string, string>();
   for (const file of valid) {
     if (file.storageIdentity && !artifactLinks.has(file.storageIdentity)) artifactLinks.set(file.storageIdentity, file.src);
@@ -206,6 +249,7 @@ export function ResultArtifacts({ run, runId, turns, headerHost, children, share
     <FilesContext.Provider value={{ groups, preview: setActiveSrc }}>
     <ArtifactLinkContext.Provider value={artifactLinks.size ? artifactLinks : null}>{children}</ArtifactLinkContext.Provider>
     {headerHost && valid.length > 0 && createPortal(headerButton, headerHost)}
+    {workspaceHost && createPortal(<ArtifactWorkspace groups={groups} onPreview={setActiveSrc} />, workspaceHost)}
     {valid.length > 0 && <Dialog open={drawerOpen} onClose={() => setDrawerOpen(false)} title={`生成文件 · ${valid.length}`}
       className="run-artifacts-dialog" contentClassName="run-artifacts-shell">
       {drawerOpen && <div className="run-file-groups">

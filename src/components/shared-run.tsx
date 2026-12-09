@@ -7,7 +7,7 @@ import { ConversationAnswer } from "@/components/conversation-answer";
 import { ResultArtifacts, TurnFilesList, type SharedArtifact } from "@/components/result-artifacts";
 import { ScoreSummary, type ScoreSummaryValue } from "@/components/score-summary";
 import { UnifiedScores } from "@/components/unified-scores";
-import { Button, EmptyState } from "@/components/ui";
+import { Button, EmptyState, ScopeSwitch, Tabs, tabButtonId, tabPanelId } from "@/components/ui";
 import { serviceLabel } from "@/lib/batch-types";
 import { evaluationMode, evaluationServiceCatalog, historicalServiceLabels } from "@/lib/evaluation-services";
 import { formatRunTotalDuration, runStatusLabel } from "@/lib/run-status";
@@ -23,6 +23,7 @@ type Result = {
   details?: SharedDetails;
   turns?: { id: string; question: string; answer: string; narration?: string; status: string; artifacts: SharedArtifact[]; details?: SharedDetails }[];
   scoreDetails?: { scores: unknown; scoring: unknown };
+  conversation?: { scores: unknown; scoring?: unknown };
 };
 type View = { state: "loading" | "invalid" | "forbidden" | "login" | "error" } | { state: "ready"; result: Result };
 const time = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short", hour12: false });
@@ -35,6 +36,15 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
   const turns = Array.isArray(result.turns) ? result.turns : [];
   const duration = formatRunTotalDuration(result);
   const hasDetails = Boolean(result.details && Array.isArray(result.details.displayEvents) && result.details.displayEvents.length);
+  const [scoreTab, setScoreTab] = useState<"first" | "conversation">("first");
+  const [panelView, setPanelView] = useState<"score" | "files">("score");
+  const [fileCount, setFileCount] = useState(0);
+  const [workspaceHost, setWorkspaceHost] = useState<HTMLDivElement | null>(null);
+  const scoreTabsAvailable = turns.length > 0 || Boolean(result.conversation);
+  const activeScoreTab = scoreTabsAvailable && scoreTab === "conversation" ? "conversation" : "first";
+  const workspaceTabs = [{ value: "score", label: "评分" },
+    ...(fileCount > 0 ? [{ value: "files", label: <>文件 <span className="run-workspace-count">{fileCount}</span></> }] : [])];
+  const activePanelView = panelView === "files" && fileCount > 0 ? "files" : "score";
   return <main className={`chat-view ${styles.page}`}>
     <header className={`chat-top ${styles.header}`}>
       <h1>评测分享</h1>
@@ -42,7 +52,7 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
     </header>
     <div className={`run-layout ${styles.content}`}>
       <div className={`run-chat ${styles.conversation}`} tabIndex={0} aria-label="对话内容">
-        <ResultArtifacts share={{ id: shareId, artifacts, turns }} turns={[]} headerHost={null}>
+        <ResultArtifacts share={{ id: shareId, artifacts, turns }} turns={[]} headerHost={null} workspaceHost={workspaceHost} onFilesChange={setFileCount}>
           <div className="run-question-wrap"><p className="run-question">{result.question}</p></div>
           <section className="run-answer-block" aria-label="首轮回答">
             <div className="run-answer-head"><strong>{service}</strong>{!productChat && <span>回答</span>}</div>
@@ -71,14 +81,38 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
           </section>)}
         </ResultArtifacts>
       </div>
-      <aside className={`run-panel ${styles.scores}`} tabIndex={0} aria-label="评分">
-        <div className="run-panel-head"><h2>{turns.length ? "首轮评分" : "评分"}</h2></div>
-        {duration && <p className="run-score-note">总耗时 {duration}</p>}
-        {result.scoreDetails
-          ? <UnifiedScores scores={result.scoreDetails.scores} run={{ scoring: result.scoreDetails.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
-          : result.status === "error" && !Object.keys(result.scores || {}).length
-            ? <p className="run-score-note">本轮执行失败，未生成评分。</p>
-            : <ScoreSummary scores={result.scores} />}
+      <aside className={`run-workspace ${styles.scores}`} tabIndex={0} aria-label="运行工作栏">
+        <div className="run-workspace-head">
+          <Tabs items={workspaceTabs} value={activePanelView} onChange={(value) => setPanelView(value === "files" ? "files" : "score")}
+            ariaLabel="侧栏模块" idBase="share-workspace" variant="underline" bordered={false} className="run-workspace-tabs" />
+        </div>
+        <div className="run-workspace-body" role="tabpanel" id={tabPanelId("share-workspace", "score")}
+          aria-labelledby={tabButtonId("share-workspace", "score")} hidden={activePanelView !== "score"}>
+          <div className="run-workspace-score">
+            {scoreTabsAvailable && <div className="run-workspace-scope">
+              <span>评分范围</span>
+              <ScopeSwitch items={[{ value: "first", label: "首轮" }, { value: "conversation", label: "多轮" }]}
+                value={activeScoreTab} onChange={(value) => setScoreTab(value === "conversation" ? "conversation" : "first")}
+                ariaLabel="评分范围" />
+            </div>}
+            {duration && <p className="run-score-note">总耗时 {duration}</p>}
+            <div hidden={scoreTabsAvailable && activeScoreTab !== "first"}>
+              {result.scoreDetails
+                ? <UnifiedScores scores={result.scoreDetails.scores} run={{ scoring: result.scoreDetails.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
+                : result.status === "error" && !Object.keys(result.scores || {}).length
+                  ? <p className="run-score-note">本轮执行失败，未生成评分。</p>
+                  : <ScoreSummary scores={result.scores} />}
+            </div>
+            {scoreTabsAvailable && <div hidden={activeScoreTab !== "conversation"}>
+              <p className="run-score-note">按整段多轮对话评分，沿用首轮评判标准。</p>
+              {result.conversation
+                ? <UnifiedScores scores={result.conversation.scores} run={{ scoring: result.conversation.scoring || result.scoreDetails?.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
+                : <p className="run-score-note">还没有多轮评分。</p>}
+            </div>}
+          </div>
+        </div>
+        <div ref={setWorkspaceHost} className="run-workspace-files" role="tabpanel" id={tabPanelId("share-workspace", "files")}
+          aria-labelledby={tabButtonId("share-workspace", "files")} hidden={activePanelView !== "files"} />
       </aside>
     </div>
   </main>;

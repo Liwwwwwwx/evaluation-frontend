@@ -1,21 +1,22 @@
 ul.list[role="list"] {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(244px, calc((100% - 8px) / 2))), 1fr));
-  gap: 8px;
-  margin: 12px 0 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 6px;
+  margin: 10px 0 6px;
   padding: 0;
   list-style: none;
 }
 
 .list > .item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   min-width: 0;
+  width: 100%;
   margin: 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--color-bg-subtle);
+  overflow: hidden;
 }
 
 .item:is(:hover, :focus-within) {
@@ -23,14 +24,14 @@ ul.list[role="list"] {
 }
 
 .preview {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 0 8px 10px;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 4px 0 8px;
   border: 0;
-  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-fg);
   font: inherit;
@@ -41,40 +42,45 @@ ul.list[role="list"] {
 .icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-surface);
+  flex: none;
+  width: 15px;
+  height: 15px;
   color: var(--color-fg-muted);
 }
 
 .label {
-  display: grid;
+  display: flex;
+  align-items: baseline;
+  flex: 1 1 auto;
+  gap: 6px;
   min-width: 0;
-  gap: 2px;
-  font-size: 13px;
-  line-height: 17px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .label strong {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  font-weight: 600;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .label small {
+  flex: none;
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .item > .download {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-inline: 4px;
-  border-radius: var(--radius-sm);
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-inline-end: 1px;
+  border-radius: var(--radius-xs);
   color: var(--color-fg-muted);
   text-decoration: none;
 }
@@ -85,11 +91,10 @@ ul.list[role="list"] {
 }
 
 .icon svg, .download svg {
-  width: 16px;
-  height: 16px;
+  width: 13px;
+  height: 13px;
 }
 
 [data-product-chat] ul.list[role="list"] {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
-  margin-block: 12px 4px;
+  margin-block: 10px 4px;
 }
