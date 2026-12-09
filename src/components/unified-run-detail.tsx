@@ -135,6 +135,8 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const stateLabel = stoppedFirstTurn ? "首轮已停止" : runStatusLabel(run.status, run.recoveryState);
   const duration = ended ? formatRunTotalDuration(run) : null;
   const elapsed = elapsedActive ? formatRunElapsed(run.startedAt, now) : null;
+  const answerStreaming = !uncertain && (run.status === "queued" || run.executionStatus === "running" || (!run.executionStatus && run.status === "running"));
+  const processTiming = answerStreaming ? elapsed : duration;
   const elapsedLabel = run.status === "queued" ? "已等待" : run.status === "scoring" ? "已耗时" : "已运行";
   const serviceName = run.serviceLabel || names[run.serviceKey] || run.serviceKey;
   const copyAnswer = !cleared && <RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.run, following)} />;
@@ -192,7 +194,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
               <TurnFilesList round={1} />
               {productChat && <div className="product-message-actions">{copyAnswer}{firstRetryButton}</div>}
             </>}
-            content={run.answer} run={run.run} streaming={!uncertain && (run.status === "queued" || run.executionStatus === "running" || (!run.executionStatus && run.status === "running"))} uncertain={uncertain} /></div>}
+            content={run.answer} run={run.run} streaming={answerStreaming} uncertain={uncertain} processTiming={processTiming} /></div>}
           <RunServiceDetails run={run.run} runId={run.runId} error={run.error} canReply={run.canReply} snapshotOnly={run.recoveryState === "snapshot_only"} onRefresh={() => setRetry(value => value + 1)} />
           {run.firstRetry?.status === "running" && run.firstRetry.pendingReview && <section className="run-service-section">
             <h3>{String(run.firstRetry.pendingReview.title || "请确认产品任务条件")}</h3>

@@ -104,25 +104,30 @@ export function InlineProcess({ steps, uncertain = false, live = true, inline = 
   </section>;
 }
 
-export function TeamOutputBlock({ event, live, uncertain = false }: { event: Event; live: boolean; uncertain?: boolean }) {
-  const [expanded, setExpanded] = useState(true);
+export function TeamOutputBlock({ event, live, uncertain = false, plain = false, readOnlyShare = false }: { event: Event; live: boolean; uncertain?: boolean; plain?: boolean; readOnlyShare?: boolean }) {
   const ended = event.phase === "end" || event.phase === "exit";
   const status = text(event.status) || (ended ? "success" : "running");
   const settled = status === "running" && !live;
   const streaming = status === "running" && live;
+  const [expanded, setExpanded] = useState(true);
+  useEffect(() => { if (streaming) setExpanded(true); }, [streaming]);
   const team = event.team && typeof event.team === "object" ? event.team as Event : {};
+  const teamName = (text(team.name) || "未命名团队").replace(/\(/g, "（").replace(/\)/g, "）");
   const body = ended && typeof event.content === "string" ? event.content : text(event.delta);
   const elapsed = typeof event.elapsed_s === "number" && Number.isFinite(event.elapsed_s) ? ` · ${Math.round(event.elapsed_s)} 秒` : "";
   const callSeq = typeof event.call_seq === "number" && event.call_seq > 1 ? ` · 第 ${event.call_seq} 次` : "";
   const label = settled ? (uncertain ? "状态待确认" : "已结束") : status === "running" ? "生成中" : statusNames[status] || "状态未知";
-  return <section className={`conversation-output${streaming ? " is-live" : ""}`} aria-label="团队输出">
+  return <section className={`conversation-output${streaming ? " is-live" : ""}${plain ? " is-plain" : ""}`} aria-label="团队输出">
     <button type="button" data-disclosure-trigger="" className="conversation-output-head" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-      <span className="conversation-output-source">团队输出 · {text(team.name) || "未命名团队"}{callSeq}</span>
+      <span className="conversation-output-source">
+        {plain ? <><span className="conversation-output-badge">团队输出</span><span className="conversation-output-team">{teamName}{callSeq}</span></> : <>团队输出 · {teamName}{callSeq}</>}
+      </span>
       <span className="conversation-output-status" data-status={settled ? "settled" : status}>{streaming && <span className="conversation-output-dot" aria-hidden="true" />}{label}</span>
       {elapsed && <span className="conversation-output-elapsed">{elapsed}</span>}
+      {plain && <span className={`conversation-output-chevron${expanded ? " is-open" : ""}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>}
     </button>
     {body && <div className="conversation-output-body" hidden={!expanded}>
-      {event.fence_risk === true ? <pre>{body}</pre> : <AnswerMarkdown content={body} streaming={streaming} breaks />}
+      {event.fence_risk === true ? <pre>{body}</pre> : <AnswerMarkdown content={body} streaming={streaming} breaks readOnlyShare={readOnlyShare} />}
     </div>}
   </section>;
 }
