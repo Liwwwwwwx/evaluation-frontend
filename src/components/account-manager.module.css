@@ -59,6 +59,21 @@
 }
 
 .usageFilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+.usageTable { min-width: 860px; table-layout: fixed; }
+.usageTable td { height: 56px; }
+.usageTable th, .usageTable td { padding-left: 8px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usageTable th:nth-child(1) { width: 20.5%; }
+.usageTable th:nth-child(2) { width: 8%; }
+.usageTable th:nth-child(3) { width: 8%; }
+.usageTable th:nth-child(4) { width: 12.5%; }
+.usageTable th:nth-child(5) { width: 11.5%; }
+.usageTable th:nth-child(6) { width: 17.5%; }
+.usageTable th:nth-child(7) { width: 22%; }
+.usageTable th:first-child, .usageTable td:first-child { padding-left: 0; }
+.usageTable th:last-child, .usageTable td:last-child { position: static; padding-right: 0; background: transparent; box-shadow: none; }
+.usageActorCell, .usageNameCell { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.usageActorCell > :global(button), .usageNameCell strong { flex: none; }
+.usageSub { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; white-space: nowrap; }
 .usageTable th:nth-child(n + 2), .usageTable td:nth-child(n + 2) {
   text-align: right;
   font-variant-numeric: tabular-nums;

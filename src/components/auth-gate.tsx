@@ -22,7 +22,8 @@ function checkSession() {
       if (!response.ok) throw new Error("session unavailable");
       const data = await response.json();
       if (!data.ok || !data.user) throw new Error("invalid session response");
-      return { status: response.status, user: data.user as User };
+      const user: User = data.user;
+      return { status: response.status, user: { ...user, canManageAccounts: user.username === "admin" && user.canManageAccounts === true } };
     });
     sessionCheck = pending;
     void pending.then(() => { if (sessionCheck === pending) sessionCheck = null; }, () => { if (sessionCheck === pending) sessionCheck = null; });

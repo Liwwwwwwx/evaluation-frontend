@@ -10,7 +10,7 @@ const stub = code => `data:text/javascript;base64,${Buffer.from(code).toString('
 const react = import.meta.resolve('react');
 const link = stub(`import React from ${JSON.stringify(react)}; export default function Link({children,...props}) { return React.createElement('a',props,children); }`);
 const navigation = stub('export function usePathname() { return "/runs"; }');
-const components = stub('export function Logo() { return null; } export function AccountMenu() { return null; } export function Button() { return null; } export function Dialog() { return null; } export function InlineAlert() { return null; } export function Input() { return null; }');
+const components = stub('export function Logo() { return null; } export function AccountMenu() { return null; } export function WorkspaceManagementNav() { return null; } export function Button() { return null; } export function Dialog() { return null; } export function InlineAlert() { return null; } export function Input() { return null; }');
 function source(path) {
   if (cache.has(path)) return cache.get(path);
   const file = new URL(path, import.meta.url);
@@ -18,7 +18,7 @@ function source(path) {
   const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
     if (specifier === 'next/link') return `from "${link}"`;
     if (specifier === 'next/navigation') return `from "${navigation}"`;
-    if (['@/components/logo', '@/components/workspace', '@/components/ui'].includes(specifier)) return `from "${components}"`;
+    if (['@/components/logo', '@/components/workspace', './workspace-management', '@/components/ui'].includes(specifier)) return `from "${components}"`;
     if (specifier.startsWith('@/')) return `from "${source('../src/' + specifier.slice(2) + '.ts')}"`;
     return `from "${import.meta.resolve(specifier)}"`;
   });

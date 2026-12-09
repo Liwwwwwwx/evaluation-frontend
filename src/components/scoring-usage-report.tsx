@@ -76,11 +76,18 @@ export function ScoringUsageReport() {
         : <><div className={styles.tableWrap}><table className={styles.table + " " + styles.usageTable}>
           <thead><tr><th>{actor ? "测评 / 运行 ID" : "账号"}</th><th>{actor ? "最近评分时间" : "涉及测评"}</th><th>调用次数</th><th>输入 token</th><th>输出 token</th><th>合计 token</th><th>预估费用（元）</th></tr></thead>
           <tbody>{data.items.map(row => <tr key={"actor" in row ? row.actor : row.evaluationId}>
-            {"actor" in row ? <><td><Button size="sm" onClick={() => select(row)}>{actorName(row)}</Button>{row.username && row.username !== actorName(row) && <div className={styles.muted}>{row.username}</div>}</td><td>{row.evaluations}</td></>
-              : <><td><strong>{row.direct ? "直接评分" : serviceNames[row.serviceKey || ""] || historicalServiceLabels[row.serviceKey || ""] || "测评运行"}</strong><div className={styles.muted}>{row.evaluationId}</div>{row.batchId && <div className={styles.muted}>批次 {row.batchId}</div>}{row.rescored && <div className={styles.muted}>含重评 · 共 {row.rounds} 轮</div>}</td>
+            {"actor" in row ? <><td title={[actorName(row), row.username].filter(Boolean).join(" · ")}><div className={styles.usageActorCell}><Button size="sm" onClick={() => select(row)}>{actorName(row)}</Button>{row.username && row.username !== actorName(row) && <span className={styles.usageSub}>{row.username}</span>}</div></td><td>{row.evaluations}</td></>
+              : <><td title={[row.direct ? "直接评分" : serviceNames[row.serviceKey || ""] || historicalServiceLabels[row.serviceKey || ""] || "测评运行", row.evaluationId, row.batchId && `批次 ${row.batchId}`, row.rescored && `含重评 · 共 ${row.rounds} 轮`].filter(Boolean).join(" · ")}>
+                <div className={styles.usageNameCell}>
+                  <strong>{row.direct ? "直接评分" : serviceNames[row.serviceKey || ""] || historicalServiceLabels[row.serviceKey || ""] || "测评运行"}</strong>
+                  <span className={styles.usageSub}>· {row.evaluationId}</span>
+                  {row.batchId && <span className={styles.usageSub}>· 批次 {row.batchId}</span>}
+                  {row.rescored && <span className={styles.usageSub}>· 重评 {row.rounds} 轮</span>}
+                </div>
+              </td>
                 <td>{dateFormat.format(new Date(row.lastUsed)).replace(/\//g, "-")}</td></>}
             <td>{row.calls}</td><td>{row.inputTokens?.toLocaleString("zh-CN") ?? "待确认"}</td><td>{row.outputTokens?.toLocaleString("zh-CN") ?? "待确认"}</td>
-            <td>{formatScoringTokens(row)}</td><td>{formatScoringCost(row)}{row.missingCost > 0 && <div className={styles.muted}>{row.missingCost} 笔待确认</div>}</td>
+            <td>{formatScoringTokens(row)}</td><td title={formatScoringCost(row) + (row.missingCost > 0 ? ` · ${row.missingCost} 笔待确认` : "")}>{formatScoringCost(row)}{row.missingCost > 0 && <span className={styles.usageSub}> · {row.missingCost} 笔待确认</span>}</td>
           </tr>)}</tbody>
         </table></div><Pagination page={page} pages={Math.ceil(data.total / data.pageSize)} total={data.total} pageSize={data.pageSize} onPageChange={setPage} /></>}
     </section>

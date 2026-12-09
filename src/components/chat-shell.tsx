@@ -1,9 +1,12 @@
 "use client";
 
+import { registerMessageDialog } from "@/components/ui/message-container";
+import { useActionMessage } from "@/components/ui/action-message";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/logo";
+import { WorkspaceManagementNav } from "./workspace-management";
 import { AccountMenu } from "@/components/workspace";
 import { Button, Dialog, InlineAlert, Input } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
@@ -60,6 +63,7 @@ function sectionTitle(pathname: string) {
   if (pathname.startsWith("/question-bank")) return "题库";
   if (pathname.startsWith("/open-tests")) return "开放式测试";
   if (pathname === "/scoring-usage") return "评分用量";
+  if (pathname === "/service-profile") return "服务画像";
   if (pathname === "/accounts") return "用户管理";
   if (pathname === "/service-settings") return "测评服务";
   if (pathname === "/email-settings") return "邮件配置";
@@ -189,6 +193,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
   const [historyTitle, setHistoryTitle] = useState("");
   const [historyAction, setHistoryAction] = useState<"edit" | "remove">("edit");
   const [historyBusy, setHistoryBusy] = useState(false);
+  const showMessage = useActionMessage();
   const [historyActionError, setHistoryActionError] = useState("");
   const historyRequest = useRef(0);
   const historySequence = useRef(0);
@@ -233,6 +238,13 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
   }, [pathname, preview]);
   useEffect(() => { historyItems.current = items; }, [items]);
 
+  const releaseDrawerMessages = useRef<(() => void) | null>(null);
+  useEffect(() => () => releaseDrawerMessages.current?.(), []);
+  function openDrawer() {
+    if (!drawer.current || drawer.current.open) return;
+    drawer.current.showModal();
+    releaseDrawerMessages.current = registerMessageDialog(drawer.current);
+  }
   const closeDrawer = () => drawer.current?.close();
   function manage(item: HistoryItem) { setManagedItem(item); setHistoryTitle((item.title || item.question).slice(0, 100)); setHistoryAction("edit"); setHistoryActionError(""); }
   async function updateHistory() {
@@ -246,9 +258,10 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
       if (!response.ok) throw new Error(typeof value.error === "string" ? value.error : value.error?.message || "操作失败，请稍后重试。");
       historyRequest.current++;
       setItems(current => historyAction === "remove" ? current.filter(item => item.id !== managedItem.id) : current.map(item => item.id === managedItem.id ? { ...item, title } : item));
+      showMessage("success", historyAction === "edit" ? "对话名称已保存" : "已从侧栏移除对话");
       setManagedItem(null);
       window.dispatchEvent(new Event("evaluation-unified-change"));
-    } catch (error) { setHistoryActionError(describeError(error, "操作失败，请稍后重试。")); }
+    } catch (error) { showMessage("error", describeError(error, "操作失败，请稍后重试。")); }
     finally { setHistoryBusy(false); }
   }
 
@@ -279,7 +292,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
         />
       </aside>
 
-      <dialog className="chat-drawer" ref={drawer} aria-label="运行历史" onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
+      <dialog className="chat-drawer" ref={drawer} onClose={() => { releaseDrawerMessages.current?.(); releaseDrawerMessages.current = null; }} aria-label="运行历史" onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
         <button type="button" className="chat-drawer-close icon-button" aria-label="关闭运行历史" onClick={closeDrawer}><Icon name="close" /></button>
         <div className="chat-sidebar">
           <SidebarBody items={items} error={historyError} activeId={activeId} onNavigate={closeDrawer} onManage={manage} canManage={canManageHistory} storageReady={historyReady} preview={preview} />
@@ -293,11 +306,12 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
 
       <div className="chat-main">
         <div className="chat-mobilebar">
-          <button type="button" className="icon-button" aria-label="打开运行历史" onClick={() => drawer.current?.showModal()}>
+          <button type="button" className="icon-button" aria-label="打开运行历史" onClick={openDrawer}>
             <Icon name="menu" />
           </button>
           <span>{title}</span>
         </div>
+        {!preview && <WorkspaceManagementNav pathname={pathname} />}
         {children}
       </div>
     </div>
