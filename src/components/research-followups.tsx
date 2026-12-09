@@ -66,9 +66,10 @@ type Props = {
   firstGenerating: boolean;
   canStopGeneration?: boolean;
   productChat?: boolean;
+  onActivityChange?: (active: boolean) => void;
 };
 
-export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, canStopGeneration, productChat, canRetryFirst, retryingFirst, onFirstRetry }: Props) {
+export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, onActivityChange, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, canStopGeneration, productChat, canRetryFirst, retryingFirst, onFirstRetry }: Props) {
   const url = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}/turns`;
   const inputId = useId();
   const { message } = App.useApp();
@@ -90,6 +91,8 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
   const [stopRequestedFor, setStopRequestedFor] = useState("");
   const runningAny = Boolean(turns?.some(turn => turn.status === "running"));
   const generatingTurn = (firstGenerating || retryingFirst) ? "first" : turns?.find(turn => turn.status === "running")?.id;
+  const followupBusy = Boolean(runningAny || sending || (acting.startsWith("retry:") && acting !== "retry:first-answer"));
+  useEffect(() => { onActivityChange?.(followupBusy); }, [followupBusy, onActivityChange]);
   const stopping = !!generatingTurn && (stopRequestedFor === generatingTurn || acting.startsWith("stop:"));
   const atBottom = useRef(true);
   const draftError = draft.trim().length > 2000 ? "追问最多 2000 个字符，请精简后发送。" : "";
@@ -291,7 +294,7 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
     <RetryReadButton type="button" size="sm" onClick={() => setRefresh(value => value + 1)}>重试读取</RetryReadButton>
   </div>;
 
-  return <ResultArtifacts run={run} runId={runId} turns={available && turns ? turns : []} headerHost={filesHost} workspaceHost={workspaceHost} onFilesChange={onFilesChange}>
+  return <ResultArtifacts run={run} runId={runId} turns={available && turns ? turns : []} firstQuestion={question} headerHost={filesHost} workspaceHost={workspaceHost} onFilesChange={onFilesChange}>
     <div className={styles.conversation} data-product-chat={productChat || undefined}>
       <ConversationNavigation history={conversationRef} entries={[
         { id: "first", question, answer },
@@ -324,7 +327,7 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
               <span>候选数 <strong>{turn.sentMaterialConditions.max_candidates}</strong></span>
             </p>}
             {(turn.answer || turn.productOutput) && <div className="run-answer">
-              {turn.productOutput ? <ConversationAnswer content={turn.answer} run={{ details: turn.productOutput }} footer={<><TurnFilesList round={index + 2} />{turnActions(turn)}</>} streaming={turn.status === "running" && !turn.retrying} />
+              {turn.productOutput ? <ConversationAnswer content={turn.answer} run={{ details: turn.productOutput }} footer={<>{turn.status !== "running" && !turn.retrying && <TurnFilesList round={index + 2} />}{turnActions(turn)}</>} streaming={turn.status === "running" && !turn.retrying} />
                 : <AnswerMarkdown content={turn.answer} streaming={turn.status === "running" && !turn.retrying} />}
             </div>}
             {turn.status === "running" && !turn.productOutput && (turn.progress
@@ -338,7 +341,7 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
             {turn.status === "stopped" && <p role="status" className="run-score-note">本轮已停止生成</p>}
             {turn.retryError && <p role="status" className="run-score-note">已保留原回答。{turn.retryError}</p>}
             {turn.status === "failed" && <p role="status" className="run-score-note">{turn.error || "本轮追问失败"}</p>}
-            {!turn.productOutput && <TurnFilesList round={index + 2} />}
+            {!turn.productOutput && turn.status !== "running" && !turn.retrying && <TurnFilesList round={index + 2} />}
             {!turn.productOutput && turnActions(turn)}
           </section>
         </div>)}

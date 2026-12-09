@@ -22,6 +22,7 @@ type Result = {
   artifacts?: SharedArtifact[];
   details?: SharedDetails;
   turns?: { id: string; question: string; answer: string; narration?: string; status: string; artifacts: SharedArtifact[]; details?: SharedDetails }[];
+
   scoreDetails?: { scores: unknown; scoring: unknown };
   conversation?: { scores: unknown; scoring?: unknown };
 };
@@ -52,7 +53,7 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
     </header>
     <div className={`run-layout ${styles.content}`}>
       <div className={`run-chat ${styles.conversation}`} tabIndex={0} aria-label="对话内容">
-        <ResultArtifacts share={{ id: shareId, artifacts, turns }} turns={[]} headerHost={null} workspaceHost={workspaceHost} onFilesChange={setFileCount}>
+        <ResultArtifacts share={{ id: shareId, question: result.question, artifacts, turns }} turns={[]} headerHost={null} workspaceHost={workspaceHost} onFilesChange={setFileCount}>
           <div className="run-question-wrap"><p className="run-question">{result.question}</p></div>
           <section className="run-answer-block" aria-label="首轮回答">
             <div className="run-answer-head"><strong>{service}</strong>{!productChat && <span>回答</span>}</div>

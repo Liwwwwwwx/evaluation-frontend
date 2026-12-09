@@ -14,10 +14,6 @@ function eventBody(event: Record<string, unknown>) {
 
 const APPENDIX_TITLES = new Set(["公式附录", "参考来源"]);
 
-function countListItems(source: string) {
-  return source.split("\n").filter((line) => /^\s*(?:[-*+]|\d+[.)])\s+/.test(line)).length;
-}
-
 function splitAppendices(markdown: string) {
   const lines = markdown.split("\n");
   const found: { index: number; title: string }[] = [];
@@ -38,7 +34,8 @@ function splitAppendices(markdown: string) {
   const appendices = found.map((item, position) => {
     const end = position + 1 < found.length ? found[position + 1].index : lines.length;
     return { title: item.title, body: lines.slice(item.index + 1, end).join("\n").trim() };
-  });
+  }).filter((item) => item.body);
+  if (!appendices.length) return null;
   return { prefix, appendices };
 }
 
@@ -52,7 +49,6 @@ function FinalBody({ content, streaming, readOnlyShare = false }: { content: str
       <summary className="conversation-appendix-head">
         <span className="conversation-appendix-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
         <span className="conversation-appendix-title">{appendix.title}</span>
-        <span className="conversation-appendix-count">{countListItems(appendix.body)} 条</span>
       </summary>
       <div className="conversation-appendix-body"><AnswerMarkdown content={appendix.body} readOnlyShare={readOnlyShare} /></div>
     </details>)}
@@ -79,7 +75,7 @@ function MessageAnswer({ content, events, product, uncertain, streaming, process
   const notes = useMemo(() => events.filter((event) => ["display.followups", "display.followup_request", "display.recommendations", "display.supplement"].includes(text(event.type))), [events]);
   const timeline = useMemo(() => conversationTimeline(content, steps, teams, followupAnswers, product), [content, steps, teams, followupAnswers, product]);
   const lastText = timeline.length > 0 && timeline[timeline.length - 1].kind === "text" ? timeline.length - 1 : -1;
-  const useProcess = product && timeline.some((segment) => segment.kind === "steps" || segment.kind === "team");
+  const useProcess = product && (streaming || timeline.some((segment) => segment.kind === "steps" || segment.kind === "team"));
   const finalItems = finals.map((event, index) => {
     const body = eventBody(event);
     if (!body) return null;
@@ -97,7 +93,7 @@ function MessageAnswer({ content, events, product, uncertain, streaming, process
     })}
     {useProcess && streaming && finals.length === 0 && <ProcessPending show />}
     {product && finals.length > 0 ? <div className="conversation-final-block"><div className="conversation-final-label">最终总结</div>{finalItems}</div> : finalItems}
-    {!content.trim() && !teams.length && !steps.length && !finals.length && !followupAnswers.length && !notes.length && (streaming ? <AnswerWaiting /> : <p className="run-score-note">暂无正文输出。</p>)}
+    {!useProcess && !content.trim() && !teams.length && !steps.length && !finals.length && !followupAnswers.length && !notes.length && (streaming ? <AnswerWaiting /> : <p className="run-score-note">暂无正文输出。</p>)}
     {footer}
     {notes.map((event, index) => {
       const type = text(event.type);

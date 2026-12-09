@@ -67,15 +67,13 @@ function toolEntry(step: Event, index: number) {
 }
 
 function ToolGroup({ steps }: { steps: Event[] }) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const running = steps.some((step) => text(step.status) === "running");
+  const [open, setOpen] = useState(running);
+  useEffect(() => { setOpen(running); }, [running]);
   const failed = steps.filter((step) => ["failed", "error", "timeout"].includes(text(step.status))).length;
   const warned = steps.filter((step) => text(step.status) === "warning").length;
-  const hasDetail = steps.some((step) => {
-    const title = text(step.title).trim().replace(/^正在/, "");
-    const detail = text(step.detail).trim();
-    return Boolean(detail) && detail !== title && detail !== `正在${title}`;
-  });
-  return <details className={`conversation-tool-group${detailsOpen ? " is-details-open" : ""}`}>
+  return <details open={open} className="conversation-tool-group"
+    onToggle={(event) => { const next = event.currentTarget.open; if (next !== open) setOpen(next); }}>
     <summary className="conversation-tool-head">
       <Chevron />
       <span className="conversation-tool-title">执行工具</span>
@@ -84,7 +82,6 @@ function ToolGroup({ steps }: { steps: Event[] }) {
     </summary>
     <div className="conversation-tool-body">
       {steps.map(toolEntry)}
-      {hasDetail && <button type="button" className="conversation-tool-details-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((value) => !value)}>{detailsOpen ? "收起详情" : "展开全部详情"}</button>}
     </div>
   </details>;
 }
@@ -133,9 +130,7 @@ export function ConversationProcess({ timeline, streaming, uncertain, processTim
 
 export function ProcessPending({ show }: { show: boolean }) {
   if (!show) return null;
-  return <div className="conversation-process-pending" role="status">
-    <span className="conversation-pending-dot" aria-hidden="true" />
-    <span>正在生成最终总结</span>
+  return <div className="conversation-process-pending" role="status" aria-label="正在生成最终总结">
     <span className="conversation-typing" aria-hidden="true"><i /><i /><i /></span>
   </div>;
 }

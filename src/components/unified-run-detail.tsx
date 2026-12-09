@@ -4,7 +4,7 @@ import { useActionMessage } from "@/components/ui/action-message";
 import { RunActionIcon } from "@/components/ui/icons";
 import { formatScoringCost, formatScoringTokens } from "@/lib/scoring-usage";
 
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { evaluationMode } from "@/lib/evaluation-services";
@@ -136,7 +136,10 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const [exportOpen, setExportOpen] = useState(false);
   const [questionOpen, setQuestionOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(56);
+  const [followupActive, setFollowupActive] = useState(false);
   const headerRef = useRef<HTMLDivElement | null>(null);
+  const lastFilesCount = useRef(0);
+  const followupReported = useRef(false);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("review") !== "1") return;
     const timer = setTimeout(() => setScoreDetailOpen(true), 0);
@@ -146,13 +149,34 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const following = !uncertain && isRunOutputActive(run?.status, run?.executionStatus);
   const conversationRef = useFollowRunOutput(runId, following, run?.answer, run?.run);
   const conversationPending = useConversationScorePending(run);
+  const handleFilesChange = useCallback((count: number) => {
+    if (count > lastFilesCount.current) {
+      lastFilesCount.current = count;
+      if ((following || followupActive) && run && evaluationMode(run.serviceKey) === "alpha") {
+        setScorePanelRun(runId);
+        setPanelView("files");
+      }
+    }
+    setFileCount(count);
+  }, [following, followupActive, run, runId]);
   const elapsedActive = Boolean(run && ["queued", "running", "scoring"].includes(run.status) && run.recoveryState !== "snapshot_only");
+  const liveActive = elapsedActive || followupActive;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!elapsedActive) return;
+    if (!liveActive) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [elapsedActive]);
+  }, [liveActive]);
+  const runStatus = run?.status;
+  const runRecoveryState = run?.recoveryState;
+  useEffect(() => {
+    if (!runStatus) return;
+    if (!followupActive && !followupReported.current) return;
+    followupReported.current = followupActive;
+    window.dispatchEvent(new CustomEvent("evaluation-run-status", {
+      detail: { runId, status: followupActive ? "running" : runStatus, recoveryState: runRecoveryState },
+    }));
+  }, [followupActive, runId, runStatus, runRecoveryState]);
   useEffect(() => watchLiveUnifiedRun(runId, {
     onData: data => { setRun(data); setError(""); },
     onError: (message, retrying) => setError(`${message}${retrying ? " 正在自动重试…" : " 请重试读取。"}`),
@@ -189,12 +213,12 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const workspaceTabs = [{ value: "score", label: "评分" },
     ...(fileCount > 0 ? [{ value: "files", label: <>文件 <span className="run-workspace-count">{fileCount}</span></> }] : [])];
   const activePanelView = panelView === "files" && fileCount > 0 ? "files" : "score";
-  const stateLabel = stoppedFirstTurn ? "首轮已停止" : runStatusLabel(run.status, run.recoveryState);
+  const stateLabel = followupActive ? "正在追问" : stoppedFirstTurn ? "首轮已停止" : runStatusLabel(run.status, run.recoveryState);
   const duration = ended ? formatRunTotalDuration(run) : null;
-  const elapsed = elapsedActive ? formatRunElapsed(run.startedAt, now) : null;
+  const elapsed = liveActive ? formatRunElapsed(run.startedAt, now) : null;
   const answerStreaming = !uncertain && (run.status === "queued" || run.executionStatus === "running" || (!run.executionStatus && run.status === "running"));
   const processTiming = answerStreaming ? elapsed : duration;
-  const elapsedLabel = run.status === "queued" ? "已等待" : run.status === "scoring" ? "已耗时" : "已运行";
+  const elapsedLabel = followupActive ? "已运行" : run.status === "queued" ? "已等待" : run.status === "scoring" ? "已耗时" : "已运行";
   const serviceName = run.serviceLabel || names[run.serviceKey] || run.serviceKey;
   const copyAnswer = !cleared && <RunCopyButton label="回答" getText={() => copyableRunAnswer(run.answer, run.run, following)} />;
   const rerunProps = {
@@ -211,7 +235,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
     <div className="run-detail-shell" data-workspace={scorePanelVisible ? "open" : "closed"}
       style={{ "--run-detail-header-height": `${headerHeight}px` } as CSSProperties}>
     <div className="run-detail-main">
-    <div className="chat-top run-detail-top" ref={headerRef}><BackLink href={backHref} className="run-back-compact">{backLabel}</BackLink><h1 className="run-detail-title" title={run.question}>{runTitle(run.question) || "运行详情"}</h1><span className={`run-dot ${run.status === "done" ? "done" : ["cancelled", "paused"].includes(run.status) ? "cancelled" : run.status === "error" ? "error" : uncertain ? "" : "running"}`} /><span className="run-detail-state">{cleared ? "输出已清除" : stateLabel} · {run.serviceLabel || names[run.serviceKey] || run.serviceKey}</span>{elapsed && <span className="run-detail-elapsed" title="从运行创建时开始计算">{elapsedLabel} {elapsed}</span>}<div className="run-detail-actions">
+    <div className="chat-top run-detail-top" ref={headerRef}><BackLink href={backHref} className="run-back-compact">{backLabel}</BackLink><h1 className="run-detail-title" title={run.question}>{runTitle(run.question) || "运行详情"}</h1><span className={`run-dot ${followupActive ? "running" : run.status === "done" ? "done" : ["cancelled", "paused"].includes(run.status) ? "cancelled" : run.status === "error" ? "error" : uncertain ? "" : "running"}`} /><span className="run-detail-state">{cleared ? "输出已清除" : stateLabel} · {run.serviceLabel || names[run.serviceKey] || run.serviceKey}</span>{elapsed && <span className="run-detail-elapsed" title="从运行创建时开始计算">{elapsedLabel} {elapsed}</span>}<div className="run-detail-actions">
       {!productChat && run.canEnd && <EndRunButton runId={runId} onEnded={() => setRetry(value => value + 1)} />}
       {(!cleared || run.canRerun) && <MoreActions label="更多操作" variant="row">{closeMore => <>
           {!cleared && <div className="run-menu-group">
@@ -233,7 +257,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
       </button>}
     </div></div>
     <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout run-layout-workspace" data-followups={showComposer || undefined}>
-      <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={null} workspaceHost={workspaceHost} onFilesChange={setFileCount} question={run.question} answer={run.answer} serviceName={serviceName}
+      <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={null} workspaceHost={workspaceHost} onFilesChange={handleFilesChange} onActivityChange={setFollowupActive} question={run.question} answer={run.answer} serviceName={serviceName}
         canRetryFirst={run.canRetryFirst} retryingFirst={run.firstRetry?.status === "running"} onFirstRetry={accepted => {
           if (accepted) setRun(value => value?.runId === runId ? { ...value, firstRetry: { status: "running" } } : value);
           setRetry(value => value + 1);
@@ -251,7 +275,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
             {!productChat && copyAnswer}</div>
           {cleared ? <p className="run-score-note">本次保存的输出和评分已清除。{replacement && <Link href={`/runs/${encodeURIComponent(replacement)}`}>查看新一轮测评</Link>}</p> : <div className="run-answer"><ConversationAnswer
             footer={<>
-              <TurnFilesList round={1} />
+              {!answerStreaming && <TurnFilesList round={1} />}
               {productChat && <div className="product-message-actions">{copyAnswer}{firstRetryButton}</div>}
             </>}
             content={run.answer} run={run.run} streaming={answerStreaming} uncertain={uncertain} processTiming={processTiming} /></div>}

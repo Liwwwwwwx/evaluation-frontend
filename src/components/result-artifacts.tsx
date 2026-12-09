@@ -8,7 +8,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useSt
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
-import { RunActionIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, RunActionIcon } from "@/components/ui/icons";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { ArtifactLinkContext, ArtifactPreviewContext, artifactStorageIdentity } from "@/components/artifact-link-context";
 import { ArtifactStlPreview } from "@/components/artifact-stl-preview";
@@ -165,26 +165,37 @@ function sharedFileEntries(values: SharedArtifact[], prefix: string): ReturnType
   });
 }
 
-type Group = { round: number; files: ReturnType<typeof fileEntries> };
+type Group = { round: number; question?: string; files: ReturnType<typeof fileEntries> };
 const FilesContext = createContext<{ groups: Group[]; preview: (src: string) => void } | null>(null);
+
+function FileGroup({ group, onPreview }: { group: Group; onPreview: (src: string) => void }) {
+  const [open, setOpen] = useState(true);
+  const label = group.question?.trim() || (group.round ? `第 ${group.round} 轮` : "本次测评");
+  return <details open={open} className="run-workspace-file-group" aria-label={label}
+    onToggle={(event) => { const next = event.currentTarget.open; if (next !== open) setOpen(next); }}>
+    <summary className="run-workspace-file-group-head">
+      <span className="run-workspace-file-chevron" aria-hidden="true"><ChevronDownIcon /></span>
+      <span className="run-workspace-file-question" title={label}>{label}</span>
+      <span className="run-workspace-file-group-count">{group.files.length}</span>
+    </summary>
+    <ul className="run-workspace-file-list">
+      {group.files.map(item => <li key={item.src}>
+        <button type="button" className="run-workspace-file" aria-haspopup="dialog" onClick={() => onPreview(item.src)}>
+          <span className="run-workspace-file-ext">{item.extension.toUpperCase() || "FILE"}</span>
+          <span className="run-workspace-file-copy">
+            <strong title={item.title}>{item.title}</strong>
+            <small>{[item.extension.toUpperCase() || "文件", item.size].filter(Boolean).join(" · ")}</small>
+          </span>
+          <span className="run-workspace-file-open" aria-hidden="true">›</span>
+        </button>
+      </li>)}
+    </ul>
+  </details>;
+}
 
 function ArtifactWorkspace({ groups, onPreview }: { groups: Group[]; onPreview: (src: string) => void }) {
   return <div className="run-workspace-file-groups">
-    {groups.map(group => <section key={group.round} className="run-workspace-file-group" aria-label={group.round ? `第 ${group.round} 轮` : "本次测评"}>
-      <h3>{group.round ? `第 ${group.round} 轮` : "本次测评"}<span>{group.files.length}</span></h3>
-      <ul className="run-workspace-file-list">
-        {group.files.map(item => <li key={item.src}>
-          <button type="button" className="run-workspace-file" aria-haspopup="dialog" onClick={() => onPreview(item.src)}>
-            <span className="run-workspace-file-ext">{item.extension.toUpperCase() || "FILE"}</span>
-            <span className="run-workspace-file-copy">
-              <strong title={item.title}>{item.title}</strong>
-              <small>{[item.extension.toUpperCase() || "文件", item.size].filter(Boolean).join(" · ")}</small>
-            </span>
-            <span className="run-workspace-file-open" aria-hidden="true">›</span>
-          </button>
-        </li>)}
-      </ul>
-    </section>)}
+    {groups.map(group => <FileGroup key={group.round} group={group} onPreview={onPreview} />)}
     {!groups.length && <p className="run-score-note">没有可查看的生成文件。</p>}
   </div>;
 }
@@ -212,21 +223,21 @@ export function TurnFilesList({ round }: { round: number }) {
   </ul>;
 }
 
-export function ResultArtifacts({ run, runId, turns, headerHost, workspaceHost, onFilesChange, children, share }: {
-  run?: unknown; runId?: string; turns: { artifacts?: unknown }[]; headerHost: HTMLElement | null;
+export function ResultArtifacts({ run, runId, turns, firstQuestion, headerHost, workspaceHost, onFilesChange, children, share }: {
+  run?: unknown; runId?: string; turns: { artifacts?: unknown; question?: string }[]; firstQuestion?: string; headerHost: HTMLElement | null;
   workspaceHost?: HTMLElement | null; onFilesChange?: (count: number) => void; children: ReactNode;
-  share?: { id: string; artifacts: SharedArtifact[]; turns: { id: string; artifacts: SharedArtifact[] }[] };
+  share?: { id: string; question?: string; artifacts: SharedArtifact[]; turns: { id: string; question?: string; artifacts: SharedArtifact[] }[] };
 }) {
   const native = record(run);
   const base = `/api/evaluation/unified/runs/${encodeURIComponent(runId || "")}`;
   const shareBase = share ? `/api/evaluation/unified/shared-runs/${encodeURIComponent(share.id)}` : "";
   const groups = (share ? [
-    { round: 1, files: sharedFileEntries(share.artifacts, shareBase) },
-    ...share.turns.map((turn, i) => ({ round: i + 2, files: sharedFileEntries(turn.artifacts, `${shareBase}/turns/${encodeURIComponent(turn.id)}`) })),
+    { round: 1, question: share.question, files: sharedFileEntries(share.artifacts, shareBase) },
+    ...share.turns.map((turn, i) => ({ round: i + 2, question: turn.question, files: sharedFileEntries(turn.artifacts, `${shareBase}/turns/${encodeURIComponent(turn.id)}`) })),
   ] : [
-    { round: native?.taskId || native?.serviceAddressSource === "run" ? 1 : 0,
+    { round: native?.taskId || native?.serviceAddressSource === "run" ? 1 : 0, question: firstQuestion,
       files: fileEntries(record(native?.details)?.artifacts, base) },
-    ...turns.map((turn, i) => ({ round: i + 2, files: fileEntries(turn.artifacts, `${base}/turns/${i + 2}`) })),
+    ...turns.map((turn, i) => ({ round: i + 2, question: turn.question, files: fileEntries(turn.artifacts, `${base}/turns/${i + 2}`) })),
   ]).filter(group => group.files.length);
   const valid = groups.flatMap(group => group.files);
   useEffect(() => { onFilesChange?.(valid.length); }, [valid.length, onFilesChange]);
