@@ -66,12 +66,17 @@ function toolEntry(step: Event, index: number) {
   </div>;
 }
 
-function ToolGroup({ steps }: { steps: Event[] }) {
-  const running = steps.some((step) => text(step.status) === "running");
+function ToolGroup({ steps, live, uncertain }: { steps: Event[]; live: boolean; uncertain: boolean }) {
+  const normalized = steps.map(step => {
+    const stored = text(step.status).trim() || "unknown";
+    const status = uncertain && stored === "running" ? "unknown" : stored === "running" && !live ? "interrupted" : stored;
+    return { ...step, status };
+  });
+  const running = normalized.some((step) => text(step.status) === "running");
   const [open, setOpen] = useState(running);
   useEffect(() => { setOpen(running); }, [running]);
-  const failed = steps.filter((step) => ["failed", "error", "timeout"].includes(text(step.status))).length;
-  const warned = steps.filter((step) => text(step.status) === "warning").length;
+  const failed = normalized.filter((step) => ["failed", "error", "timeout"].includes(text(step.status))).length;
+  const warned = normalized.filter((step) => text(step.status) === "warning").length;
   return <details open={open} className="conversation-tool-group"
     onToggle={(event) => { const next = event.currentTarget.open; if (next !== open) setOpen(next); }}>
     <summary className="conversation-tool-head">
@@ -81,7 +86,7 @@ function ToolGroup({ steps }: { steps: Event[] }) {
       {failed > 0 ? <span className="conversation-tool-state tone-failed">{failed} 失败</span> : warned > 0 ? <span className="conversation-tool-state tone-warning">{warned} 需留意</span> : null}
     </summary>
     <div className="conversation-tool-body">
-      {steps.map(toolEntry)}
+      {normalized.map(toolEntry)}
     </div>
   </details>;
 }
@@ -120,7 +125,7 @@ export function ConversationProcess({ timeline, streaming, uncertain, processTim
         if (segment.kind === "text") return segment.content.trim()
           ? <div className="conversation-process-text" key={segment.key}><AnswerMarkdown content={segment.content} streaming={streaming && index === lastText} empty="" readOnlyShare={readOnlyShare} /></div>
           : null;
-        if (segment.kind === "steps") return <ToolGroup key={segment.key} steps={segment.steps} />;
+        if (segment.kind === "steps") return <ToolGroup key={segment.key} steps={segment.steps} live={streaming} uncertain={uncertain} />;
         if (segment.kind === "team") return <TeamOutputBlock key={segment.key} event={segment.event} live={streaming} uncertain={uncertain} plain readOnlyShare={readOnlyShare} />;
         return <FollowupAnswer key={segment.key} event={segment.event} />;
       })}

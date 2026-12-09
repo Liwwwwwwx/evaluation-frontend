@@ -127,6 +127,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [scorePanelRun, setScorePanelRun] = useState<string | null>(null);
+  const [panelClosedRun, setPanelClosedRun] = useState<string | null>(null);
   const [panelView, setPanelView] = useState<"score" | "files">("score");
   const [fileCount, setFileCount] = useState(0);
   const [workspaceHost, setWorkspaceHost] = useState<HTMLDivElement | null>(null);
@@ -203,7 +204,8 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const conversationError = typeof conversation?.error === "string" ? conversation.error : "";
   const productChat = evaluationMode(run.serviceKey) === "alpha";
   const showComposer = productChat && run.origin === "manual" && !run.batchId && !cleared;
-  const scorePanelVisible = !productChat || scorePanelRun === runId;
+  const panelClosed = panelClosedRun === runId;
+  const scorePanelVisible = !panelClosed && (!productChat || scorePanelRun === runId);
   const scoringRevision = JSON.stringify(native?.scoring ?? null);
   const replacement = typeof native?.replacementRunId === "string" ? native.replacementRunId : null;
   const ended = isTerminalRun(run.status);
@@ -250,11 +252,14 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
             <button type="button" className="run-action-item" onClick={() => { closeMore(); setExportOpen(true); }}><RunActionIcon action="export" />导出</button>
           </div>}
       </>}</MoreActions>}
-      {productChat && <button type="button" className="run-panel-toggle" aria-expanded={scorePanelVisible}
-        aria-controls="run-workspace" title={scorePanelVisible ? "收起侧栏" : "展开侧栏"}
-        aria-label={scorePanelVisible ? "收起侧栏" : "展开侧栏"} onClick={() => setScorePanelRun(scorePanelVisible ? null : runId)}>
+      <button type="button" className="run-panel-toggle" aria-expanded={scorePanelVisible}
+        aria-controls={scorePanelVisible ? "run-workspace" : undefined} title={scorePanelVisible ? "收起侧栏" : "展开侧栏"}
+        aria-label={scorePanelVisible ? "收起侧栏" : "展开侧栏"} onClick={() => {
+          if (productChat) setScorePanelRun(scorePanelVisible ? null : runId);
+          else setPanelClosedRun(scorePanelVisible ? runId : null);
+        }}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M15 5v14" /></svg>
-      </button>}
+      </button>
     </div></div>
     <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout run-layout-workspace" data-followups={showComposer || undefined}>
       <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={null} workspaceHost={workspaceHost} onFilesChange={handleFilesChange} onActivityChange={setFollowupActive} question={run.question} answer={run.answer} serviceName={serviceName}
