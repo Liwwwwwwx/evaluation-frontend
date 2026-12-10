@@ -1,0 +1,1148 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>新建测评 · 服务介绍原型</title>
+<style>
+  /* token 与 frontend/src/app/globals.css 保持一致 */
+  :root {
+    color-scheme: light;
+    --color-bg: #ffffff;
+    --color-bg-elevated: #f2f2f2;
+    --color-bg-surface: #ffffff;
+    --color-bg-subtle: #f7f7f7;
+    --color-bg-hover: #efefef;
+    --color-bg-selected: #e5e5e5;
+    --color-bg-disabled: #efefef;
+    --color-fg: #202020;
+    --color-fg-muted: #636363;
+    --color-fg-placeholder: #6b6b6b;
+    --color-fg-subtle: #767676;
+    --color-border: #dcdcdc;
+    --color-scrollbar: #b5b5b5;
+    --color-scrollbar-hover: #888888;
+    --color-action: #202020;
+    --color-action-hover: #363636;
+    --color-action-fg: #ffffff;
+    --color-accent: #2563eb;
+    --color-accent-weak: rgba(37, 99, 235, .07);
+    --color-accent-weak-hover: rgba(37, 99, 235, .12);
+    --color-accent-line: rgba(37, 99, 235, .22);
+    --color-focus: #202020;
+    --color-success: #166534;
+    --color-info: #2563eb;
+    --color-danger: #b91c1c;
+    --color-table-head: #f2f6fc;
+    --color-overlay: rgba(0, 0, 0, .3);
+    --color-logo-bg: #202020;
+    --color-logo-fg: #ffffff;
+    --color-logo-accent: #86b79a;
+    --batch-inset: inset 0 1px 0 rgba(255, 255, 255, .9);
+    --composer-bg: #f2f2f2;
+    --composer-border: #dcdcdc;
+    --composer-shadow: 0 3px 16px rgba(0, 0, 0, .08);
+    --pop-shadow: 0 12px 32px rgba(16, 17, 19, .14), 0 2px 6px rgba(16, 17, 19, .06);
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-xl: 24px;
+    --radius-full: 999px;
+    --motion-fast: 120ms;
+    --ease-out: cubic-bezier(.2, 0, 0, 1);
+    --demo-h: 44px;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-bg: #212121;
+    --color-bg-elevated: #2f2f2f;
+    --color-bg-subtle: #171717;
+    --color-bg-hover: #2a2a2a;
+    --color-bg-selected: #3a3a3a;
+    --color-bg-disabled: #2a2a2a;
+    --color-fg: #ececec;
+    --color-fg-muted: #b4b4b4;
+    --color-fg-placeholder: #999999;
+    --color-fg-subtle: #6e6e6e;
+    --color-border: #3d3d3d;
+    --color-scrollbar: #666666;
+    --color-scrollbar-hover: #999999;
+    --color-action: #fff;
+    --color-action-hover: #e3e3e3;
+    --color-action-fg: #171717;
+    --color-accent: #7ab7ff;
+    --color-accent-weak: rgba(122, 183, 255, .10);
+    --color-accent-weak-hover: rgba(122, 183, 255, .16);
+    --color-accent-line: rgba(122, 183, 255, .28);
+    --color-focus: #fff;
+    --color-success: #4ade80;
+    --color-info: #7ab7ff;
+    --color-danger: #f87171;
+    --color-table-head: #2b3440;
+    --color-overlay: rgba(0, 0, 0, .6);
+    --color-logo-bg: #ececec;
+    --color-logo-fg: #212121;
+    --color-logo-accent: #4c8c6b;
+    --batch-inset: inset 0 1px 0 rgba(255, 255, 255, .06);
+    --composer-bg: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .015)), #2c2c2c;
+    --composer-border: rgba(255, 255, 255, .12);
+    --composer-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 18px 40px -32px rgba(0, 0, 0, .9);
+    --pop-shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
+    --color-bg-surface: #2f2f2f;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { min-height: 100%; margin: 0; background: var(--color-bg); }
+  body { color: var(--color-fg); background: var(--color-bg); font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  button, input, textarea { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  textarea:focus { outline: none; box-shadow: none; }
+  *::-webkit-scrollbar { width: 4px; height: 4px; }
+  *::-webkit-scrollbar-thumb { border-radius: var(--radius-full); background-color: var(--color-scrollbar); }
+  *::-webkit-scrollbar-thumb:hover { background-color: var(--color-scrollbar-hover); }
+  *::-webkit-scrollbar-track { background: transparent; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .icon { width: 18px; height: 18px; flex: none; }
+
+  /* ---------- 原型控制条（不属于产品界面） ---------- */
+  .demo-bar { position: sticky; top: 0; z-index: 60; border-bottom: 1px solid var(--color-border); background: var(--color-bg-surface); }
+  .demo-bar-inner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; max-width: 1440px; margin: 0 auto; padding: 8px 16px; }
+  .demo-title { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+  .demo-title strong { font-size: 12px; line-height: 18px; font-weight: 600; }
+  .demo-title span { color: var(--color-fg-muted); font-size: 11px; line-height: 16px; }
+  .demo-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+  .seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--color-border); border-radius: var(--radius-full); background: var(--color-bg-elevated); }
+  .seg-label { padding: 0 2px 0 8px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+  .seg button { min-height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap; }
+  .seg button:hover { color: var(--color-fg); }
+  .seg button[aria-pressed="true"] { background: var(--color-bg-selected); color: var(--color-fg); }
+  .demo-jump { min-height: 32px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-full); background: var(--color-bg-elevated); color: var(--color-fg); font-size: 12.5px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+  .demo-jump:hover { background: var(--color-bg-hover); }
+  @media (max-width: 900px) { .demo-title span { display: none; } }
+  @media (max-width: 640px) { .demo-title { width: 100%; } .demo-bar-inner { padding: 6px 10px; gap: 6px; } .demo-controls { gap: 6px; width: 100%; } .seg-label { display: none; } }
+
+  /* ---------- 应用框架：侧栏 + 主区 ---------- */
+  .frame { height: calc(100dvh - var(--demo-h)); display: flex; overflow: hidden; background: var(--color-bg); }
+  .chat-sidebar { width: 288px; flex: none; min-height: 0; display: flex; flex-direction: column; background: var(--color-bg-subtle); padding: 12px 8px 8px; }
+  .chat-brand { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px; color: var(--color-fg); font-size: 15px; line-height: 22px; font-weight: 600; }
+  .chat-brand b { font-weight: 400; }
+  .science-logo { width: 32px; height: 32px; flex: none; }
+  .chat-new { display: flex; align-items: center; gap: 8px; height: 38px; margin: 8px 4px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-fg); font-size: 14px; }
+  .chat-new:hover { background: var(--color-bg-hover); }
+  .chat-new .icon { width: 16px; height: 16px; }
+  .chat-section { padding: 12px 10px 6px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+  .chat-history { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px; }
+  .chat-group-label { padding: 6px 8px; color: var(--color-fg-muted); font-size: 11px; line-height: 16px; }
+  .chat-item { display: flex; min-width: 0; align-items: center; gap: 8px; min-height: 56px; padding: 6px 8px; border-radius: 8px; color: var(--color-fg); font-size: 13px; line-height: 20px; }
+  .chat-item:hover { background: var(--color-bg-hover); }
+  .chat-item-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .chat-item-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .chat-item-service { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--color-fg-muted); font-size: 11px; line-height: 16px; font-weight: 600; }
+  .chat-item-status { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--color-info); font-size: 10.5px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+  .run-dot { width: 6px; height: 6px; flex: none; display: inline-block; border-radius: 50%; background: var(--color-fg-subtle); }
+  .run-dot.done { background: var(--color-success); }
+  .run-dot.running { background: var(--color-info); }
+  .run-dot.error { background: var(--color-danger); }
+  .chat-foot { display: grid; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-border); }
+  .chat-foot-link { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; border-radius: 8px; color: var(--color-fg-muted); font-size: 13px; }
+  .chat-foot-link:hover { background: var(--color-bg-hover); color: var(--color-fg); }
+  .chat-foot-link .icon { width: 28px; height: 20px; }
+  .account { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 4px; padding: 0 8px; color: var(--color-fg); font-size: 13px; font-weight: 600; }
+  .account-avatar { position: relative; width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-full); background: var(--color-bg-selected); font-size: 13px; }
+  .account-dot { position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--color-success); }
+  .chat-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .chat-mobilebar { display: none; }
+
+  /* ---------- 新建测评首页（与 .eval-* 现有样式一致） ---------- */
+  .eval-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 24px 32px 88px; }
+  .eval-inner { width: min(100%, 768px); }
+  .eval-col { min-width: 0; }
+  .eval-intro { text-align: center; }
+  .eval-intro h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; }
+  .eval-mode-switch { margin: 16px auto 0; --batch-line: var(--composer-border); --batch-tool: var(--composer-bg); }
+  .eval-compose-heading { margin-bottom: 0; }
+  .tabs { display: flex; gap: 4px; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+  .tab { flex: none; border: 0; background: transparent; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .tabs[data-variant="segmented"] { width: max-content; gap: 2px; padding: 4px; border: 1px solid var(--batch-line); border-radius: var(--radius-full); background: var(--batch-tool); box-shadow: var(--batch-inset); }
+  .tabs[data-variant="segmented"] .tab { min-height: 34px; padding: 0 16px; border-radius: var(--radius-full); color: var(--color-fg-muted); font-size: 12.5px; line-height: 20px; font-weight: 600; }
+  .tabs[data-variant="segmented"] .tab:not(:disabled):hover { color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 5%, transparent); }
+  .tabs[data-variant="segmented"] .tab[aria-selected="true"] { color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 10%, transparent); box-shadow: var(--batch-inset); }
+  .tabs[data-variant="underline"] { border-bottom: 1px solid var(--color-border); }
+  .tabs[data-variant="underline"] .tab { min-height: 44px; margin-bottom: -1px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--color-fg-muted); font-size: 14px; line-height: 22px; }
+  .tabs[data-variant="underline"] .tab:not(:disabled):hover { color: var(--color-fg); }
+  .tabs[data-variant="underline"] .tab[aria-selected="true"] { border-bottom-color: var(--color-action); color: var(--color-fg); font-weight: 600; }
+
+  /* 新增：标题下方的当前服务一句话介绍 */
+  .service-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; margin: 12px 0 16px; color: var(--color-fg-muted); font-size: 14px; line-height: 22px; text-align: center; }
+  .service-line p { min-width: 0; margin: 0; }
+  .service-line strong { color: var(--color-fg); font-weight: 600; }
+  .service-line .sep { margin: 0 6px; color: var(--color-fg-subtle); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: var(--radius-full); background: transparent; color: var(--color-fg); font-weight: 600; line-height: 20px; white-space: nowrap; transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+  .btn[data-size="sm"] { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+  .btn[data-variant="primary"] { border-color: var(--color-action); background: var(--color-action); color: var(--color-action-fg); }
+  .btn[data-variant="primary"]:not(:disabled):hover { border-color: var(--color-action-hover); background: var(--color-action-hover); }
+  .btn[data-variant="secondary"] { border-color: var(--color-border); background: var(--color-bg-elevated); color: var(--color-fg); }
+  .btn[data-variant="secondary"]:not(:disabled):hover { background: var(--color-bg-hover); }
+  .btn[data-variant="ghost"] { padding-inline: 10px; color: var(--color-fg-muted); }
+  .btn[data-variant="ghost"]:not(:disabled):hover { background: var(--color-bg-hover); color: var(--color-fg); }
+  .btn:disabled { border-color: var(--color-border); background: var(--color-bg-disabled); color: var(--color-fg-muted); }
+
+  .eval-composer { position: relative; padding: 16px 16px 10px; border: 1px solid var(--composer-border); border-radius: var(--radius-xl); background: var(--composer-bg); box-shadow: var(--composer-shadow); text-align: left; }
+  .eval-composer textarea { width: 100%; min-height: 68px; max-height: 200px; display: block; padding: 2px 0 8px; overflow-y: auto; resize: none; border: 0; background: transparent; color: var(--color-fg); font-size: 16px; line-height: 26px; }
+  .eval-composer textarea::placeholder { color: var(--color-fg-placeholder); opacity: 1; }
+  .eval-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+  .eval-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+  .eval-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .attach { flex: none; display: grid; place-items: center; width: 34px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--color-fg-muted); }
+  .attach:not(:disabled):hover { background: var(--color-bg-hover); color: var(--color-fg); }
+  .attach .icon { width: 16px; height: 16px; }
+  .eval-service { position: relative; min-width: 0; margin-right: 6px; }
+  .eval-service-trigger { display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; padding: 0 8px 0 12px; border: 1px solid transparent; border-radius: var(--radius-full); background: transparent; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; white-space: nowrap; }
+  .eval-service-trigger > span { overflow: hidden; text-overflow: ellipsis; }
+  .eval-service-trigger:hover, .eval-service-trigger[aria-expanded="true"] { background: var(--color-bg-hover); color: var(--color-fg); }
+  .eval-service-trigger .icon { width: 14px; height: 14px; color: var(--color-fg-subtle); transition: transform var(--motion-fast) var(--ease-out); }
+  .eval-service-trigger[aria-expanded="true"] .icon { transform: rotate(180deg); }
+  .eval-divider { width: 1px; height: 16px; margin: 0 4px; flex: none; background: var(--color-border); }
+  .eval-tool { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; white-space: nowrap; }
+  .eval-tool .icon { width: 15px; height: 15px; }
+  .eval-tool:hover:not(:disabled) { background: var(--color-bg-hover); color: var(--color-fg); }
+  .eval-tool:disabled { color: var(--color-fg-subtle); }
+  .eval-ai { min-width: 96px; justify-content: center; border: 1px solid var(--color-accent-line); background: var(--color-accent-weak); color: var(--color-accent); }
+  .eval-ai:hover:not(:disabled) { border-color: var(--color-accent-line); background: var(--color-accent-weak-hover); color: var(--color-accent); }
+  .eval-count { color: var(--color-fg-muted); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .eval-send { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--color-action); color: var(--color-action-fg); }
+  .eval-send:not(:disabled):hover { background: var(--color-action-hover); }
+  .eval-send:disabled { background: var(--color-bg-disabled); color: var(--color-fg-muted); }
+  .eval-send .icon { width: 18px; height: 18px; }
+
+  /* 服务菜单：每项两行（名称 + 一句话），底部一个入口 */
+  .eval-menu { position: absolute; z-index: 30; left: 0; bottom: calc(100% + 8px); width: 344px; max-width: calc(100vw - 32px); padding: 6px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg-surface); box-shadow: var(--pop-shadow); animation: eval-pop 120ms var(--ease-out); transform-origin: bottom left; }
+  .eval-menu[data-opens-below="true"] { top: calc(100% + 8px); bottom: auto; transform-origin: top left; }
+  @keyframes eval-pop { from { opacity: 0; transform: translateY(4px); } }
+  .eval-menu-list { display: grid; gap: 2px; max-height: 440px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  .eval-option { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: start; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-fg); text-align: left; }
+  .eval-option:hover { background: var(--color-bg-hover); }
+  .eval-option .check { height: 20px; visibility: hidden; color: var(--color-fg); }
+  .eval-option .check .icon { width: 14px; height: 14px; margin-top: 3px; }
+  .eval-option[aria-selected="true"] .check { visibility: visible; }
+  .eval-option[aria-selected="true"] .eval-option-name { font-weight: 600; }
+  .eval-option-name { font-size: 13px; line-height: 20px; }
+  .eval-option-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+  .eval-option[aria-disabled="true"] .eval-option-name, .eval-option[aria-disabled="true"] .eval-option-desc { color: var(--color-fg-subtle); }
+  .eval-option .tag { margin-top: 2px; color: var(--color-fg-muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
+  .eval-menu-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--color-border); }
+  .eval-menu-foot button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; text-align: left; }
+  .eval-menu-foot button:hover { background: var(--color-bg-hover); color: var(--color-fg); }
+  .eval-menu-foot .icon { width: 15px; height: 15px; }
+
+  /* ---------- 服务说明的内容块（三种承载方式共用） ---------- */
+  .eyebrow { margin: 0 0 4px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+  .intro-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+  .intro-desc { margin: 8px 0 0; color: var(--color-fg-muted); font-size: 14px; line-height: 22px; }
+  .intro-tabs { margin-top: 12px; }
+  .intro-dialog .intro-tabs { flex: none; margin: 12px 24px 0; }
+  .intro-dialog:focus, .intro-panel:focus { outline: none; }
+  .intro-mode { margin: 0; padding: 8px 12px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--color-fg) 4%, transparent); color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
+  .intro-lead { margin: 0; font-size: 15px; line-height: 25px; }
+  .intro-p { margin: 8px 0 0; color: var(--color-fg-muted); }
+  .isec { padding: 16px 0; border-top: 1px solid var(--color-border); }
+  .isec-lead { padding-top: 0; border-top: 0; }
+  .isec-first > .isec:first-child { padding-top: 0; border-top: 0; }
+  .isec h3 { margin: 0 0 8px; font-size: 14px; line-height: 22px; font-weight: 600; }
+  .isec-hint { margin: 0 0 8px; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
+  .isec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .isec-col-title { margin: 0 0 6px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; font-weight: 600; }
+  .dot-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .dot-list li { position: relative; padding-left: 18px; font-size: 14px; line-height: 22px; }
+  .dot-list li::before { content: ""; position: absolute; left: 3px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-fg-subtle); }
+  .dot-list.ok li::before { background: var(--color-success); }
+  .dot-list.no li { color: var(--color-fg-muted); }
+  .tips { margin: 0; padding: 0; list-style: none; counter-reset: tip; display: grid; gap: 10px; }
+  .tips li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; font-size: 14px; line-height: 22px; }
+  .tips li > div { min-width: 0; display: grid; gap: 2px; }
+  .tips li::before { counter-increment: tip; content: counter(tip); width: 22px; height: 22px; border-radius: 50%; background: var(--color-bg-selected); color: var(--color-fg-muted); font-size: 12px; line-height: 22px; text-align: center; }
+  .tips strong { font-weight: 600; }
+  .tips span { color: var(--color-fg-muted); }
+  .examples { display: grid; gap: 8px; }
+  .example { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: transparent; color: var(--color-fg); text-align: left; transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
+  .example:hover { background: var(--color-bg-hover); border-color: color-mix(in srgb, var(--color-fg) 24%, transparent); }
+  .example-tag { display: inline-flex; align-items: center; height: 20px; margin-top: 1px; padding: 0 8px; border-radius: var(--radius-full); background: var(--color-bg-elevated); color: var(--color-fg-muted); font-size: 11px; line-height: 18px; white-space: nowrap; }
+  .example:hover .example-tag { background: var(--color-bg-selected); }
+  .example-text { font-size: 14px; line-height: 22px; }
+  .example-action { display: inline-flex; align-items: center; margin-top: 3px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; white-space: nowrap; opacity: 0; transition: opacity var(--motion-fast) var(--ease-out); }
+  .example:hover .example-action, .example:focus-visible .example-action { opacity: 1; }
+  @media (hover: none) { .example-action { opacity: 1; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 4px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-full); color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
+  .compare { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 20px; }
+  .compare th, .compare td { padding: 8px 10px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+  .compare thead th { background: var(--color-table-head); font-weight: 600; white-space: nowrap; }
+  .compare [data-current="true"] { background: color-mix(in srgb, var(--color-fg) 5%, transparent); font-weight: 600; }
+  .compare tbody th { color: var(--color-fg-muted); font-weight: 400; white-space: nowrap; }
+  .compare-wrap { overflow-x: auto; }
+  .compare-narrow { display: none; }
+  .compare-list { margin: 0; display: grid; gap: 8px; }
+  .compare-item { padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+  .compare-item[data-current="true"] { border-color: color-mix(in srgb, var(--color-fg) 26%, transparent); background: color-mix(in srgb, var(--color-fg) 4%, transparent); }
+  .compare-item dt { margin: 0 0 4px; font-size: 13px; line-height: 20px; font-weight: 600; }
+  .compare-item dd { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 6px; margin: 0; padding: 2px 0; font-size: 13px; line-height: 20px; }
+  .compare-item dd > span:first-child { color: var(--color-fg-muted); }
+  .intro-panel .compare-wide { display: none; }
+  .intro-panel .compare-narrow { display: block; }
+  @media (max-width: 640px) { .compare-wide { display: none; } .compare-narrow { display: block; } }
+  .isec-details, .faq { border-top: 1px solid var(--color-border); }
+  .faq:first-of-type { border-top: 0; }
+  .isec-details > summary, .faq > summary, .isec-more > summary { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; padding-right: 28px; color: var(--color-fg); font-size: 14px; line-height: 22px; font-weight: 600; list-style: none; cursor: pointer; }
+  .isec-details > summary::-webkit-details-marker, .faq > summary::-webkit-details-marker, .isec-more > summary::-webkit-details-marker { display: none; }
+  .isec-details > summary::after, .faq > summary::after, .isec-more > summary::after { content: ""; position: absolute; right: 10px; top: 50%; width: 7px; height: 7px; border-right: 1.5px solid var(--color-fg-muted); border-bottom: 1.5px solid var(--color-fg-muted); transform: translateY(-70%) rotate(45deg); transition: transform var(--motion-fast) var(--ease-out); }
+  .isec-details[open] > summary::after, .faq[open] > summary::after, .isec-more[open] > summary::after { transform: translateY(-25%) rotate(225deg); }
+  .isec-details[open] > summary { margin-bottom: 8px; }
+  .faq > summary { font-weight: 400; }
+  .faq[open] > summary { font-weight: 600; }
+  .faq > p { margin: 0 0 12px; color: var(--color-fg-muted); }
+  .isec-more { margin-top: 16px; }
+  .isec-more > summary { padding: 9px 38px 9px 12px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--color-fg) 4%, transparent); }
+  .isec-more > summary::after { right: 15px; }
+  .isec-more[open] > summary { margin-bottom: 16px; }
+  .intro-placeholder { color: var(--color-fg-muted); }
+  .intro-placeholder p { margin: 0; }
+  .intro-placeholder p + p { margin-top: 8px; font-size: 13px; }
+
+  /* ---------- A 弹窗 ---------- */
+  .scrim { position: fixed; inset: 0; z-index: 40; background: var(--color-overlay); animation: scrim-in 120ms var(--ease-out); }
+  @keyframes scrim-in { from { opacity: 0; } }
+  .intro-dialog { position: fixed; inset: var(--demo-h) 0 0 0; z-index: 50; width: min(780px, calc(100% - 32px)); max-height: calc(100% - var(--demo-h) - 32px); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg); color: var(--color-fg); animation: eval-pop 120ms var(--ease-out); }
+  .intro-dialog[open] { display: flex; flex-direction: column; }
+  .intro-dialog-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 16px 0 24px; }
+  .intro-dialog-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px 24px; }
+  .intro-dialog-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 12px 24px; border-top: 1px solid var(--color-border); background: var(--color-bg); }
+  .intro-foot-note { color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+  .intro-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .icon-button { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-fg); }
+  .icon-button:hover { background: var(--color-bg-hover); }
+  .icon-button .icon { width: 20px; height: 20px; }
+
+  /* ---------- B 输入框下方内嵌 ---------- */
+  .intro-inline { margin-top: 12px; border: 1px solid var(--composer-border); border-radius: var(--radius-lg); background: var(--color-bg-elevated); }
+  .intro-inline-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px 0 16px; border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--color-fg); text-align: left; }
+  .intro-inline-toggle:hover { background: var(--color-bg-hover); }
+  .intro-inline-toggle .icon { margin-left: auto; color: var(--color-fg-muted); transition: transform var(--motion-fast) var(--ease-out); }
+  .intro-inline-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
+  .intro-inline-toggle strong { font-size: 14px; font-weight: 600; }
+  .intro-inline-toggle span { color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
+  .intro-inline-body { max-height: min(42vh, 400px); overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 12px; }
+  .intro-inline-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+
+  /* ---------- C 右侧面板 ---------- */
+  .eval-inner[data-panel="open"] { width: min(100%, 1176px); display: grid; grid-template-columns: minmax(0, 768px) 384px; gap: 24px; align-items: center; }
+  .eval-page[data-panel="open"] { justify-content: flex-start; padding-bottom: 24px; }
+  .intro-panel { position: sticky; top: 0; display: flex; flex-direction: column; max-height: calc(100dvh - var(--demo-h) - 48px); overflow: hidden; border: 1px solid var(--composer-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); box-shadow: var(--composer-shadow); animation: panel-in 160ms var(--ease-out); }
+  @keyframes panel-in { from { opacity: 0; transform: translateX(8px); } }
+  .intro-panel-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 12px 8px 0 16px; }
+  .intro-panel-tabs { flex: none; padding: 0 16px; }
+  .intro-panel-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 20px; }
+  .intro-panel-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--color-border); background: var(--color-bg-surface); }
+  @media (max-width: 1399px) { .eval-inner[data-panel="open"] { grid-template-columns: minmax(0, 1fr) 344px; } }
+  .intro-panel .isec-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .intro-panel .example { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .intro-panel .example-action { display: none; }
+
+  /* ---------- 提示 ---------- */
+  .toast { position: fixed; top: 16px; left: 50%; z-index: 70; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: var(--radius-md); background: var(--color-bg-elevated); box-shadow: var(--pop-shadow); color: var(--color-fg); font-size: 14px; line-height: 20px; opacity: 0; transform: translate(-50%, -8px); transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
+  .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- 原型说明 ---------- */
+  .notes { max-width: 880px; margin: 0 auto; padding: 28px 32px 64px; color: var(--color-fg-muted); font-size: 13px; line-height: 22px; }
+  .notes h2 { margin: 24px 0 8px; color: var(--color-fg); font-size: 15px; line-height: 22px; font-weight: 600; }
+  .notes h2:first-child { margin-top: 0; }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes li { margin: 2px 0; }
+  .notes code { padding: 1px 5px; border-radius: 4px; background: var(--color-bg-elevated); color: var(--color-fg); font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .notes table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 13px; line-height: 20px; }
+  .notes th, .notes td { padding: 8px 10px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+  .notes th { color: var(--color-fg); font-weight: 600; white-space: nowrap; }
+  .notes td:first-child { color: var(--color-fg); white-space: nowrap; }
+  .notes .rec { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: var(--radius-full); background: var(--color-accent-weak); color: var(--color-accent); font-size: 12px; line-height: 20px; }
+
+  @media (min-width: 768px) and (max-width: 1279px) { .eval-page { padding-inline: 24px; } }
+  @media (max-width: 767px) {
+    .chat-sidebar { display: none; }
+    .chat-mobilebar { display: flex; flex: none; align-items: center; gap: 8px; height: 56px; padding: 0 8px 0 12px; font-size: 16px; line-height: 24px; font-weight: 600; }
+    .eval-page { padding: 8px 16px 96px; }
+    .eval-intro h1 { font-size: 24px; line-height: 32px; }
+    .service-line { margin: 12px 0 12px; font-size: 13px; line-height: 20px; }
+    .isec-grid { grid-template-columns: minmax(0, 1fr); }
+    .example { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .example-action { display: none; }
+    .intro-dialog-head, .intro-dialog-body { padding-left: 16px; padding-right: 16px; }
+    .intro-dialog-foot { flex-wrap: wrap; align-items: flex-end; }
+    .intro-dialog-foot .intro-foot-note { flex-basis: 100%; }
+    .notes { padding: 20px 16px 48px; }
+    .notes table { display: block; overflow-x: auto; }
+  }
+  @media (max-width: 520px) {
+    .eval-tools { flex: 1; flex-wrap: nowrap; gap: 0; }
+    .eval-service { margin-right: 2px; }
+    .eval-tool { flex: none; width: 40px; height: 44px; justify-content: center; }
+    .eval-tool > span { display: none; }
+    .eval-ai { min-width: 0; padding: 0; }
+    .attach { width: 40px; height: 44px; }
+    .eval-send { width: 44px; height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5-8 4.5-8-4.5z"/><path d="m4 12 8 4.5 8-4.5"/><path d="m4 16.5 8 4.5 8-4.5"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 6-6a2.2 2.2 0 1 1 3.1 3.1L9 18.2a4 4 0 1 1-5.7-5.7l8.6-8.6a5.5 5.5 0 0 1 7.8 7.8l-8.3 8.3"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m10 4 2.1 5.9L18 12l-5.9 2.1L10 20l-2.1-5.9L2 12l5.9-2.1z"/><path d="m19 2 .9 2.1L22 5l-2.1.9L19 8l-.9-2.1L16 5l2.1-.9z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
+<header class="demo-bar" id="demo-bar">
+  <div class="demo-bar-inner">
+    <div class="demo-title"><strong>新建测评 · 服务介绍</strong><span>介绍内容很多时怎么放：三种承载方式对比</span></div>
+    <div class="demo-controls">
+      <div class="seg" role="group" aria-label="主题"><span class="seg-label">主题</span><button type="button" data-theme-btn="light" aria-pressed="false">浅色</button><button type="button" data-theme-btn="dark" aria-pressed="true">深色</button></div>
+      <div class="seg" role="group" aria-label="说明内容量"><span class="seg-label">内容量</span><button type="button" data-length-btn="std" aria-pressed="true">标准</button><button type="button" data-length-btn="long" aria-pressed="false">很长</button></div>
+      <div class="seg" role="group" aria-label="承载方式"><span class="seg-label">承载方式</span><button type="button" data-variant-btn="A" aria-pressed="true">A 弹窗</button><button type="button" data-variant-btn="B" aria-pressed="false">B 内嵌</button><button type="button" data-variant-btn="C" aria-pressed="false">C 侧栏</button></div>
+      <button type="button" class="demo-jump" data-jump="menu">打开服务菜单</button>
+      <button type="button" class="demo-jump" data-jump="intro">查看服务说明</button>
+    </div>
+  </div>
+</header>
+
+<div class="frame">
+  <aside class="chat-sidebar" aria-label="运行历史">
+    <a class="chat-brand" href="#"><svg class="science-logo" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="12" fill="var(--color-logo-bg)"/><path d="M10.5 23.5 16 13l5 10 3.3-6.5 5.2 10" stroke="var(--color-logo-fg)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="29.5" cy="11" r="2" fill="var(--color-logo-accent)"/></svg><span>Science <b>评测</b></span></a>
+    <a class="chat-new" href="#"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>新建测评</span></a>
+    <div class="chat-section"><span>近期对话</span></div>
+    <div class="chat-history">
+      <p class="chat-group-label">今天</p>
+      <a class="chat-item" href="#"><span class="run-dot running" aria-hidden="true"></span><span class="chat-item-content"><span class="chat-item-text">TWS 耳机低功耗音频前端比较</span><span class="chat-item-service">ALPHA 产品 · IC 总体设计</span></span><span class="chat-item-status"><span class="run-dot running" aria-hidden="true"></span>运行中</span></a>
+      <a class="chat-item" href="#"><span class="run-dot done" aria-hidden="true"></span><span class="chat-item-content"><span class="chat-item-text">户外储能机柜选材</span><span class="chat-item-service">ALPHA 产品 · 科学材料</span></span></a>
+      <p class="chat-group-label">昨天</p>
+      <a class="chat-item" href="#"><span class="run-dot done" aria-hidden="true"></span><span class="chat-item-content"><span class="chat-item-text">铜箔弯折后电阻上升的解释</span><span class="chat-item-service">ALPHA 产品 · 高级研究</span></span></a>
+      <a class="chat-item" href="#"><span class="run-dot error" aria-hidden="true"></span><span class="chat-item-content"><span class="chat-item-text">航发排气段支撑件高温选材</span><span class="chat-item-service">Mission 主服务</span></span></a>
+    </div>
+    <div class="chat-foot">
+      <a class="chat-foot-link" href="#"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>测评批次</a>
+      <a class="chat-foot-link" href="#"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>MOE 专项</a>
+      <a class="chat-foot-link" href="#"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>运行记录</a>
+      <a class="chat-foot-link" href="#"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>题库</a>
+      <a class="chat-foot-link" href="#"><svg class="icon" aria-hidden="true"><use href="#i-flask"/></svg>开放式测试</a>
+      <a class="chat-foot-link" href="#"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>测评助手</a>
+      <div class="account"><span class="account-avatar" aria-hidden="true">评<span class="account-dot"></span></span><span>评测账号</span></div>
+    </div>
+  </aside>
+
+  <main class="chat-main">
+    <div class="chat-mobilebar"><span>新建测评</span></div>
+    <div class="eval-page" id="eval-page">
+      <div class="eval-inner" id="eval-inner">
+        <div class="eval-col">
+          <section class="eval-intro eval-compose-heading">
+            <h1>要测评什么？</h1>
+            <div class="tabs segmented eval-mode-switch" role="tablist" aria-label="测评模式" id="mode-tabs">
+              <button type="button" role="tab" class="tab" data-mode="direct" aria-selected="false" tabindex="-1">单题测评</button>
+              <button type="button" role="tab" class="tab" data-mode="alpha" aria-selected="true" tabindex="0">多轮对话</button>
+            </div>
+          </section>
+
+          <div class="service-line" id="service-line">
+            <p><strong id="service-line-name">科学材料</strong><span class="sep">·</span><span id="service-line-summary"></span></p>
+            <button type="button" class="btn" data-variant="secondary" data-size="sm" id="service-line-open">服务说明</button>
+          </div>
+
+          <form class="eval-composer eval-single" id="composer">
+            <label class="sr-only" for="eval-question">题目内容</label>
+            <textarea id="eval-question" placeholder="输入测评题目…" enterkeyhint="send"></textarea>
+            <div class="eval-bar">
+              <div class="eval-tools">
+                <button type="button" class="attach" aria-label="添加附件" title="添加附件" data-demo="添加附件"><svg class="icon" aria-hidden="true"><use href="#i-clip"/></svg></button>
+                <div class="eval-service" id="service-wrap">
+                  <button type="button" class="eval-service-trigger" id="service-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="service-menu">
+                    <span id="service-trigger-label">科学材料</span>
+                    <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+                  </button>
+                  <div class="eval-menu" id="service-menu" hidden>
+                    <div class="eval-menu-list" role="listbox" aria-label="选择服务" id="service-list"></div>
+                    <div class="eval-menu-foot"><button type="button" id="menu-intro"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>查看服务说明</button></div>
+                  </div>
+                </div>
+                <span class="eval-divider" aria-hidden="true"></span>
+                <button type="button" class="eval-tool" data-demo="题库选题"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span>题库选题</span></button>
+                <button type="button" class="eval-tool eval-ai" data-demo="AI 出题"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg><span>AI 出题</span></button>
+              </div>
+              <div class="eval-actions">
+                <span class="eval-count" id="char-count" hidden></span>
+                <button type="submit" class="eval-send" aria-label="开始测评" id="send" disabled><svg class="icon" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+              </div>
+            </div>
+          </form>
+
+          <section class="intro-inline" id="intro-inline" aria-labelledby="intro-inline-title" hidden>
+            <button type="button" class="intro-inline-toggle" id="intro-inline-toggle" aria-expanded="true" aria-controls="intro-inline-body">
+              <strong id="intro-inline-title">关于 科学材料</strong>
+              <span>一句话介绍、示例提问和更多说明</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+            <div class="intro-inline-body" id="intro-inline-body"></div>
+          </section>
+        </div>
+
+        <aside class="intro-panel" id="intro-panel" tabindex="-1" aria-labelledby="intro-panel-title" hidden>
+          <div class="intro-panel-head">
+            <div class="intro-headings">
+              <p class="eyebrow" data-part="eyebrow">多轮对话 · ALPHA 产品</p>
+              <h2 class="intro-title" id="intro-panel-title" data-part="title">科学材料</h2>
+            </div>
+            <button type="button" class="icon-button" aria-label="收起服务说明" data-close-intro><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+          <div class="tabs underline intro-tabs intro-panel-tabs" role="tablist" aria-label="切换服务" data-part="tabs"></div>
+          <div class="intro-panel-body" data-part="body"></div>
+          <div class="intro-panel-foot intro-actions" data-part="actions"></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<dialog class="intro-dialog" id="intro-dialog" tabindex="-1" aria-labelledby="intro-dialog-title">
+  <div class="intro-dialog-head">
+    <div class="intro-headings">
+      <p class="eyebrow" data-part="eyebrow">多轮对话 · ALPHA 产品</p>
+      <h2 class="intro-title" id="intro-dialog-title" data-part="title">科学材料</h2>
+      <p class="intro-desc" data-part="desc"></p>
+    </div>
+    <button type="button" class="icon-button" aria-label="关闭" data-close-intro><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="tabs underline intro-tabs" role="tablist" aria-label="切换服务" data-part="tabs"></div>
+  <div class="intro-dialog-body" data-part="body"></div>
+  <div class="intro-dialog-foot">
+    <span class="intro-foot-note">文案为示意，接入时替换为各服务的正式介绍</span>
+    <div class="intro-actions" data-part="actions"></div>
+  </div>
+</dialog>
+
+<div class="notes">
+  <h2>怎么看这个原型</h2>
+  <ul>
+    <li>点输入框左下角的“科学材料 ⌄”打开服务菜单：每项多了一行一句话简介，菜单底部有“查看服务说明”。</li>
+    <li>标题下面那行是当前服务的一句话介绍，旁边的“服务说明”按钮打开同一个完整介绍。</li>
+    <li>承载方式切到 B 时，输入框下方会常驻一行“关于 科学材料”，点开才展开，所以不占首页高度，但能放的内容也最少。</li>
+    <li>把“内容量”切到“很长”，会多出评测关注点、团队区别对照表和常见问题，用来看三种方式在内容变多后的表现。</li>
+    <li>弹窗打开时，上方的原型控制条仍然可以点，可以直接切换 A / B / C 对比同一个服务。</li>
+    <li>地址后缀可以直接打开某个状态：<code>#dark-A-menu</code>、<code>#light-B-intro</code>、<code>#dark-C-intro-long</code>、<code>#dark-single-menu</code>。</li>
+  </ul>
+
+  <h2>内容很多时的做法</h2>
+  <ul>
+    <li><strong>首页只留一句。</strong>菜单和标题下方只放一句话定位，不随内容变长而变长。</li>
+    <li><strong>其余内容分层放进“服务说明”。</strong>介绍、适合与不适合、示例、提问建议默认展开；常见问题和注意事项默认折叠。</li>
+    <li><strong>每个服务用同一组字段。</strong>内容再多也是固定结构，读取和扫描的方式一致，不会某个服务是一大段、另一个是列表。</li>
+    <li><strong>示例可以直接用。</strong>点示例提问会填入输入框，用例子代替一部分说明文字。</li>
+  </ul>
+
+  <h2>三种承载方式</h2>
+  <table>
+    <thead><tr><th>承载方式</th><th>A 弹窗<span class="rec">推荐</span></th><th>B 输入框下方内嵌</th><th>C 右侧面板</th></tr></thead>
+    <tbody>
+      <tr><td>能放多少</td><td>不限。正文内部滚动，标题、服务页签和底部按钮固定。</td><td>有限。高度必须封顶，否则会把输入框挤出屏幕。</td><td>不限。面板内部滚动。</td></tr>
+      <tr><td>边看边写</td><td>要关掉弹窗才能写，示例可一键带入。</td><td>可以。</td><td>可以。</td></tr>
+      <tr><td>对首页的影响</td><td>不占首页空间。</td><td>展开后输入框整体上移。</td><td>输入框变窄，整体左移。</td></tr>
+      <tr><td>窄屏</td><td>同一个弹窗。</td><td>同一个卡片。</td><td>放不下，退回弹窗。</td></tr>
+      <tr><td>适合</td><td>说明较长，以“读完再提问”为主。</td><td>只放一句话加两三个示例。</td><td>需要对照着说明写题。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>说明</h2>
+  <ul>
+    <li>三个团队的介绍文字都是示意文案，按出题指引里的方向写成，接入时需要各服务方确认后替换。</li>
+    <li>“单题测评”只写了菜单里的一句话，没有写完整说明。</li>
+    <li>这是独立原型，没有改动产品代码。</li>
+  </ul>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const esc = (value) => String(value).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[char]));
+  const focused = () => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
+
+  /* ---------- 示意文案 ---------- */
+  const MODES = {
+    alpha: { eyebrow: "多轮对话 · ALPHA 产品", note: "多轮对话：首轮提问后可以继续追问，每一轮的回答分别保存。", listLabel: "选择 ALPHA 团队" },
+    direct: { eyebrow: "单题测评", note: "单题测评：一次提问，回答结束后自动评分。", listLabel: "选择服务" },
+  };
+
+  const FAQ = [
+    { q: "首轮问题写多长合适？", a: "两三句话就够：用在什么地方、有什么约束、最在意什么。细节可以留到追问里补充。" },
+    { q: "发起后还能换团队吗？", a: "不能。一次对话固定使用一个团队。想比较不同团队的表现，分别发起两次对话。" },
+    { q: "可以上传参考资料吗？", a: "输入框里有回形针按钮时可以添加附件，附件会随当轮问题一起发送。" },
+    { q: "评分在哪里看？", a: "回答结束后，在运行详情页右侧的工作栏查看；首轮评分默认收起，点页头的侧栏图标展开。" },
+  ];
+
+  const COMPARE = {
+    head: ["科学材料", "IC 总体设计", "高级研究"],
+    keys: ["alpha-web-material", "alpha-web-ic", "alpha-web-research"],
+    rows: [
+      ["典型问题", "这个零件该用什么材料", "这个芯片该用什么架构", "这个现象为什么会发生"],
+      ["首轮要交代", "用途、工况、最在意的性能", "应用场景，功耗 / 吞吐 / 成本约束", "一个具体现象和可观察的条件"],
+      ["常见的追问", "收紧性能要求，重新比较", "改约束，问风险和取舍", "补条件，问预测和反例"],
+    ],
+  };
+
+  const OUTPUTS = [
+    "每轮回答的正文，以及团队的处理过程和最终总结",
+    "当轮生成的文件（如有），可以直接预览或下载",
+    "可以点选的后续建议，填入追问框继续",
+  ];
+
+  const SERVICES = [
+    { key: "mission-material", mode: "direct", name: "Mission 主服务", summary: "提出需要协调多个研究环节的综合材料研发任务。" },
+    { key: "advanced_research", mode: "direct", name: "Mission 高级研究", summary: "提出研究问题和已知条件，要求推导或预测。" },
+    { key: "physics-moe", mode: "direct", name: "Physics MoE", summary: "给出物理场景和目标工况，按物理定律预测结果。" },
+    { key: "alpha-rsi", mode: "direct", name: "材料配比 RSI", summary: "提出配方设计请求，交代用途、工况和性能。" },
+    { key: "alpha-combined-rsi", mode: "direct", name: "配比+制备 RSI", summary: "在配方设计的同时考虑制备工艺。" },
+    { key: "literature", mode: "direct", name: "文献检索", summary: "围绕具体对象提问，给出可定位原文的依据。" },
+    { key: "literature-aircraft", mode: "direct", name: "航空文献", summary: "围绕航空航天应用做文献检索与归纳。" },
+    { key: "new-material", mode: "direct", name: "新材料", summary: "提出新材料候选或设计思路的问题。", tag: "暂停测评", disabled: true },
+    { key: "new-material-rsi", mode: "direct", name: "新材料 RSI", summary: "提出晶体材料探索请求，给出候选和结构文件。" },
+    {
+      key: "alpha-web-material", mode: "alpha", name: "科学材料",
+      summary: "比较候选材料，或讨论选材的验证思路。",
+      intro: [
+        "适合从“一个零件在什么环境下用、最在意什么性能”出发提问。团队会比较几类候选材料，说明各自的取舍和需要验证的地方。",
+        "首轮只需交代用途、工况和约束。具体牌号、元素和配比可以留给团队提出，再在追问中逐步收紧性能要求。",
+      ],
+      good: ["按用途和工况筛选、比较候选材料", "在成本、加工性和性能之间做取舍", "为已有的选材方案补充验证思路", "调整性能要求后重新比较"],
+      bad: ["需要内部或保密数据才能回答的问题", "要求直接给出可投产的最终牌号", "与材料无关的通用问题"],
+      tips: [
+        ["先说清用在什么地方", "零件、设备或场景是什么，工作温度、介质和寿命要求大致是多少。"],
+        ["只给最在意的一两项性能", "约束太多会让首轮回答分散，其余留到追问里加。"],
+        ["候选交给团队来提", "除非有参考牌号或硬性门槛，不必自己指定元素和配比。"],
+        ["要求给出比较依据", "请团队说明按什么指标比较，方便后续追问和评分。"],
+      ],
+      outputs: ["每轮回答的正文，包含候选材料和比较依据", ...OUTPUTS.slice(1)],
+      examples: [
+        ["选材比较", "户外储能机柜的壳体要常年处在海边高湿盐雾环境，预算有限，有哪些耐蚀又好加工的材料可以比较？"],
+        ["高温支撑件", "航发排气段有一个薄壁支撑件，工作温度约 600°C，想找几种强度高、又能做出来的材料，并比较它们的取舍。"],
+        ["验证思路", "我们准备用一种钛合金做化工反应器的搅拌轴，接触弱酸性介质。这个选型需要重点验证哪些性能？"],
+      ],
+      followups: ["把重量上限收紧到 8 kg，候选怎么变？", "第二和第三个候选在疲劳性能上差多少？", "如果批量只有几十件，加工方式该怎么选？", "这些候选各自最需要先做哪项验证？"],
+      scoring: ["是否覆盖了题目给出的用途、工况和约束", "候选之间是否有明确的比较依据", "追问后能否按新的要求调整，而不是重复上一轮", "结论是否标出了假设和需要验证的部分"],
+    },
+    {
+      key: "alpha-web-ic", mode: "alpha", name: "IC 总体设计",
+      summary: "给出应用和约束，比较芯片架构或划分模块。",
+      intro: [
+        "适合从一个具体的芯片应用出发，说明功耗、吞吐量或成本上的约束，让团队比较可选的架构，或者讨论各功能模块怎么划分。",
+        "首轮给出应用和主要约束即可。时钟、面积、接口等细节可以在追问中逐步补充或调整。",
+      ],
+      good: ["比较同一需求下的几种架构方案", "讨论模块划分和接口取舍", "在功耗、性能和成本之间做权衡", "根据新增的约束调整已有方案"],
+      bad: ["需要内部工艺库或保密规格的问题", "要求直接交付可流片的网表或版图", "与芯片设计无关的通用问题"],
+      tips: [
+        ["先定应用场景", "芯片用在哪类设备上，处理什么任务，主要指标是什么。"],
+        ["约束写成可比较的数值", "功耗、吞吐量、成本给出大致范围，团队才有取舍的依据。"],
+        ["指出最紧的一项", "说明哪个约束最难满足，团队会围绕它展开比较。"],
+        ["问清取舍", "请团队说明每个方案放弃了什么，方便后续追问。"],
+      ],
+      outputs: ["每轮回答的正文，包含架构比较或模块划分建议", ...OUTPUTS.slice(1)],
+      examples: [
+        ["低功耗音频", "TWS 耳机的音频前端芯片，播放时整体功耗要尽量低。比较几种模数转换架构在这个约束下的取舍。"],
+        ["模块划分", "电池供电的图像传感器信号链，要在 5 mW 以内完成 12 位、20 Mbps 的采集，模拟和数字部分该怎么划分？"],
+        ["成本优先", "家用的感应芯片只需要判断有没有人靠近，成本压得很低。有哪些架构可以比较？"],
+      ],
+      followups: ["把功耗预算再降一半，哪个方案还能满足？", "如果采样率提高一倍，模块划分要怎么改？", "第二种架构在噪声上有什么风险？", "按小批量生产估算，哪个方案成本更低？"],
+      scoring: ["是否回应了题目给出的应用和约束", "架构比较是否有可核对的依据", "调整约束后方案是否相应变化", "是否说明了假设和没有覆盖的风险"],
+    },
+    {
+      key: "alpha-web-research", mode: "alpha", name: "高级研究",
+      summary: "针对一个具体的科学现象，寻求可检验的解释。",
+      intro: [
+        "适合围绕一个具体的科学现象提问：说明在什么条件下可以观察到什么，请团队提出可检验的解释，或者设计验证方法。",
+        "首轮交代现象和条件即可。实验条件、测量手段和反例可以在追问中补充。",
+      ],
+      good: ["解释实验或仿真中观察到的现象", "比较几种可能的机理", "设计能区分不同解释的验证实验", "根据新补充的条件修正判断"],
+      bad: ["没有具体现象的泛泛而谈", "需要未公开数据才能判断的问题", "要求保证某个结论一定成立"],
+      tips: [
+        ["一次只问一个现象", "把观察到的结果和对应条件写清楚，避免一次提多个问题。"],
+        ["写出可观察的条件", "温度、尺度、时间等条件越明确，解释越有针对性。"],
+        ["要求可检验", "请团队说明用什么实验或计算能验证，方便在追问中深入。"],
+        ["主动要反例", "问清哪种结果会推翻这个解释，便于判断结论是否站得住。"],
+      ],
+      outputs: ["每轮回答的正文，包含解释、推理过程或验证方案", ...OUTPUTS.slice(1)],
+      examples: [
+        ["机理解释", "铜箔在反复弯折后电阻会缓慢上升，但表面看不到裂纹。有哪些可检验的解释？"],
+        ["验证方法", "同一种涂层在潮湿空气里吸附的水比干燥空气里预测的更多。怎样设计实验判断这是毛细凝聚还是表面化学反应？"],
+        ["比较解释", "细金属丝的熔点明显低于块体材料，而且越细越低。比较几种解释各自预期的规律。"],
+      ],
+      followups: ["如果把丝的直径再小一个量级，哪种解释会失效？", "这个解释对温度依赖有什么预测？", "有哪些常见的反例需要排除？", "用现有设备能做的最简单的验证是什么？"],
+      scoring: ["解释是否回应了题目给出的现象和条件", "推理是否给出了可核对的预测", "补充条件后是否修正，或者坚持并有理由", "是否区分了已验证的结论和假设"],
+    },
+  ];
+
+  const NOTES = [
+    "回答由模型生成，关键结论和数值需要自行核实。",
+    "每轮回答分别保存；追问会带上此前的对话内容。",
+    "评测分数反映任务完成度和表达质量，不等于科学结论已被验证。",
+  ];
+  /* ---------- 状态与元素 ---------- */
+  const state = { theme: "dark", variant: "A", length: "std", mode: "alpha", service: "alpha-web-material", last: { direct: "mission-material", alpha: "alpha-web-material" }, menuOpen: false, introOpen: false, introKey: "alpha-web-material" };
+  const wide = window.matchMedia("(min-width: 1280px)");
+  const service = (key) => SERVICES.find((item) => item.key === key);
+  const modeServices = () => SERVICES.filter((item) => item.mode === state.mode);
+
+  const root = document.documentElement;
+  const demoBar = $("#demo-bar");
+  const evalPage = $("#eval-page");
+  const inner = $("#eval-inner");
+  const modeTabs = $("#mode-tabs");
+  const lineName = $("#service-line-name");
+  const lineSummary = $("#service-line-summary");
+  const trigger = $("#service-trigger");
+  const triggerLabel = $("#service-trigger-label");
+  const wrap = $("#service-wrap");
+  const menu = $("#service-menu");
+  const list = $("#service-list");
+  const textarea = $("#eval-question");
+  const send = $("#send");
+  const charCount = $("#char-count");
+  const scrim = $("#scrim");
+  const dialog = $("#intro-dialog");
+  const inline = $("#intro-inline");
+  const inlineToggle = $("#intro-inline-toggle");
+  const inlineBody = $("#intro-inline-body");
+  const inlineTitle = $("#intro-inline-title");
+  const panel = $("#intro-panel");
+  let lastFocus = null;
+
+  new ResizeObserver(() => { root.style.setProperty("--demo-h", `${demoBar.offsetHeight}px`); }).observe(demoBar);
+
+  /* ---------- 首页 ---------- */
+  function renderHome() {
+    const current = service(state.service);
+    $$(".tab", modeTabs).forEach((tab) => {
+      const selected = tab.dataset.mode === state.mode;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    triggerLabel.textContent = current.name;
+    lineName.textContent = current.name;
+    lineSummary.textContent = current.summary;
+    list.setAttribute("aria-label", MODES[state.mode].listLabel);
+    list.innerHTML = modeServices().map((item) => {
+      const disabled = item.disabled === true;
+      return `<button type="button" class="eval-option" role="option" data-key="${item.key}" aria-selected="${item.key === state.service}"${disabled ? ' aria-disabled="true" disabled' : ""}>
+        <span class="check"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span class="eval-option-body"><span class="eval-option-name">${esc(item.name)}</span><span class="eval-option-desc">${esc(item.summary)}</span></span>
+        ${item.tag ? `<span class="tag">${esc(item.tag)}</span>` : ""}
+      </button>`;
+    }).join("");
+    syncInline();
+  }
+
+  /* B 内嵌：输入框下方常驻一行，打开时展开 */
+  function syncInline() {
+    const item = service(state.service);
+    const expanded = state.variant === "B" && state.introOpen;
+    const stamp = `${state.service}|${state.length}`;
+    inline.hidden = state.variant !== "B";
+    inlineToggle.setAttribute("aria-expanded", String(expanded));
+    inlineBody.hidden = !expanded;
+    inlineTitle.textContent = `关于 ${item.name}`;
+    if (expanded && inlineBody.dataset.stamp !== stamp) {
+      inlineBody.dataset.stamp = stamp;
+      inlineBody.innerHTML = `${introHtml(state.service, { compact: true })}<div class="intro-inline-foot"><button type="button" class="btn" data-variant="secondary" data-size="sm" data-open-full>在弹窗中查看完整说明</button></div>`;
+      inlineBody.scrollTop = 0;
+    }
+  }
+
+  function chooseService(key) {
+    state.service = key;
+    state.last[state.mode] = key;
+    renderHome();
+    syncComposer();
+  }
+
+  function setMode(mode) {
+    if (!MODES[mode] || mode === state.mode) return;
+    state.mode = mode;
+    state.service = state.last[mode];
+    renderHome();
+    reopenIntroIfOpen();
+    syncHash();
+  }
+
+  function syncComposer() {
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
+    const count = textarea.value.length;
+    send.disabled = count === 0;
+    charCount.hidden = count === 0;
+    charCount.textContent = `${count} 字`;
+  }
+
+  /* ---------- 服务菜单 ---------- */
+  function fitMenu() {
+    if (!state.menuOpen) return;
+    const anchor = trigger.getBoundingClientRect();
+    const page = evalPage.getBoundingClientRect();
+    const top = Math.max(page.top, 0) + 8;
+    const bottom = Math.min(page.bottom, window.innerHeight) - 8;
+    const chrome = $(".eval-menu-foot", menu).offsetHeight + 18;
+    const above = anchor.top - top - 8 - chrome;
+    const below = bottom - anchor.bottom - 8 - chrome;
+    const opensBelow = above < list.scrollHeight && below > above;
+    menu.dataset.opensBelow = String(opensBelow);
+    list.style.maxHeight = `${Math.max(96, opensBelow ? below : above)}px`;
+    // 菜单右缘超出页面时向左收，保持完整可见
+    const overflow = menu.getBoundingClientRect().right - (Math.min(page.right, window.innerWidth) - 8);
+    menu.style.left = overflow > 0 ? `${Math.max(page.left + 8 - anchor.left, -overflow)}px` : "0px";
+  }
+
+  function openMenu() {
+    closeIntro({ restore: false });
+    state.menuOpen = true;
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    fitMenu();
+    syncHash();
+    syncDemo();
+  }
+
+  function closeMenu(restore = true) {
+    if (!state.menuOpen) return;
+    state.menuOpen = false;
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    if (restore) trigger.focus();
+    syncHash();
+    syncDemo();
+  }
+
+  /* ---------- 服务说明的内容块（三种承载方式共用） ---------- */
+  const section = (title, body) => `<section class="isec"><h3>${title}</h3>${body}</section>`;
+  const dotList = (items, className = "") => `<ul class="dot-list ${className}">${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`;
+  const exampleHtml = ([tag, text]) => `<button type="button" class="example" data-example="${esc(text)}"><span class="example-tag">${esc(tag)}</span><span class="example-text">${esc(text)}</span><span class="example-action">填入输入框<svg class="icon" aria-hidden="true" style="width:14px;height:14px"><use href="#i-arrow-right"/></svg></span></button>`;
+
+  const compareNarrow = (key) => `<div class="compare-narrow"><dl class="compare-list">${COMPARE.keys.map((item, index) => `<div class="compare-item" data-current="${item === key}"><dt>${esc(COMPARE.head[index])}</dt>${COMPARE.rows.map((row) => `<dd><span>${esc(row[0])}</span><span>${esc(row[index + 1])}</span></dd>`).join("")}</div>`).join("")}</dl></div>`;
+
+  function restHtml(detail, { long, examples }) {
+    let html = section("适合问什么", `<div class="isec-grid"><div><p class="isec-col-title">适合</p>${dotList(detail.good, "ok")}</div><div><p class="isec-col-title">不适合</p>${dotList(detail.bad, "no")}</div></div>`);
+    if (examples) html += section("示例提问", `<p class="isec-hint">点示例会填入输入框，可以修改后再发起。</p><div class="examples">${detail.examples.map(exampleHtml).join("")}</div>`);
+    html += section("怎样提问效果好", `<ol class="tips">${detail.tips.map(([title, text]) => `<li><div><strong>${esc(title)}</strong><span>${esc(text)}</span></div></li>`).join("")}</ol>`);
+    html += section("你会得到什么", dotList(detail.outputs));
+    html += section("后续可以这样追问", `<div class="chips">${detail.followups.map((item) => `<span class="chip">${esc(item)}</span>`).join("")}</div>`);
+    if (long) {
+      html += section("评测时关注什么", dotList(detail.scoring));
+      html += section("和其他团队的区别", `<div class="compare-wide"><div class="compare-wrap"><table class="compare"><thead><tr><th scope="col"></th>${COMPARE.head.map((name, index) => `<th scope="col" data-current="${COMPARE.keys[index] === detail.key}">${esc(name)}</th>`).join("")}</tr></thead><tbody>${COMPARE.rows.map((row) => `<tr><th scope="row">${esc(row[0])}</th>${row.slice(1).map((cell, index) => `<td data-current="${COMPARE.keys[index] === detail.key}">${esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>${compareNarrow(detail.key)}`);
+      html += section("常见问题", FAQ.map((item) => `<details class="faq"><summary>${esc(item.q)}</summary><p>${esc(item.a)}</p></details>`).join(""));
+    }
+    html += `<details class="isec-details"><summary>注意事项</summary>${dotList(NOTES)}</details>`;
+    return html;
+  }
+
+  function introHtml(key, { compact = false } = {}) {
+    const item = service(key);
+    if (!item.intro) {
+      return `<div class="intro-placeholder"><p>${esc(item.summary)}</p><p>这个服务只有一句话介绍。原型只为“多轮对话”的三个团队写了完整说明，其他服务接入后会显示同样结构的内容。</p></div>`;
+    }
+    const long = state.length === "long";
+    const lead = compact ? [item.intro[0]] : item.intro;
+    const head = `<p class="intro-mode">${esc(MODES[state.mode].note)}</p><section class="isec isec-lead"><p class="intro-lead">${esc(lead[0])}</p>${lead.slice(1).map((text) => `<p class="intro-p">${esc(text)}</p>`).join("")}</section>`;
+    if (compact) {
+      return `${head}${section("示例提问", `<div class="examples">${item.examples.slice(0, 2).map(exampleHtml).join("")}</div>`)}<details class="isec-more"><summary>更多说明：适合的问题、提问建议、输出内容和注意事项</summary><div class="isec-first">${restHtml(item, { long, examples: true })}</div></details>`;
+    }
+    return head + restHtml(item, { long, examples: true });
+  }
+
+  const tabsHtml = (activeKey) => modeServices().map((item) => `<button type="button" role="tab" class="tab" data-intro-tab="${item.key}" aria-selected="${item.key === activeKey}">${esc(item.name)}</button>`).join("");
+
+  const actionsHtml = (key) => key === state.service
+    ? `<button type="button" class="btn" data-variant="secondary" data-close-intro>关闭</button><button type="button" class="btn" data-variant="primary" data-close-intro>知道了</button>`
+    : `<button type="button" class="btn" data-variant="secondary" data-close-intro>关闭</button><button type="button" class="btn" data-variant="primary" data-use-service="${key}">切换到 ${esc(service(key).name)}</button>`;
+
+  function paint(surface, key) {
+    const item = service(key);
+    $$("[data-part]", surface).forEach((node) => {
+      const part = node.dataset.part;
+      if (part === "eyebrow") node.textContent = MODES[state.mode].eyebrow;
+      else if (part === "title") node.textContent = item.name;
+      else if (part === "desc") node.textContent = item.summary;
+      else if (part === "tabs") node.innerHTML = tabsHtml(key);
+      else if (part === "body") { node.innerHTML = introHtml(key); node.scrollTop = 0; }
+      else if (part === "actions") node.innerHTML = actionsHtml(key);
+    });
+  }
+
+  /* ---------- 打开与关闭：A 弹窗 / C 侧栏（B 由 syncInline 处理） ---------- */
+  function openDialog(key) {
+    paint(dialog, key);
+    scrim.hidden = false;
+    if (!dialog.open) dialog.show();
+    dialog.focus();
+  }
+
+  function openPanel(key) {
+    paint(panel, key);
+    panel.hidden = false;
+    inner.dataset.panel = "open";
+    evalPage.dataset.panel = "open";
+    panel.focus();
+  }
+
+  function openIntro(key = state.service) {
+    closeMenu(false);
+    lastFocus = focused();
+    state.introOpen = true;
+    state.introKey = key;
+    if (state.variant === "B") {
+      syncInline();
+      const card = inline.getBoundingClientRect();
+      const overflow = card.bottom - (evalPage.getBoundingClientRect().bottom - 8);
+      if (overflow > 0) evalPage.scrollTop += overflow;
+    } else if (state.variant === "C" && wide.matches) {
+      openPanel(key);
+    } else {
+      openDialog(key);
+      if (state.variant === "C") toast("当前宽度放不下侧栏，已改用弹窗");
+    }
+    syncHash();
+    syncDemo();
+  }
+
+  function closeIntro({ restore = true } = {}) {
+    const wasOpen = state.introOpen;
+    state.introOpen = false;
+    if (dialog.open) dialog.close();
+    scrim.hidden = true;
+    panel.hidden = true;
+    delete inner.dataset.panel;
+    delete evalPage.dataset.panel;
+    syncInline();
+    if (restore && wasOpen && lastFocus && document.contains(lastFocus)) lastFocus.focus();
+    if (wasOpen) { syncHash(); syncDemo(); }
+  }
+
+  function reopenIntroIfOpen() {
+    if (!state.introOpen) return;
+    const keep = lastFocus;
+    closeIntro({ restore: false });
+    lastFocus = keep;
+    openIntro(state.service);
+  }
+
+  /* ---------- 交互 ---------- */
+  function toast(text) {
+    const node = document.createElement("div");
+    node.className = "toast is-visible";
+    node.setAttribute("role", "status");
+    node.textContent = text;
+    document.body.appendChild(node);
+    setTimeout(() => node.classList.remove("is-visible"), 1800);
+    setTimeout(() => node.remove(), 2200);
+  }
+
+  function fillExample(text, key) {
+    if (state.service !== key) chooseService(key);
+    textarea.value = text;
+    syncComposer();
+    closeIntro({ restore: false });
+    closeMenu(false);
+    textarea.focus();
+    toast("示例已填入，可以修改后再发起");
+  }
+
+  modeTabs.addEventListener("click", (event) => {
+    const tab = event.target.closest(".tab[data-mode]");
+    if (tab) setMode(tab.dataset.mode);
+  });
+  modeTabs.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    setMode(state.mode === "alpha" ? "direct" : "alpha");
+  });
+
+  trigger.addEventListener("click", () => { if (state.menuOpen) closeMenu(); else openMenu(); });
+  list.addEventListener("click", (event) => {
+    const option = event.target.closest(".eval-option");
+    if (option && !option.disabled) { chooseService(option.dataset.key); closeMenu(); }
+  });
+  wrap.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { if (state.menuOpen) { event.preventDefault(); closeMenu(); } return; }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const options = $$(".eval-option:not(:disabled)", list);
+    event.preventDefault();
+    if (!state.menuOpen) openMenu();
+    const index = options.indexOf(document.activeElement);
+    const next = event.key === "Home" ? options[0] : event.key === "End" ? options[options.length - 1]
+      : options[index < 0 ? (event.key === "ArrowDown" ? 0 : options.length - 1) : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length];
+    next?.focus();
+  });
+  $("#menu-intro").addEventListener("click", () => openIntro(state.service));
+  $("#service-line-open").addEventListener("click", () => openIntro(state.service));
+  document.addEventListener("pointerdown", (event) => { if (state.menuOpen && !wrap.contains(event.target)) closeMenu(false); });
+  evalPage.addEventListener("scroll", fitMenu, { passive: true });
+  window.addEventListener("resize", fitMenu);
+
+  inlineToggle.addEventListener("click", () => { if (state.introOpen) closeIntro(); else openIntro(state.service); });
+  scrim.addEventListener("click", () => closeIntro());
+  dialog.addEventListener("cancel", (event) => { event.preventDefault(); closeIntro(); });
+
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest("[data-close-intro]")) { closeIntro(); return; }
+    const use = target.closest("[data-use-service]");
+    if (use) {
+      chooseService(use.dataset.useService);
+      closeIntro({ restore: false });
+      trigger.focus();
+      toast(`已切换到 ${service(state.service).name}`);
+      return;
+    }
+    const tab = target.closest("[data-intro-tab]");
+    if (tab) {
+      state.introKey = tab.dataset.introTab;
+      const surface = tab.closest(".intro-dialog, .intro-panel");
+      paint(surface, state.introKey);
+      $("[data-intro-tab][aria-selected='true']", surface)?.focus();
+      return;
+    }
+    const example = target.closest("[data-example]");
+    if (example) { fillExample(example.dataset.example, state.introKey); return; }
+    if (target.closest("[data-open-full]")) { closeIntro({ restore: false }); openDialog(state.introKey); return; }
+    const demo = target.closest("[data-demo]");
+    if (demo) { toast(`原型：这里会打开“${demo.dataset.demo}”`); return; }
+    const jump = target.closest("[data-jump]");
+    if (jump) {
+      if (jump.dataset.jump === "menu") { trigger.focus(); openMenu(); }
+      else openIntro(state.service);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const tabs = event.target instanceof Element ? event.target.closest("[data-part='tabs']") : null;
+    if (!tabs) return;
+    event.preventDefault();
+    const items = $$("[data-intro-tab]", tabs);
+    const index = items.findIndex((item) => item.getAttribute("aria-selected") === "true");
+    items[(index + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length]?.click();
+  });
+
+  textarea.addEventListener("input", syncComposer);
+  $("#composer").addEventListener("submit", (event) => { event.preventDefault(); if (!send.disabled) toast(`原型：这里会向 ${service(state.service).name} 发起测评`); });
+
+  /* ---------- 原型控制条与地址后缀 ---------- */
+  function syncDemo() {
+    $$("[data-theme-btn]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.themeBtn === state.theme)));
+    $$("[data-length-btn]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.lengthBtn === state.length)));
+    $$("[data-variant-btn]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.variantBtn === state.variant)));
+    $$("[data-jump]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.jump === "menu" ? state.menuOpen : state.introOpen)));
+  }
+
+  function setVariant(variant) {
+    if (variant === state.variant) return;
+    const { introOpen, introKey } = state;
+    const keep = lastFocus;
+    closeIntro({ restore: false });
+    lastFocus = keep;
+    state.variant = variant;
+    syncInline();
+    if (introOpen) openIntro(introKey);
+    syncDemo();
+    syncHash();
+  }
+
+  function setLength(length) {
+    if (length === state.length) return;
+    state.length = length;
+    syncDemo();
+    reopenIntroIfOpen();
+    syncInline();
+    syncHash();
+  }
+
+  demoBar.addEventListener("click", (event) => {
+    const theme = event.target.closest("[data-theme-btn]");
+    const variant = event.target.closest("[data-variant-btn]");
+    const length = event.target.closest("[data-length-btn]");
+    if (theme && theme.dataset.themeBtn !== state.theme) {
+      state.theme = theme.dataset.themeBtn;
+      root.dataset.theme = state.theme;
+      syncDemo();
+      syncHash();
+    }
+    if (variant) setVariant(variant.dataset.variantBtn);
+    if (length) setLength(length.dataset.lengthBtn);
+  });
+
+  wide.addEventListener("change", () => {
+    if (state.introOpen && state.variant === "C") reopenIntroIfOpen();
+  });
+
+  function syncHash() {
+    const parts = [state.theme, state.variant, state.menuOpen ? "menu" : state.introOpen ? "intro" : "home"];
+    if (state.length === "long") parts.push("long");
+    if (state.mode === "direct") parts.push("single");
+    const key = state.mode === "alpha" ? { "alpha-web-ic": "ic", "alpha-web-research": "research" }[state.service] : "";
+    if (key) parts.push(key);
+    try { history.replaceState(null, "", `#${parts.filter(Boolean).join("-")}`); } catch { /* 忽略 */ }
+  }
+
+  function applyHash() {
+    const parts = location.hash.replace(/^#/, "").split("-").filter(Boolean);
+    state.theme = parts.includes("light") ? "light" : "dark";
+    state.variant = ["A", "B", "C"].find((item) => parts.includes(item)) || "A";
+    state.length = parts.includes("long") ? "long" : "std";
+    state.mode = parts.includes("single") ? "direct" : "alpha";
+    state.service = state.mode === "direct" ? "mission-material" : parts.includes("ic") ? "alpha-web-ic" : parts.includes("research") ? "alpha-web-research" : "alpha-web-material";
+    state.last[state.mode] = state.service;
+    root.dataset.theme = state.theme;
+    closeMenu(false);
+    closeIntro({ restore: false });
+    renderHome();
+    syncComposer();
+    if (parts.includes("menu")) openMenu();
+    if (parts.includes("intro")) openIntro(state.service);
+    if (parts.includes("end")) {
+      const surface = state.variant === "B" ? inline : state.variant === "C" && wide.matches ? panel : dialog;
+      const body = surface === inline ? inlineBody : $("[data-part='body']", surface);
+      body.scrollTop = body.scrollHeight;
+    }
+    syncDemo();
+  }
+
+  window.addEventListener("hashchange", applyHash);
+  applyHash();
+  syncHash();
+})();
+
+</script>
+</body>
+</html>

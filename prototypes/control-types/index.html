@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>运行详情 · 操作控件分型</title>
+<style>
+  :root {
+    --bg: #f6f6f7;
+    --surface: #ffffff;
+    --surface-2: #f7f7f7;
+    --surface-3: #efefef;
+    --fg: #202020;
+    --muted: #636363;
+    --subtle: #767676;
+    --line: #dcdcdc;
+    --action: #202020;
+    --action-hover: #363636;
+    --action-fg: #ffffff;
+    --accent: #2563eb;
+    --selected: #e5e5e5;
+    --seg-active: #ffffff;
+    --shadow: 0 1px 2px rgba(16, 17, 19, .06);
+    --pop: 0 12px 32px rgba(16, 17, 19, .14), 0 2px 6px rgba(16, 17, 19, .06);
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-full: 999px;
+    --motion: 120ms cubic-bezier(.2, 0, 0, 1);
+  }
+  :root[data-theme="dark"] {
+    --bg: #171717;
+    --surface: #212121;
+    --surface-2: #2a2a2a;
+    --surface-3: #2f2f2f;
+    --fg: #ececec;
+    --muted: #b4b4b4;
+    --subtle: #8a8a8a;
+    --line: #3d3d3d;
+    --action: #ffffff;
+    --action-hover: #e3e3e3;
+    --action-fg: #171717;
+    --accent: #7ab7ff;
+    --selected: #3a3a3a;
+    --seg-active: #3a3a3a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .28);
+    --pop: 0 12px 32px rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .28);
+  }
+  * { box-sizing: border-box; }
+  html { min-width: 320px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, a { font: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
+  .icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .page {
+    width: min(100%, 1240px);
+    margin: 0 auto;
+    padding: 40px 32px 72px;
+  }
+  .page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 22px;
+  }
+  .kicker {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+    letter-spacing: .04em;
+  }
+  h1 {
+    margin: 0;
+    font-size: 26px;
+    line-height: 34px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+  .lead {
+    max-width: 760px;
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .theme-toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .theme-toggle:hover { background: var(--surface-3); }
+  .theme-toggle .icon { width: 16px; height: 16px; }
+
+  .control-map {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+    margin: 20px 0 28px;
+  }
+  .control-card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .control-card .type {
+    display: block;
+    margin-bottom: 12px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: .06em;
+  }
+  .control-card .demo {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    margin-bottom: 10px;
+  }
+  .control-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--fg);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background var(--motion), border-color var(--motion), color var(--motion);
+  }
+  .btn .icon { width: 16px; height: 16px; }
+  .btn-trigger {
+    border-color: var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .btn-trigger:hover { background: var(--surface-3); }
+  .btn-toggle {
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+  }
+  .btn-toggle:hover { background: var(--surface-3); color: var(--fg); }
+  .btn-toggle[aria-expanded="true"] { background: var(--selected); color: var(--fg); }
+  .btn-toggle .chev { transition: transform var(--motion); }
+  .btn-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .btn-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--muted);
+  }
+  .btn-icon:hover { background: var(--surface-3); color: var(--fg); }
+  .btn-round {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--fg);
+  }
+  .btn-round:hover { background: var(--surface-3); border-color: var(--muted); }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 13px;
+    border: 1px solid var(--action);
+    border-radius: var(--radius-full);
+    background: var(--action);
+    color: var(--action-fg);
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .btn-primary:hover { background: var(--action-hover); border-color: var(--action-hover); }
+  .btn-primary .icon { width: 14px; height: 14px; }
+  .btn-primary.btn-square { border-radius: var(--radius-sm); }
+  .count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-full);
+    background: var(--surface-3);
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .seg {
+    display: inline-flex;
+    align-self: flex-start;
+    gap: 2px;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    overflow-x: auto;
+  }
+  .seg button {
+    flex: none;
+    height: 32px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--fg); }
+  .seg button[aria-selected="true"] {
+    background: var(--seg-active);
+    color: var(--fg);
+    box-shadow: var(--shadow);
+  }
+  .tabs-line {
+    display: flex;
+    gap: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tabs-line button {
+    height: 42px;
+    margin-bottom: -1px;
+    padding: 0 1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .tabs-line button[aria-selected="true"] { border-color: var(--fg); color: var(--fg); }
+  .tabs-line button:hover { color: var(--fg); }
+
+  .board {
+    margin: 18px 0;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+  .board-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .board-head .tag {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--radius-full);
+    background: var(--surface-3);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+  }
+  .board-head h2 {
+    margin: 1px 0 0;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+  .board-head p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 19px;
+  }
+  .board-head .rec {
+    margin-left: auto;
+    flex: none;
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 16px;
+    font-weight: 600;
+  }
+  .mock {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .mock-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .mock-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .mock-title { min-width: 0; }
+  .mock-title strong {
+    display: block;
+    overflow: hidden;
+    color: var(--fg);
+    font-size: 13.5px;
+    line-height: 20px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mock-title small { display: block; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .mock-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .mock-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 316px;
+    min-height: 288px;
+  }
+  .mock-chat {
+    min-width: 0;
+    padding: 20px 22px;
+    border-right: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .fake-question {
+    margin: 0 0 14px;
+    color: var(--fg);
+    font-size: 13px;
+    line-height: 21px;
+    font-weight: 600;
+  }
+  .fake-line {
+    height: 8px;
+    margin: 0 0 8px;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+  }
+  .fake-line.w-92 { width: 92%; }
+  .fake-line.w-78 { width: 78%; }
+  .fake-line.w-86 { width: 86%; }
+  .fake-line.w-54 { width: 54%; }
+  .fake-line.w-64 { width: 64%; }
+  .fake-block {
+    margin-top: 16px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 18px;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 16px;
+    background: var(--surface);
+  }
+  .panel[hidden] { display: none; }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .panel-meta { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 18px; }
+  .score-list { display: grid; gap: 8px; }
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    line-height: 20px;
+  }
+  .score-row:first-child { border-top: 0; padding-top: 0; }
+  .score-row span { color: var(--muted); }
+  .score-row strong {
+    margin-left: auto;
+    color: var(--fg);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .score-bar {
+    flex: 1;
+    max-width: 76px;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .score-bar i { display: block; height: 100%; border-radius: inherit; background: var(--muted); }
+  .panel-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .panel-spacer { flex: 1; }
+  .panel-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .panel-footer .btn-primary { width: 100%; }
+  .panel > .btn-primary { align-self: flex-start; }
+
+  .utility-bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+  }
+  .utility-bar .btn {
+    height: 34px;
+    padding: 0 11px;
+    border-radius: var(--radius-full);
+    color: var(--muted);
+  }
+  .utility-bar .btn:hover { background: var(--surface-3); color: var(--fg); }
+  .utility-bar .btn-icon { width: 34px; height: 34px; }
+  .utility-bar .divider { width: 1px; height: 16px; background: var(--line); }
+  .text-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .text-back:hover { color: var(--fg); }
+  .text-back .icon { width: 16px; height: 16px; }
+  .btn-trigger-outline {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: transparent;
+  }
+  .btn-trigger-outline:hover { background: var(--surface-3); }
+  .btn-toggle-bordered {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+  }
+  .btn-toggle-bordered[aria-expanded="true"] { background: var(--selected); color: var(--fg); }
+  .btn-toggle-bordered:hover { background: var(--surface-3); color: var(--fg); }
+
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 20px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .notes li {
+    position: relative;
+    padding-left: 12px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .notes li::before {
+    position: absolute;
+    top: 8px;
+    left: 0;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--subtle);
+    content: "";
+  }
+  .notes b { color: var(--fg); font-weight: 600; }
+
+  .rules {
+    margin-top: 30px;
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+  .rules h2 { margin: 0 0 4px; font-size: 16px; line-height: 24px; font-weight: 600; }
+  .rules > p { margin: 0 0 16px; color: var(--muted); font-size: 12.5px; line-height: 19px; }
+  .rule-table { width: 100%; border-collapse: collapse; }
+  .rule-table th, .rule-table td {
+    padding: 10px 12px;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .rule-table th {
+    border-top: 0;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .rule-table td:first-child { color: var(--fg); font-weight: 600; white-space: nowrap; }
+  .rule-table td { color: var(--muted); }
+  .rule-table td:nth-child(2) { color: var(--fg); }
+  .footer-note {
+    margin: 22px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 19px;
+  }
+
+  @media (max-width: 1100px) {
+    .control-map { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 860px) {
+    .page { padding: 28px 16px 52px; }
+    .page-head { flex-direction: column; gap: 14px; }
+    .mock-body { grid-template-columns: minmax(0, 1fr); }
+    .mock-chat { border-right: 0; border-bottom: 1px solid var(--line); min-height: 180px; }
+    .panel { border-top: 0; }
+    .notes { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 620px) {
+    .control-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .board { padding: 14px; }
+    .mock-top { align-items: flex-start; flex-direction: column; }
+    .mock-actions { width: 100%; margin-left: 0; flex-wrap: wrap; }
+    .rule-table th:nth-child(3), .rule-table td:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h2.8l2 2H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M15 5v14"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+</svg>
+
+<div class="page">
+  <header class="page-head">
+    <div>
+      <p class="kicker">SCIENCE 评测 · 运行详情</p>
+      <h1>操作控件分型</h1>
+      <p class="lead">现在“返回、文件、评分、更多、范围切换、重新评分”都用了同一种胶囊形，但操作类型完全不同。下面先给三版组合，建议只采用一版，再写进规范并全站扫描同类问题。</p>
+    </div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换深浅色">
+      <svg class="icon"><use href="#i-moon"/></svg><span>深色</span>
+    </button>
+  </header>
+
+  <section class="control-map" aria-label="六类操作控件">
+    <article class="control-card">
+      <span class="type">导航 / 返回</span>
+      <div class="demo"><a class="btn-round" href="#" aria-label="返回运行记录" onclick="return false"><svg class="icon"><use href="#i-arrow-left"/></svg></a></div>
+      <p>独立放在页头左侧，圆形 40 / 44；不要混在右侧操作区。</p>
+    </article>
+    <article class="control-card">
+      <span class="type">弹窗入口</span>
+      <div class="demo"><button class="btn btn-trigger" type="button"><svg class="icon"><use href="#i-folder"/></svg>文件 <span class="count">10</span></button></div>
+      <p>描边或浅底加圆角 8；只用于打开浮层，不用实底。</p>
+    </article>
+    <article class="control-card">
+      <span class="type">侧栏开关</span>
+      <div class="demo"><button class="btn btn-toggle" type="button" aria-expanded="true"><svg class="icon"><use href="#i-panel"/></svg>评分<svg class="icon chev"><use href="#i-chevron"/></svg></button></div>
+      <p>无底或浅底；文案只写对象；展开态用底色和箭头表示。</p>
+    </article>
+    <article class="control-card">
+      <span class="type">更多菜单</span>
+      <div class="demo"><button class="btn-icon" type="button" aria-label="更多操作"><svg class="icon"><use href="#i-dots"/></svg></button></div>
+      <p>纯图标，无描边；点击区 40 / 44，鼠标悬停只变底色。</p>
+    </article>
+    <article class="control-card">
+      <span class="type">范围切换</span>
+      <div class="demo"><div class="seg" role="tablist" aria-label="范围示例"><button type="button" role="tab" aria-selected="true">首轮</button><button type="button" role="tab" aria-selected="false">多轮</button></div></div>
+      <p>内嵌轨道，不借用按钮样式；选中项是轨道里的 pill。</p>
+    </article>
+    <article class="control-card">
+      <span class="type">命令 / 重评</span>
+      <div class="demo"><button class="btn-primary" type="button"><svg class="icon"><use href="#i-restart"/></svg>重新评分</button></div>
+      <p>同一视图只保留一个实底命令；范围由上方切换决定。</p>
+    </article>
+  </section>
+
+  <section class="board" aria-labelledby="board-a-title">
+    <div class="board-head">
+      <span class="tag">方案 A</span>
+      <div>
+        <h2 id="board-a-title">语义分型</h2>
+        <p>不动布局，只按操作类型区分层级：导航独立、开关去底、弹窗描边、范围切换内嵌、命令唯一实底。</p>
+      </div>
+      <span class="rec">推荐</span>
+    </div>
+    <div class="mock">
+      <div class="mock-top">
+        <div class="mock-left">
+          <a class="btn-round" href="#" aria-label="返回运行记录" onclick="return false"><svg class="icon"><use href="#i-arrow-left"/></svg></a>
+          <div class="mock-title"><strong>储能机柜外壳选材比较与验证方案</strong><small>运行详情 · 已结束</small></div>
+        </div>
+        <div class="mock-actions">
+          <button class="btn btn-trigger" type="button" aria-haspopup="dialog"><svg class="icon"><use href="#i-folder"/></svg>文件 <span class="count">10</span></button>
+          <button class="btn btn-toggle" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-a"><svg class="icon"><use href="#i-panel"/></svg>评分<svg class="icon chev"><use href="#i-chevron"/></svg></button>
+          <button class="btn-icon" type="button" aria-label="更多操作"><svg class="icon"><use href="#i-dots"/></svg></button>
+        </div>
+      </div>
+      <div class="mock-body">
+        <div class="mock-chat">
+          <p class="fake-question">我在为户外储能机柜选外壳材料，要求阻燃且耐候，长期工况是南方沿海高湿盐雾环境。</p>
+          <div class="fake-line w-92"></div><div class="fake-line w-78"></div><div class="fake-line w-86"></div><div class="fake-line w-54"></div>
+          <div class="fake-block">候选材料 · 阻燃等级 · 盐雾表现 · 成本与加工性</div>
+          <div class="fake-line w-86" style="margin-top:16px"></div><div class="fake-line w-64"></div>
+        </div>
+        <aside class="panel" id="panel-a" aria-label="评分">
+          <div class="panel-head">
+            <div class="seg" role="tablist" aria-label="评分范围">
+              <button type="button" role="tab" aria-selected="true">首轮评分</button>
+              <button type="button" role="tab" aria-selected="false">多轮评分</button>
+            </div>
+            <button class="btn-primary" type="button"><svg class="icon"><use href="#i-restart"/></svg>重新评分</button>
+          </div>
+          <p class="panel-meta">总耗时 7 分 46 秒</p>
+          <div class="score-list">
+            <div class="score-row"><span>DeepSeek</span><div class="score-bar"><i style="width:80%"></i></div><strong>80</strong></div>
+            <div class="score-row"><span>千问</span><div class="score-bar"><i style="width:96%"></i></div><strong>96.5</strong></div>
+          </div>
+          <p class="panel-note">范围由上方切换决定；重新评分只作用于当前范围，不影响另一份评分。</p>
+        </aside>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>返回</b> 移到左侧，和右侧操作分开。</li>
+      <li><b>评分</b> 是侧栏开关，文案只说对象，不再写“首轮评分”。</li>
+      <li><b>文件</b> 描边入口，表示会打开弹窗。</li>
+      <li><b>更多</b> 纯图标，不描边。</li>
+      <li><b>首轮 / 多轮</b> 用内嵌分段，不借用按钮。</li>
+      <li><b>重新评分</b> 是唯一实底命令，按钮不再重复“多轮”。</li>
+    </ul>
+  </section>
+
+  <section class="board" aria-labelledby="board-b-title">
+    <div class="board-head">
+      <span class="tag">方案 B</span>
+      <div>
+        <h2 id="board-b-title">工具条分组</h2>
+        <p>同类工具收进一条工具条，命令下沉到面板底部；靠位置和分组区分，不靠换形状。</p>
+      </div>
+    </div>
+    <div class="mock">
+      <div class="mock-top">
+        <div class="mock-left">
+          <a class="btn-round" href="#" aria-label="返回运行记录" onclick="return false"><svg class="icon"><use href="#i-arrow-left"/></svg></a>
+          <div class="mock-title"><strong>储能机柜外壳选材比较与验证方案</strong><small>运行详情 · 已结束</small></div>
+        </div>
+        <div class="mock-actions">
+          <div class="utility-bar" role="group" aria-label="运行工具">
+            <button class="btn" type="button" aria-haspopup="dialog"><svg class="icon"><use href="#i-folder"/></svg>文件 <span class="count">10</span></button>
+            <span class="divider" aria-hidden="true"></span>
+            <button class="btn" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-b"><svg class="icon"><use href="#i-panel"/></svg>评分<svg class="icon chev"><use href="#i-chevron"/></svg></button>
+            <span class="divider" aria-hidden="true"></span>
+            <button class="btn-icon" type="button" aria-label="更多操作"><svg class="icon"><use href="#i-dots"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="mock-body">
+        <div class="mock-chat">
+          <p class="fake-question">我在为户外储能机柜选外壳材料，要求阻燃且耐候，长期工况是南方沿海高湿盐雾环境。</p>
+          <div class="fake-line w-92"></div><div class="fake-line w-78"></div><div class="fake-line w-86"></div><div class="fake-line w-54"></div>
+          <div class="fake-block">候选材料 · 阻燃等级 · 盐雾表现 · 成本与加工性</div>
+          <div class="fake-line w-86" style="margin-top:16px"></div><div class="fake-line w-64"></div>
+        </div>
+        <aside class="panel" id="panel-b" aria-label="评分">
+          <div class="seg" role="tablist" aria-label="评分范围">
+            <button type="button" role="tab" aria-selected="true">首轮评分</button>
+            <button type="button" role="tab" aria-selected="false">多轮评分</button>
+          </div>
+          <p class="panel-meta">总耗时 7 分 46 秒</p>
+          <div class="score-list">
+            <div class="score-row"><span>DeepSeek</span><div class="score-bar"><i style="width:80%"></i></div><strong>80</strong></div>
+            <div class="score-row"><span>千问</span><div class="score-bar"><i style="width:96%"></i></div><strong>96.5</strong></div>
+          </div>
+          <p class="panel-note">重新评分固定在面板底部，始终只对应上方选中的范围。</p>
+          <div class="panel-spacer"></div>
+          <div class="panel-footer">
+            <button class="btn-primary" type="button"><svg class="icon"><use href="#i-restart"/></svg>重新评分</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>工具条</b> 把文件、评分、更多收进同一轨道。</li>
+      <li><b>命令</b> 下沉到底部，不和工具挤在一行。</li>
+      <li><b>返回</b> 仍在左侧，不参与右侧工具组。</li>
+      <li><b>范围切换</b> 仍用内嵌分段，放在面板顶部。</li>
+    </ul>
+  </section>
+
+  <section class="board" aria-labelledby="board-c-title">
+    <div class="board-head">
+      <span class="tag">方案 C</span>
+      <div>
+        <h2 id="board-c-title">形态分型</h2>
+        <p>差异最大：返回改文字、弹窗入口用描边矩形、开关带边框、范围切换改下划线、命令用矩形实底。</p>
+      </div>
+    </div>
+    <div class="mock">
+      <div class="mock-top">
+        <div class="mock-left">
+          <a class="text-back" href="#" onclick="return false"><svg class="icon"><use href="#i-arrow-left"/></svg>返回运行记录</a>
+          <div class="mock-title"><strong>储能机柜外壳选材比较与验证方案</strong><small>运行详情 · 已结束</small></div>
+        </div>
+        <div class="mock-actions">
+          <button class="btn btn-trigger-outline" type="button" aria-haspopup="dialog"><svg class="icon"><use href="#i-folder"/></svg>文件 <span class="count">10</span></button>
+          <button class="btn btn-toggle-bordered" type="button" data-toggle-panel aria-expanded="true" aria-controls="panel-c"><svg class="icon"><use href="#i-panel"/></svg>评分<svg class="icon chev"><use href="#i-chevron"/></svg></button>
+          <button class="btn-icon" type="button" aria-label="更多操作"><svg class="icon"><use href="#i-dots"/></svg></button>
+        </div>
+      </div>
+      <div class="mock-body">
+        <div class="mock-chat">
+          <p class="fake-question">我在为户外储能机柜选外壳材料，要求阻燃且耐候，长期工况是南方沿海高湿盐雾环境。</p>
+          <div class="fake-line w-92"></div><div class="fake-line w-78"></div><div class="fake-line w-86"></div><div class="fake-line w-54"></div>
+          <div class="fake-block">候选材料 · 阻燃等级 · 盐雾表现 · 成本与加工性</div>
+          <div class="fake-line w-86" style="margin-top:16px"></div><div class="fake-line w-64"></div>
+        </div>
+        <aside class="panel" id="panel-c" aria-label="评分">
+          <div class="tabs-line" role="tablist" aria-label="评分范围">
+            <button type="button" role="tab" aria-selected="true">首轮评分</button>
+            <button type="button" role="tab" aria-selected="false">多轮评分</button>
+          </div>
+          <p class="panel-meta">总耗时 7 分 46 秒</p>
+          <div class="score-list">
+            <div class="score-row"><span>DeepSeek</span><div class="score-bar"><i style="width:80%"></i></div><strong>80</strong></div>
+            <div class="score-row"><span>千问</span><div class="score-bar"><i style="width:96%"></i></div><strong>96.5</strong></div>
+          </div>
+          <p class="panel-note">形态差异更明显，但会改变全站页头的既有节奏。</p>
+          <div class="panel-spacer"></div>
+          <button class="btn-primary btn-square" type="button"><svg class="icon"><use href="#i-restart"/></svg>重新评分</button>
+        </aside>
+      </div>
+    </div>
+    <ul class="notes">
+      <li><b>返回</b> 用文字入口，不再和图标按钮同形。</li>
+      <li><b>弹窗 / 开关</b> 用描边矩形，和导航分开。</li>
+      <li><b>命令</b> 用矩形实底，和胶囊切换区分。</li>
+      <li><b>代价</b> 偏离现规范较多，需要更大范围回归。</li>
+    </ul>
+  </section>
+
+  <section class="rules">
+    <h2>建议写进规范的控制规则</h2>
+    <p>先按语义分型，再允许品牌层做形状变化；不要让“能不能点”看起来都一样。</p>
+    <table class="rule-table">
+      <thead><tr><th>操作类型</th><th>应使用的控件</th><th>关键约束</th></tr></thead>
+      <tbody>
+        <tr><td>导航</td><td>圆形左箭头</td><td>独立左侧；40 / 44；不与右侧操作同排同权。</td></tr>
+        <tr><td>弹窗入口</td><td>描边或浅底按钮</td><td>只负责打开浮层；不用实底，不和命令同级。</td></tr>
+        <tr><td>侧栏开关</td><td>幽灵按钮 + 状态箭头</td><td>文案写对象（评分），不写范围（首轮评分）；带 aria-expanded。</td></tr>
+        <tr><td>菜单</td><td>纯图标按钮</td><td>无描边；40 / 44；只通过悬停底色反馈。</td></tr>
+        <tr><td>范围切换</td><td>分段轨道</td><td>轨道独立；选中项是轨道内的 pill；不要做成普通按钮。</td></tr>
+        <tr><td>命令</td><td>唯一实底按钮</td><td>同一视图只保留一个；范围由上下文决定，文案不重复范围。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <p class="footer-note">下一步：选定方向后更新《产品界面设计规范》5.2，并扫描运行详情、批次工具行、题库、文献和设置页中同形状不同语义的控件。此页只做示例，不改产品代码。</p>
+</div>
+
+<script>
+  const root = document.documentElement;
+  const themeButton = document.getElementById("themeToggle");
+  function syncThemeButton() {
+    const dark = root.dataset.theme === "dark";
+    themeButton.innerHTML = `<svg class="icon"><use href="#i-${dark ? "moon" : "sun"}"/></svg><span>${dark ? "深色" : "浅色"}</span>`;
+    themeButton.setAttribute("aria-label", `切换为${dark ? "浅色" : "深色"}`);
+  }
+  themeButton.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    syncThemeButton();
+  });
+  syncThemeButton();
+
+  document.querySelectorAll('[role="tablist"]').forEach((list) => {
+    list.addEventListener("click", (event) => {
+      const next = event.target.closest('[role="tab"]');
+      if (!next || !list.contains(next)) return;
+      list.querySelectorAll('[role="tab"]').forEach((tab) => {
+        tab.setAttribute("aria-selected", tab === next ? "true" : "false");
+      });
+    });
+    list.addEventListener("keydown", (event) => {
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      const current = tabs.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      const target = event.key === "Home" ? 0
+        : event.key === "End" ? tabs.length - 1
+        : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[target].focus();
+      tabs[target].click();
+    });
+  });
+
+  document.querySelectorAll("[data-toggle-panel]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const panel = document.getElementById(button.getAttribute("aria-controls"));
+      const open = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!open));
+      if (panel) panel.hidden = open;
+    });
+  });
+</script>
+</body>
+</html>

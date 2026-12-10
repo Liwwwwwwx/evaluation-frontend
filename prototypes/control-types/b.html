@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>方案 B · 评分侧栏与工具条</title>
+<style>
+  :root {
+    --bg: #f4f4f5;
+    --surface: #ffffff;
+    --surface-2: #f7f7f7;
+    --surface-3: #efefef;
+    --fg: #202020;
+    --muted: #636363;
+    --subtle: #767676;
+    --line: #dcdcdc;
+    --action: #202020;
+    --action-hover: #363636;
+    --action-fg: #ffffff;
+    --selected: #e5e5e5;
+    --seg-active: #ffffff;
+    --shadow: 0 1px 2px rgba(16, 17, 19, .06);
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-full: 999px;
+    --motion: 120ms cubic-bezier(.2, 0, 0, 1);
+  }
+  :root[data-theme="dark"] {
+    --bg: #171717;
+    --surface: #212121;
+    --surface-2: #2a2a2a;
+    --surface-3: #2f2f2f;
+    --fg: #ececec;
+    --muted: #b4b4b4;
+    --subtle: #8a8a8a;
+    --line: #3d3d3d;
+    --action: #ffffff;
+    --action-hover: #e3e3e3;
+    --action-fg: #171717;
+    --selected: #3a3a3a;
+    --seg-active: #3a3a3a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .28);
+  }
+  * { box-sizing: border-box; }
+  html { min-width: 320px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, a { font: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .page { width: min(100%, 1180px); margin: 0 auto; padding: 36px 32px 60px; }
+  .intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
+  .eyebrow { margin: 0 0 6px; color: var(--muted); font-size: 11px; line-height: 17px; font-weight: 600; letter-spacing: .06em; }
+  h1 { margin: 0; font-size: 25px; line-height: 33px; font-weight: 600; letter-spacing: -.01em; }
+  .lead { max-width: 720px; margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+  .theme-toggle { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface); color: var(--fg); font-size: 12px; font-weight: 600; }
+  .theme-toggle:hover { background: var(--surface-3); }
+  .theme-toggle .icon { width: 15px; height: 15px; }
+
+  .run {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: 0 18px 50px -40px rgba(0, 0, 0, .5);
+  }
+  .run-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 12px 8px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .run-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .back-compact {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+  }
+  .back-compact::after { position: absolute; inset: -4px; border-radius: 50%; content: ""; }
+  .back-compact:hover { background: var(--surface-3); color: var(--fg); }
+  .back-compact .icon { width: 16px; height: 16px; }
+  .title { min-width: 0; }
+  .title strong { display: block; overflow: hidden; font-size: 13.5px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .title small { display: block; color: var(--muted); font-size: 11px; line-height: 16px; }
+
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    flex: none;
+  }
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .tool:hover { background: var(--surface-3); color: var(--fg); }
+  .tool .icon { width: 16px; height: 16px; }
+  .tool-count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-full);
+    background: var(--surface-3);
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .tool-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+  }
+  .tool-icon:hover { background: var(--surface-3); color: var(--fg); }
+  .tool-divider { width: 1px; height: 16px; background: var(--line); }
+
+  .run-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 390px; }
+  .chat { min-width: 0; padding: 24px 28px 28px; }
+  .chat-meta { margin: 0 0 16px; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .question {
+    margin: 0 0 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+    line-height: 22px;
+    font-weight: 600;
+  }
+  .answer { margin: 0; color: var(--fg); font-size: 13px; line-height: 21px; }
+  .answer + .answer { margin-top: 12px; }
+  .answer strong { font-weight: 600; }
+  .callout {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 19px;
+  }
+  .callout b { color: var(--fg); font-weight: 600; }
+
+  .score {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 16px 16px 14px;
+    border-left: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .seg {
+    display: flex;
+    width: 100%;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+  }
+  .seg button {
+    flex: 1;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--fg); }
+  .seg button[aria-selected="true"] { background: var(--seg-active); color: var(--fg); box-shadow: var(--shadow); }
+  .score-meta { margin: 14px 0 0; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .score-list { display: grid; gap: 10px; margin-top: 16px; }
+  .score-row { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 20px; }
+  .score-row:first-child { padding-top: 0; border-top: 0; }
+  .score-row span { color: var(--muted); }
+  .score-row strong { margin-left: auto; color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .score-bar { flex: 1; max-width: 72px; height: 4px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; }
+  .score-bar i { display: block; height: 100%; border-radius: inherit; background: var(--muted); }
+  .score-note { margin: 14px 0 0; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .score-spacer { flex: 1; min-height: 22px; }
+  .score-footer { padding-top: 14px; border-top: 1px solid var(--line); }
+  .primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--action);
+    border-radius: var(--radius-full);
+    background: var(--action);
+    color: var(--action-fg);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+  .primary:hover { background: var(--action-hover); border-color: var(--action-hover); }
+  .primary .icon { width: 15px; height: 15px; }
+  .footer-hint { margin: 8px 0 0; color: var(--muted); font-size: 10.5px; line-height: 16px; text-align: center; }
+
+  .rules { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  .rule { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+  .rule b { display: block; margin-bottom: 4px; color: var(--fg); font-size: 12px; line-height: 18px; font-weight: 600; }
+  .rule p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 18px; }
+
+  @media (max-width: 900px) {
+    .run-body { grid-template-columns: minmax(0, 1fr); }
+    .chat { border-bottom: 1px solid var(--line); }
+    .score { border-left: 0; }
+    .rules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .page { padding: 24px 14px 44px; }
+    .intro { flex-direction: column; gap: 12px; }
+    .run-top { flex-direction: column; align-items: flex-start; }
+    .tools { width: 100%; justify-content: space-between; }
+    .tool { flex: 1; }
+    .rules { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h2.8l2 2H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M15 5v14"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+</svg>
+
+<div class="page">
+  <header class="intro">
+    <div>
+      <p class="eyebrow">方案 B · 细化预览</p>
+      <h1>评分侧栏 + 工具条</h1>
+      <p class="lead">返回缩到 32px 并去掉边框；文件、评分、更多收进一条工具条；评分是侧栏入口，不做展开箭头；首轮 / 多轮切换放大，重新评分固定在侧栏底部。</p>
+    </div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换深浅色">
+      <svg class="icon"><use href="#i-moon"/></svg><span>深色</span>
+    </button>
+  </header>
+
+  <section class="run" aria-label="运行详情局部预览">
+    <div class="run-top">
+      <div class="run-left">
+        <button class="back-compact" type="button" aria-label="返回运行记录"><svg class="icon"><use href="#i-arrow-left"/></svg></button>
+        <div class="title">
+          <strong>储能机柜外壳选材比较与验证方案</strong>
+          <small>运行详情 · 已结束</small>
+        </div>
+      </div>
+      <div class="tools" role="group" aria-label="运行工具">
+        <button class="tool" type="button" aria-haspopup="dialog">
+          <svg class="icon"><use href="#i-folder"/></svg>文件 <span class="tool-count">10</span>
+        </button>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button class="tool" type="button" aria-controls="score-panel" aria-expanded="true">
+          <svg class="icon"><use href="#i-panel"/></svg>评分
+        </button>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button class="tool-icon" type="button" aria-label="更多操作"><svg class="icon"><use href="#i-dots"/></svg></button>
+      </div>
+    </div>
+
+    <div class="run-body">
+      <main class="chat">
+        <p class="chat-meta">已处理 · 7 分 46 秒 · 25 步 · 3 组工具</p>
+        <p class="question">我在为户外储能机柜选外壳材料，要求阻燃且耐候，长期工况是南方沿海高湿盐雾环境。</p>
+        <p class="answer"><strong>结论先说：</strong>这三种材料不是在同一个维度上做替换，它们真正对应的是三套不同的“体系”。如果只把“阻燃 + 耐候 + 南方沿海盐雾”这三条放在一起看，最先可以排除 PC/ABS；真正需要二选一的是铝合金和 SMC，而选择哪一个取决于防火等级、EMC 屏蔽和散热是否一体化，与材料本征耐盐雾关系不大。</p>
+        <p class="answer">盐雾小时数不能换算成年限。等级对应的是“通过该等级规定的试验”，并非“多少小时 = 多少年”；连续 NSS 对 C5 偏温和，含 UV、冷凝、干湿交替的循环谱判别力强得多。</p>
+        <div class="callout"><b>铝合金：</b>A1 不燃，但氯离子下会点蚀，防腐依赖涂层；切口和钻孔必须封边，紧固件与铜排接触还会形成电偶。</div>
+      </main>
+
+      <aside class="score" id="score-panel" aria-label="评分">
+        <div class="seg" role="tablist" aria-label="评分范围">
+          <button type="button" role="tab" aria-selected="true">首轮评分</button>
+          <button type="button" role="tab" aria-selected="false">多轮评分</button>
+        </div>
+        <p class="score-meta">总耗时 7 分 46 秒</p>
+        <div class="score-list">
+          <div class="score-row"><span>DeepSeek</span><div class="score-bar"><i style="width:80%"></i></div><strong>80</strong></div>
+          <div class="score-row"><span>千问</span><div class="score-bar"><i style="width:96%"></i></div><strong>96.5</strong></div>
+        </div>
+        <p class="score-note">多轮评分沿用首轮评判标准，不影响首轮评分。</p>
+        <div class="score-spacer"></div>
+        <div class="score-footer">
+          <button class="primary" type="button"><svg class="icon"><use href="#i-restart"/></svg>重新评分</button>
+          <p class="footer-hint">只重评当前范围，另一份评分不受影响</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <div class="rules">
+    <div class="rule"><b>返回 · 32px</b><p>保留 40px 点击热区，但视觉缩为 32px 无边框箭头，不再和工具条抢高度。</p></div>
+    <div class="rule"><b>评分 · 侧栏入口</b><p>面板图标 + 文案，不用下拉箭头；侧栏本身表达展开状态。</p></div>
+    <div class="rule"><b>切换 · 整行</b><p>首轮 / 多轮等宽铺满，不再比底部的重新评分小一圈。</p></div>
+    <div class="rule"><b>命令 · 底部</b><p>重新评分固定在侧栏底部，成为唯一的实底按钮。</p></div>
+  </div>
+</div>
+
+<script>
+  const root = document.documentElement;
+  const themeParam = new URLSearchParams(location.search).get("theme");
+  if (themeParam === "light" || themeParam === "dark") root.dataset.theme = themeParam;
+  const themeButton = document.getElementById("themeToggle");
+  function syncThemeButton() {
+    const dark = root.dataset.theme === "dark";
+    themeButton.innerHTML = `<svg class="icon"><use href="#i-${dark ? "moon" : "sun"}"/></svg><span>${dark ? "深色" : "浅色"}</span>`;
+    themeButton.setAttribute("aria-label", `切换为${dark ? "浅色" : "深色"}`);
+  }
+  themeButton.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    syncThemeButton();
+  });
+  syncThemeButton();
+
+  const tabs = document.querySelectorAll('[role="tablist"] [role="tab"]');
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      tabs.forEach((item) => item.setAttribute("aria-selected", item === tab ? "true" : "false"));
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>右侧工作栏 · 评分 / 文件 / 预览</title>
+<style>
+  :root {
+    --bg: #f4f4f5;
+    --surface: #ffffff;
+    --surface-2: #f7f7f7;
+    --surface-3: #efefef;
+    --fg: #202020;
+    --muted: #636363;
+    --subtle: #767676;
+    --line: #dcdcdc;
+    --action: #202020;
+    --action-hover: #363636;
+    --action-fg: #ffffff;
+    --selected: #e5e5e5;
+    --seg-active: #ffffff;
+    --shadow: 0 1px 2px rgba(16, 17, 19, .06);
+    --pop: 0 12px 32px rgba(16, 17, 19, .14), 0 2px 6px rgba(16, 17, 19, .06);
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-full: 999px;
+    --motion: 120ms cubic-bezier(.2, 0, 0, 1);
+  }
+  :root[data-theme="dark"] {
+    --bg: #171717;
+    --surface: #212121;
+    --surface-2: #2a2a2a;
+    --surface-3: #2f2f2f;
+    --fg: #ececec;
+    --muted: #b4b4b4;
+    --subtle: #8a8a8a;
+    --line: #3d3d3d;
+    --action: #ffffff;
+    --action-hover: #e3e3e3;
+    --action-fg: #171717;
+    --selected: #3a3a3a;
+    --seg-active: #3a3a3a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .28);
+  }
+  * { box-sizing: border-box; }
+  html { min-width: 320px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/22px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, a { font: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .page { width: min(100%, 1240px); margin: 0 auto; padding: 36px 32px 56px; }
+  .intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
+  .eyebrow { margin: 0 0 6px; color: var(--muted); font-size: 11px; line-height: 17px; font-weight: 600; letter-spacing: .06em; }
+  h1 { margin: 0; font-size: 25px; line-height: 33px; font-weight: 600; letter-spacing: -.01em; }
+  .lead { max-width: 760px; margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 20px; }
+  .theme-toggle { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface); color: var(--fg); font-size: 12px; font-weight: 600; }
+  .theme-toggle:hover { background: var(--surface-3); }
+  .theme-toggle .icon { width: 15px; height: 15px; }
+
+  .run {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: 0 18px 50px -40px rgba(0, 0, 0, .5);
+  }
+  .run-top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 12px 8px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .run-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .back-compact {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+  }
+  .back-compact::after { position: absolute; inset: -4px; border-radius: 50%; content: ""; }
+  .back-compact:hover { background: var(--surface-3); color: var(--fg); }
+  .back-compact .icon { width: 16px; height: 16px; }
+  .title { min-width: 0; }
+  .title strong { display: block; overflow: hidden; font-size: 13.5px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .title small { display: block; color: var(--muted); font-size: 11px; line-height: 16px; }
+
+  .icon-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
+  .top-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+  }
+  .top-icon:hover { background: var(--surface-3); color: var(--fg); }
+  .top-icon[aria-expanded="true"] { background: var(--selected); color: var(--fg); }
+  .top-icon .icon { width: 17px; height: 17px; }
+
+  .more-menu {
+    position: absolute;
+    z-index: 5;
+    top: 52px;
+    right: 14px;
+    width: 178px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--pop);
+  }
+  .more-menu[hidden] { display: none; }
+  .more-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); font-size: 12px; line-height: 18px; text-align: left; }
+  .more-item:hover { background: var(--surface-2); }
+  .more-item .icon { width: 14px; height: 14px; color: var(--muted); }
+
+  .run-body { display: grid; grid-template-columns: minmax(0, 1fr) 392px; height: 566px; }
+  .run[data-panel="closed"] .run-body { grid-template-columns: minmax(0, 1fr); }
+  .run[data-panel="closed"] .side { display: none; }
+  .chat { min-width: 0; overflow-y: auto; padding: 24px 28px 28px; }
+  .chat-meta { margin: 0 0 16px; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .question { margin: 0 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 22px; font-weight: 600; }
+  .answer { margin: 0; font-size: 13px; line-height: 21px; }
+  .answer + .answer { margin-top: 12px; }
+  .answer strong { font-weight: 600; }
+  .callout { margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); font-size: 12px; line-height: 19px; }
+  .callout b { color: var(--fg); font-weight: 600; }
+
+  .side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--surface); }
+  .side-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 12px 0 14px; border-bottom: 1px solid var(--line); }
+  .module-tabs { flex: 1; display: flex; gap: 22px; min-width: 0; height: 52px; overflow-x: auto; }
+  .module-tab { flex: none; height: 52px; margin-bottom: -1px; padding: 0 1px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+  .module-tab:hover { color: var(--fg); }
+  .module-tab[aria-selected="true"] { border-bottom-color: var(--fg); color: var(--fg); }
+  .module-count { display: inline-block; min-width: 18px; height: 18px; margin-left: 5px; padding: 0 5px; border-radius: var(--radius-full); background: var(--surface-2); color: var(--muted); font-size: 10.5px; line-height: 18px; text-align: center; vertical-align: 1px; font-variant-numeric: tabular-nums; }
+  .side-close { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+  .side-close:hover { background: var(--surface-2); color: var(--fg); }
+  .side-close .icon { width: 15px; height: 15px; }
+  .side-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px; }
+
+  .score-scope-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
+  .score-scope-label { color: var(--muted); font-size: 10.5px; line-height: 16px; font-weight: 600; letter-spacing: .02em; }
+  .scope-switch { display: inline-flex; flex: none; gap: 2px; padding: 2px; border-radius: var(--radius-full); background: var(--surface-2); }
+  .scope-switch button { height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--muted); font-size: 11px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+  .scope-switch button:hover { color: var(--fg); }
+  .scope-switch button[aria-pressed="true"] { background: var(--seg-active); color: var(--fg); box-shadow: var(--shadow); }
+  .score-meta { margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .score-list { display: grid; gap: 10px; margin-top: 16px; }
+  .score-row { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 20px; }
+  .score-row:first-child { padding-top: 0; border-top: 0; }
+  .score-row span { color: var(--muted); }
+  .score-row strong { margin-left: auto; color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .score-bar { flex: 1; max-width: 72px; height: 4px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; }
+  .score-bar i { display: block; height: 100%; border-radius: inherit; background: var(--muted); }
+  .score-note { margin: 14px 0 0; color: var(--muted); font-size: 11px; line-height: 17px; }
+  .score-spacer { flex: 1; min-height: 22px; }
+  .score-footer { padding-top: 14px; border-top: 1px solid var(--line); }
+  .primary { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 40px; padding: 0 14px; border: 1px solid var(--action); border-radius: var(--radius-full); background: var(--action); color: var(--action-fg); font-size: 12.5px; line-height: 18px; font-weight: 600; }
+  .primary:hover { background: var(--action-hover); border-color: var(--action-hover); }
+  .primary .icon { width: 15px; height: 15px; }
+  .footer-hint { margin: 8px 0 0; color: var(--muted); font-size: 10.5px; line-height: 16px; text-align: center; }
+
+  .file-group + .file-group { margin-top: 18px; }
+  .file-group h3 { margin: 0 0 6px; color: var(--muted); font-size: 10.5px; line-height: 16px; font-weight: 600; letter-spacing: .02em; }
+  .file-row { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); text-align: left; }
+  .file-row:hover { background: var(--surface-2); }
+  .file-ext { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 8.5px; line-height: 1; font-weight: 700; letter-spacing: .03em; }
+  .file-copy { display: block; min-width: 0; flex: 1; }
+  .file-name { display: block; overflow: hidden; font-size: 12px; line-height: 18px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .file-meta { display: block; margin-top: 1px; color: var(--muted); font-size: 10px; line-height: 15px; }
+  .file-chev { width: 14px; height: 14px; color: var(--subtle); }
+
+  .preview-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 30px; margin: 0 0 12px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 11.5px; line-height: 17px; font-weight: 600; }
+  .preview-back:hover { color: var(--fg); }
+  .preview-back .icon { width: 14px; height: 14px; }
+  .preview-title { margin: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 19px; font-weight: 600; }
+  .preview-meta { margin: 3px 0 0; color: var(--muted); font-size: 10.5px; line-height: 16px; }
+  .preview-actions { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+  .mini-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--fg); font-size: 11.5px; font-weight: 600; }
+  .mini-button:hover { background: var(--surface-2); }
+  .mini-button .icon { width: 14px; height: 14px; color: var(--muted); }
+  .preview-image { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+  .preview-code { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg); font: 10.5px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow: auto; }
+  .preview-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .preview-table { width: 100%; border-collapse: collapse; font-size: 10.5px; line-height: 16px; white-space: nowrap; }
+  .preview-table th, .preview-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  .preview-table th { position: sticky; top: 0; background: var(--surface-2); color: var(--muted); font-weight: 600; }
+  .preview-table tr:last-child td { border-bottom: 0; }
+  .preview-md { color: var(--fg); font-size: 12px; line-height: 19px; }
+  .preview-md h3 { margin: 14px 0 6px; font-size: 13px; line-height: 19px; font-weight: 600; }
+  .preview-md h4 { margin: 12px 0 5px; color: var(--muted); font-size: 11px; line-height: 17px; font-weight: 600; }
+  .preview-md p { margin: 0 0 8px; color: var(--muted); }
+  .preview-md p:first-child { color: var(--fg); }
+  .preview-md .md-list { padding-left: 10px; }
+
+  .lightbox { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 32px; background: rgba(0, 0, 0, .62); }
+  .lightbox[hidden] { display: none; }
+  .lightbox img { max-width: min(1100px, 92vw); max-height: 82vh; border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--pop); }
+  .lightbox-close { position: fixed; top: 18px; right: 20px; display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(0,0,0,.3); color: #fff; }
+  .lightbox-close .icon { width: 17px; height: 17px; }
+
+  .toast { position: fixed; z-index: 30; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface); box-shadow: var(--pop); color: var(--fg); font-size: 12px; line-height: 18px; }
+  .toast[hidden] { display: none; }
+
+  .rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  .rule { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+  .rule b { display: block; margin-bottom: 4px; color: var(--fg); font-size: 12px; line-height: 18px; font-weight: 600; }
+  .rule p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 18px; }
+
+  @media (max-width: 980px) {
+    .run-body { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .chat { max-height: 360px; border-bottom: 1px solid var(--line); }
+    .side { min-height: 460px; border-left: 0; }
+    .side-body { max-height: 600px; }
+    .rules { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .page { padding: 24px 14px 44px; }
+    .intro { flex-direction: column; gap: 12px; }
+    .run-top { flex-wrap: wrap; }
+    .icon-actions { margin-left: auto; }
+    .run[data-panel="closed"] .run-top { border-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h2.8l2 2H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M15 5v14"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+</svg>
+
+<div class="page">
+  <header class="intro">
+    <div>
+      <p class="eyebrow">右侧工作栏 · 单入口版</p>
+      <h1>一个图标，多个模块</h1>
+      <p class="lead">页头只保留一个侧栏图标；打开后，在栏内切“评分 / 文件”，预览是文件的下级。以后加模块，只加一个内部页签，不再往页头堆按钮。</p>
+    </div>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换深浅色">
+      <svg class="icon"><use href="#i-moon"/></svg><span>深色</span>
+    </button>
+  </header>
+
+  <section class="run" id="run" data-panel="open" aria-label="运行详情局部预览">
+    <div class="run-top">
+      <div class="run-left">
+        <button class="back-compact" type="button" aria-label="返回运行记录" data-toast="原型：返回运行记录">
+          <svg class="icon"><use href="#i-arrow-left"/></svg>
+        </button>
+        <div class="title">
+          <strong>储能机柜外壳选材比较与验证方案</strong>
+          <small>运行详情 · 已结束</small>
+        </div>
+      </div>
+      <div class="icon-actions" role="group" aria-label="运行工具">
+        <button class="top-icon" type="button" aria-label="更多操作" aria-expanded="false" aria-controls="moreMenu" id="moreTrigger">
+          <svg class="icon"><use href="#i-dots"/></svg>
+        </button>
+        <button class="top-icon" type="button" aria-label="收起侧栏" aria-expanded="true" aria-controls="side" id="panelToggle">
+          <svg class="icon"><use href="#i-panel"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="more-menu" id="moreMenu" hidden>
+      <button class="more-item" type="button" data-toast="原型：打开评分详情"><svg class="icon"><use href="#i-panel"/></svg>评分详情</button>
+      <button class="more-item" type="button" data-toast="原型：对比模型回答"><svg class="icon"><use href="#i-folder"/></svg>对比模型回答</button>
+      <button class="more-item" type="button" data-toast="原型：导出 Markdown"><svg class="icon"><use href="#i-download"/></svg>导出 Markdown</button>
+    </div>
+
+    <div class="run-body">
+      <main class="chat">
+        <p class="chat-meta">已处理 · 7 分 46 秒 · 25 步 · 3 组工具</p>
+        <p class="question">我在为户外储能机柜选外壳材料，要求阻燃且耐候，长期工况是南方沿海高湿盐雾环境。</p>
+        <p class="answer"><strong>结论先说：</strong>这三种材料不是在同一个维度上做替换，它们真正对应的是三套不同的“体系”。如果只把“阻燃 + 耐候 + 南方沿海盐雾”这三条放在一起看，最先可以排除 PC/ABS；真正需要二选一的是铝合金和 SMC，而选择哪一个取决于防火等级、EMC 屏蔽和散热是否一体化，与材料本征耐盐雾关系不大。</p>
+        <p class="answer">盐雾小时数不能换算成年限。等级对应的是“通过该等级规定的试验”，并非“多少小时 = 多少年”；连续 NSS 对 C5 偏温和，含 UV、冷凝、干湿交替的循环谱判别力强得多。</p>
+        <div class="callout"><b>铝合金：</b>A1 不燃，但氯离子下会点蚀，防腐依赖涂层；切口和钻孔必须封边，紧固件与铜排接触还会形成电偶。</div>
+      </main>
+
+      <aside class="side" id="side" aria-label="右侧工作栏">
+        <div class="side-head">
+          <div class="module-tabs" role="tablist" aria-label="侧栏模块">
+            <button class="module-tab" type="button" role="tab" data-module="score" aria-selected="true">评分</button>
+            <button class="module-tab" type="button" role="tab" data-module="files" aria-selected="false">文件 <span class="module-count">10</span></button>
+          </div>
+        </div>
+        <div class="side-body" id="sideBody"></div>
+      </aside>
+    </div>
+  </section>
+
+  <div class="rules">
+    <div class="rule"><b>一个入口</b><p>页头只留侧栏图标和更多；不再放“文件 / 评分”两个文字按钮。</p></div>
+    <div class="rule"><b>模块在栏内</b><p>评分 / 文件在侧栏顶部切换；以后加模块只加一个内部页签。</p></div>
+    <div class="rule"><b>预览是下级</b><p>文件列表点进去在栏内预览；大图、PDF、三维模型需要空间时再放大。</p></div>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lightbox-close" type="button" aria-label="关闭放大预览" id="lightboxClose"><svg class="icon"><use href="#i-x"/></svg></button>
+  <img id="lightboxImage" alt="" />
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+  const root = document.documentElement;
+  const themeParam = new URLSearchParams(location.search).get("theme");
+  if (themeParam === "light" || themeParam === "dark") root.dataset.theme = themeParam;
+  const stateParam = new URLSearchParams(location.search).get("state");
+
+  const files = [
+    { round: 1, name: "step01_工程换算与图表生成.py", ext: "PY", size: "7 KB", kind: "code", content: `import os
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.font_manager as fm
+
+# 工作目录
+_work_dir = _wd
+os.makedirs(_work_dir, exist_ok=True)
+
+# 材料常量定义
+materials = ['6061-T6铝', 'PC/ABS', 'SMC(GF30)']
+rho = np.array([2.70, 1.15, 1.90])       # g/cm3
+E = np.array([69.0, 2.40, 12.0])         # GPa
+nu = np.array([0.33, 0.35, 0.30])        # 泊松比
+
+# 等弯曲刚度厚度
+t_eq = 2.0 * (69.0 / E) ** (1.0/3.0)      # mm
+area_density = rho * t_eq                # kg/m2
+area_density_index = area_density / area_density[0] * 100.0
+
+print("【计算结果】")
+for i in range(3):
+    print(f"等刚度厚度, {materials[i]}, {t_eq[i]:.3f}, mm")
+    print(f"面密度指数(铝=100), {materials[i]}, {area_density_index[i]:.1f}, -")` },
+    { round: 1, name: "equal_stiffness_thermal.png", ext: "PNG", size: "77 KB", kind: "image", src: "assets/equal_stiffness_thermal.png" },
+    { round: 1, name: "step01_重算挠度与最小板厚.py", ext: "PY", size: "3 KB", kind: "code", content: `import numpy as np
+
+def calc_wmax(q_MPa, b_mm, E, nu, t_mm):
+    """四边简支方板均布载荷最大挠度 (mm)"""
+    D = E * t_mm**3 / (12 * (1 - nu**2))
+    return 0.00406 * q_MPa * b_mm**4 / D
+
+q_self = 0.6e-3        # 0.6 kPa -> N/mm2
+b_self = 1200
+E_self = 70000
+nu_self = 0.33
+t_self = 2.0
+
+w_self = calc_wmax(q_self, b_self, E_self, nu_self, t_self)
+limit_self = b_self / 100
+
+t_needed = (0.00406 * q_self * b_self**4 * 12*(1-nu_self**2) / (E_self * limit_self))**(1/3)
+
+print(f"b=1200mm, q=0.6kPa, 铝t=2.0mm -> w_max = {w_self:.2f} mm")
+print(f"满足 b/100=12mm 所需最小壁厚: {t_needed:.2f} mm")` },
+    { round: 1, name: "plate_calc_corrected.csv", ext: "CSV", size: "1 KB", kind: "table", rows: [
+      ["项目", "材料", "数值", "单位"],
+      ["等刚度厚度", "铝", "2.0", "mm"],
+      ["等刚度厚度", "PC/ABS", "6.1", "mm"],
+      ["等刚度厚度", "SMC", "3.61", "mm"],
+      ["最小板厚(w<=12mm)", "铝", "4.03", "mm"],
+      ["最小板厚(w<=12mm)", "PC/ABS", "12.27", "mm"],
+      ["最小板厚(w<=12mm)", "SMC", "7.26", "mm"],
+      ["面密度", "铝", "10.87", "kg/m²"],
+      ["面密度", "PC/ABS", "14.11", "kg/m²"],
+      ["面密度", "SMC", "13.8", "kg/m²"]
+    ] },
+    { round: 1, name: "equal_stiffness_thermal.png", ext: "PNG", size: "77 KB", kind: "image", src: "assets/equal_stiffness_thermal.png" },
+    { round: 1, name: "储能机柜外壳选材比较与验证方案.md", ext: "MD", size: "13 KB", kind: "markdown", content: `户外储能机柜外壳选材比较与验证方案（铝合金 / PC-ABS / SMC）
+
+适用前提：南方沿海高湿盐雾、户外长期暴露、要求阻燃 + 耐候。
+
+1. 三者不是同一维度的替代关系。
+铝是“金属 + 涂层体系”，PC/ABS 是“热塑性 + 阻燃剂 + 抗 UV 体系”，SMC 是“热固性玻纤复合”。决定 10 年寿命的不是材料本征耐盐雾，而是“材料 + 表面处理 + 切口/紧固件 + 结构排水”。
+
+2. 阻燃 + 耐候 + 南方沿海，PC/ABS 最先出局。
+原因不是阻燃做不到，而是 UV 稳定剂在 500–1250 h 就明显耗竭；0.45 MPa 下热变形温度约 95 ℃，夏季日照柜壁容易顶到。
+
+3. 真正的二选一是铝与 SMC。
+胜负由三件事决定：是否需要 A 级不燃；是否需要金属屏蔽与散热一体化；是否愿意把防腐做成受控工序。` },
+    { round: 1, name: "验证矩阵.csv", ext: "CSV", size: "3 KB", kind: "table", rows: [
+      ["尺寸档", "仅 V-0 / B1", "A 级不燃"],
+      ["≤600 mm", "PC/ABS 注塑 3.5 mm", "铝 1.2–1.5 mm 钣金折弯"],
+      ["600–1000", "SMC 3.0 mm，筋距 ≤420", "铝 1.5 mm，筋距 ≤390"],
+      ["1000–1500", "SMC 4.0 mm，筋距 ≤570", "铝 2.0 mm，筋距 ≤520"],
+      [">1500", "铝 2.0–2.5 mm 加型材框架", "与左栏相同"]
+    ] },
+    { round: 2, name: "step01_计算壁厚表_自检_绘图并落盘.py", ext: "PY", size: "9 KB", kind: "code", content: `import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+materials = {
+    '铝合金5052-H32': {'E': 70000, 'nu': 0.33, 'rho': 2680},
+    'PC/ABS':         {'E': 2400,  'nu': 0.38, 'rho': 1150},
+    'SMC GF30':       {'E': 12000, 'nu': 0.28, 'rho': 1900},
+}
+
+def calc_wmax(q_MPa, b_mm, E, nu, t_mm):
+    D = E * t_mm**3 / (12 * (1 - nu**2))
+    return 0.00406 * q_MPa * b_mm**4 / D
+
+q_self = 0.6e-3
+b_self = 1200
+E_self = 70000
+nu_self = 0.33
+t_self = 2.0
+
+w_self = calc_wmax(q_self, b_self, E_self, nu_self, t_self)
+print(f"b=1200mm, q=0.6kPa, 铝t=2.0mm -> w_max = {w_self:.2f} mm")` },
+    { round: 2, name: "rib_thickness_table.csv", ext: "CSV", size: "13 KB", kind: "table", rows: [
+      ["材料", "工况", "q_kPa", "b_mm", "t_required_mm", "w_at_t_mm", "w_over_b", "面密度_kg_m2"],
+      ["铝合金5052-H32", "工况1_b100", "0.6", "300", "1.1", "2.265", "0.00755", "2.948"],
+      ["铝合金5052-H32", "工况1_b150", "0.6", "300", "1.2", "1.744", "0.00581", "3.216"],
+      ["铝合金5052-H32", "工况1_b100", "0.6", "350", "1.2", "3.232", "0.00923", "3.216"],
+      ["铝合金5052-H32", "工况1_b100", "0.6", "400", "1.4", "3.472", "0.00868", "3.752"],
+      ["铝合金5052-H32", "工况1_b100", "0.6", "500", "1.7", "4.734", "0.00947", "4.556"],
+      ["铝合金5052-H32", "工况1_b100", "0.6", "600", "2.1", "5.208", "0.00868", "5.628"]
+    ] },
+    { round: 2, name: "rib_thickness.png", ext: "PNG", size: "157 KB", kind: "image", src: "assets/rib_thickness.png" }
+  ];
+
+  const scoresByScope = {
+    first: [{ name: "DeepSeek", value: 75 }, { name: "千问", value: 87.5 }],
+    conversation: [{ name: "DeepSeek", value: 80 }, { name: "千问", value: 96.5 }]
+  };
+
+  const run = document.getElementById("run");
+  const panelToggle = document.getElementById("panelToggle");
+  const sideBody = document.getElementById("sideBody");
+  const lightbox = document.getElementById("lightbox");
+  const lightboxImage = document.getElementById("lightboxImage");
+  const toastNode = document.getElementById("toast");
+  const moreMenu = document.getElementById("moreMenu");
+  const moreTrigger = document.getElementById("moreTrigger");
+
+  let view = "score";
+  let scope = "first";
+  let selected = null;
+  let isOpen = true;
+  let toastTimer = 0;
+
+  const escapeHtml = (value) => String(value).replace(/[&<>]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[char]));
+
+  function toast(message) {
+    window.clearTimeout(toastTimer);
+    toastNode.textContent = message;
+    toastNode.hidden = false;
+    toastTimer = window.setTimeout(() => { toastNode.hidden = true; }, 1600);
+  }
+
+  function setActiveTools() {
+    const activeModule = !isOpen ? "" : view === "preview" ? "files" : view;
+    document.querySelectorAll("[data-module]").forEach((button) => {
+      button.setAttribute("aria-selected", button.dataset.module === activeModule ? "true" : "false");
+    });
+    panelToggle.setAttribute("aria-expanded", String(isOpen));
+    panelToggle.setAttribute("aria-label", isOpen ? "收起侧栏" : "展开侧栏");
+  }
+
+  function renderShell() {
+    run.dataset.panel = isOpen ? "open" : "closed";
+    setActiveTools();
+  }
+
+  function renderScore() {
+    const scores = scoresByScope[scope];
+    sideBody.innerHTML = `
+      <div class="score-scope-row">
+        <span class="score-scope-label">评分范围</span>
+        <div class="scope-switch" role="group" aria-label="评分范围">
+          <button type="button" data-scope="first" aria-pressed="${scope === "first"}">首轮</button>
+          <button type="button" data-scope="conversation" aria-pressed="${scope === "conversation"}">多轮</button>
+        </div>
+      </div>
+      <p class="score-meta">总耗时 7 分 46 秒</p>
+      <div class="score-list">
+        ${scores.map((score) => `<div class="score-row"><span>${score.name}</span><div class="score-bar"><i style="width:${score.value}%"></i></div><strong>${score.value}</strong></div>`).join("")}
+      </div>
+      <p class="score-note">${scope === "first" ? "首轮评分只覆盖第一条问答；多轮评分单独保存。" : "整段多轮对话评分，沿用首轮评判标准，不影响首轮结果。"}</p>
+      <div class="score-spacer"></div>
+      <div class="score-footer">
+        <button class="primary" type="button" data-toast="原型：重新评分当前范围"><svg class="icon"><use href="#i-restart"/></svg>重新评分</button>
+        <p class="footer-hint">只重评当前范围，另一份评分不受影响</p>
+      </div>`;
+    sideBody.querySelectorAll("[data-scope]").forEach((button) => {
+      button.addEventListener("click", () => { scope = button.dataset.scope; renderScore(); });
+    });
+    bindToasts(sideBody);
+  }
+
+  function fileRow(file, index) {
+    return `<button class="file-row" type="button" data-index="${index}">
+      <span class="file-ext">${file.ext}</span>
+      <span class="file-copy"><span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span><span class="file-meta">${file.ext} · ${file.size}</span></span>
+      <svg class="icon file-chev"><use href="#i-chevron-right"/></svg>
+    </button>`;
+  }
+
+  function renderFiles() {
+    const rounds = [...new Set(files.map((file) => file.round))];
+    sideBody.innerHTML = rounds.map((round) => {
+      const group = files.map((file, index) => ({ file, index })).filter((item) => item.file.round === round);
+      return `<section class="file-group"><h3>第 ${round} 轮 · ${group.length} 个文件</h3>${group.map((item) => fileRow(item.file, item.index)).join("")}</section>`;
+    }).join("");
+    sideBody.querySelectorAll(".file-row").forEach((button) => {
+      button.addEventListener("click", () => { selected = files[Number(button.dataset.index)]; view = "preview"; render(); });
+    });
+  }
+
+  function renderPreview() {
+    if (!selected) { view = "files"; render(); return; }
+    const file = selected;
+    let body = "";
+    if (file.kind === "image") {
+      body = `<img class="preview-image" src="${file.src}" alt="${escapeHtml(file.name)}" />`;
+    } else if (file.kind === "code") {
+      body = `<pre class="preview-code">${escapeHtml(file.content)}</pre>`;
+    } else if (file.kind === "table") {
+      body = `<div class="preview-table-wrap"><table class="preview-table"><thead><tr>${file.rows[0].map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead><tbody>${file.rows.slice(1).map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    } else {
+      const lines = file.content.split("\n").map((line) => {
+        if (!line.trim()) return "";
+        if (line.startsWith("## ")) return `<h4>${escapeHtml(line.slice(3))}</h4>`;
+        if (line.startsWith("# ")) return `<h3>${escapeHtml(line.slice(2))}</h3>`;
+        if (/^\d+\.\s/.test(line)) return `<p class="md-list">${escapeHtml(line)}</p>`;
+        return `<p>${escapeHtml(line)}</p>`;
+      }).join("");
+      body = `<div class="preview-md">${lines}</div>`;
+    }
+    sideBody.innerHTML = `
+      <button class="preview-back" type="button" data-back-files><svg class="icon"><use href="#i-arrow-left"/></svg>文件列表</button>
+      <h3 class="preview-title">${escapeHtml(file.name)}</h3>
+      <p class="preview-meta">第 ${file.round} 轮 · ${file.ext} · ${file.size}</p>
+      <div class="preview-actions">
+        <button class="mini-button" type="button" data-toast="原型：下载 ${escapeHtml(file.name)}"><svg class="icon"><use href="#i-download"/></svg>下载</button>
+        ${file.kind === "image" ? `<button class="mini-button" type="button" data-enlarge="${file.src}"><svg class="icon"><use href="#i-expand"/></svg>放大</button>` : ""}
+      </div>
+      ${body}`;
+    sideBody.querySelector("[data-back-files]").addEventListener("click", () => { view = "files"; selected = null; render(); });
+    const enlarge = sideBody.querySelector("[data-enlarge]");
+    if (enlarge) enlarge.addEventListener("click", () => openLightbox(enlarge.dataset.enlarge));
+    bindToasts(sideBody);
+  }
+
+  function render() {
+    renderShell();
+    sideBody.scrollTop = 0;
+    if (view === "score") renderScore();
+    else if (view === "files") renderFiles();
+    else renderPreview();
+  }
+
+  function openLightbox(src) {
+    lightboxImage.src = src;
+    lightbox.hidden = false;
+    document.getElementById("lightboxClose").focus();
+  }
+
+  function bindToasts(scopeNode) {
+    scopeNode.querySelectorAll("[data-toast]").forEach((node) => {
+      node.addEventListener("click", () => toast(node.dataset.toast));
+    });
+  }
+
+  document.querySelectorAll("[data-module]").forEach((button) => {
+    button.addEventListener("click", () => {
+      isOpen = true;
+      selected = null;
+      view = button.dataset.module;
+      render();
+    });
+  });
+
+  panelToggle.addEventListener("click", () => {
+    isOpen = !isOpen;
+    if (isOpen) render();
+    else renderShell();
+  });
+
+  document.querySelectorAll("[data-toast]").forEach((node) => {
+    node.addEventListener("click", () => toast(node.dataset.toast));
+  });
+
+  document.getElementById("lightboxClose").addEventListener("click", () => { lightbox.hidden = true; });
+  lightbox.addEventListener("click", (event) => { if (event.target === lightbox) lightbox.hidden = true; });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      if (!lightbox.hidden) lightbox.hidden = true;
+      if (!moreMenu.hidden) { moreMenu.hidden = true; moreTrigger.setAttribute("aria-expanded", "false"); }
+    }
+  });
+
+  moreTrigger.addEventListener("click", () => {
+    const next = moreMenu.hidden;
+    moreMenu.hidden = !next;
+    moreTrigger.setAttribute("aria-expanded", String(next));
+  });
+  document.addEventListener("click", (event) => {
+    if (!moreMenu.hidden && !moreMenu.contains(event.target) && event.target !== moreTrigger) {
+      moreMenu.hidden = true;
+      moreTrigger.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  if (stateParam === "closed") isOpen = false;
+  else if (stateParam === "files") { view = "files"; isOpen = true; }
+  else if (stateParam === "preview") { selected = files.find((file) => file.kind === "image"); view = "preview"; isOpen = true; }
+
+  render();
+
+  const themeButton = document.getElementById("themeToggle");
+  function syncThemeButton() {
+    const dark = root.dataset.theme === "dark";
+    themeButton.innerHTML = `<svg class="icon"><use href="#i-${dark ? "moon" : "sun"}"/></svg><span>${dark ? "深色" : "浅色"}</span>`;
+    themeButton.setAttribute("aria-label", `切换为${dark ? "浅色" : "深色"}`);
+  }
+  themeButton.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    syncThemeButton();
+  });
+  syncThemeButton();
+</script>
+</body>
+</html>

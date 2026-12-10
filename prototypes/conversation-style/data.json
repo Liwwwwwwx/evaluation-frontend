@@ -1,0 +1,237 @@
+{
+  "question": "我在为户外储能机柜选外壳材料，要求阻燃且耐候，长期工况是南方沿海高湿盐雾环境。请比较铝合金、PC/ABS和SMC三种候选，给出验证思路；性能要求我后续可能调整，先按现有约束分析。",
+  "answer": "我先查看当前可调度的团队清单，同时加载材料论证与防腐/阻燃评估相关的技能，确认这类比较该按什么口径落地。\n\n材料族、工况和验证口径已明确。我先核实几条会被写进结论的外部口径（沿海腐蚀等级、铝件盐雾与涂层体系、PC/ABS 户外老化），这一步决定比较表的判据怎么写。\n\n外部口径已核实：现行 ISO 12944-2 已把 C5-M 并入 C5，沿海低盐→C3、中盐→C4、高盐→C5[1][2]；铝件在 C4/C5 必须做转化膜并封切口，紧固件电偶是主要失效源[3][4]；PC/ABS 的 UV 稳定剂在 500–1250 h 就明显耗竭，且断裂韧性比拉伸/冲击更早退化[5]。\n\n接下来把「等刚度重量、热应力」这组定量换算交给代码工程师，我同时写比较与验证方案。\n\n代码工程师的回包中第 4 项量级明显不对（q=0.6 kPa、b=1200 mm、铝 2 mm 板时挠度约 98 mm，所需板厚应在 4 mm 量级，不可能是 0.40 mm），我让它复算这一项；同时看一眼图是否有缺字。代码工程师的第 1、2、5 项与我的手算一致（等刚度面密度 130.5/126.1、热应力比 0.352/0.188/0.229），但第 3、4 项的板厚明显小了一个数量级——0.6 kPa 被当成 0.6 N/m² 用了。先让它改这个单位错误。\n\n数值已对上了（铝 2 mm 板在 1.2 m 跨、0.6 kPa 下挠度 97.9 mm，正确板厚 4.03 mm）。接下来写比较报告和可直接复用的验证矩阵，并把图取回工作区。\n",
+  "team1": "\n\n正在生成任务计划...\n\n### 任务计划\n\n1. 工程换算与图表生成\n\n\n\n### 步骤 1：工程换算与图表生成\n\n\n<think>\nLet me analyze the user's requirements:\n\n1. Calculate equal bending stiffness thickness: t_i = 2.0mm × (69/E_i)^(1/3), and area density rho_i*t_i, normalized to aluminum=100\n2. Wind pressure: q = 0.5 × 1.225 × v^2, v = 30/40/50 m/s\n3. Simply supported plate deflection: w = 0.00406 × q × b^4 / D, D = E*t^3/(12*(1-nu^2)), b=1200mm, q=0.6kPa; use thickness from item 1, report dispersion\n4. For each material, find minimum plate thickness for w≤12mm (b/100) and area density\n5. Fully constrained thermal stress: sigma = E × alpha × 40 / (1-nu), compare with strength limits\n\nOutput:\n- A 1800×900 PNG with two panels: left is horizontal bar chart of equal stiffness area density index (Al=100), right is thermal stress bar chart with strength limit dashed lines\n- stdout: line-by-line \"项目, 材料, 数值, 单位\" format\n- Save image to out/equal_stiffness_thermal.png (relative to _work_dir)\n\nLet me write the code step by step:\n\nMaterials:\n- 6061-T6 Aluminum: rho=2.70 g/cm3, E=69 GPa, nu=0.33, yield=276 MPa, alpha=23.6e-6 /K\n- PC/ABS: rho=1.15, E=2.40 GPa, nu=0.35, tensile=55 MPa, alpha=70e-6 /K\n- SMC(GF30): rho=1.90, E=12.0 GPa, nu=0.30, tensile=60 MPa, alpha=20e-6 /K\n\nCalculations:\n1. t_i = 2.0 × (69/E_i)^(1/3) mm\n   - Al: t = 2.0 × (69/69)^(1/3) = 2.0 mm\n   - PC/ABS: t = 2.0 × (69/2.40)^(1/3) = 2.0 × (28.75)^(1/3) = 2.0 × 3.064 = 6.128 mm\n   - SMC: t = 2.0 × (69/12.0)^(1/3) = 2.0 × (5.75)^(1/3) = 2.0 × 1.791 = 3.582 mm\n\n   Area density = rho × t:\n   - Al: 2.70 × 2.0 = 5.40 g/cm2... wait, units. rho is g/cm3, t is mm. Need to convert.\n   \n   Actually, let me think about units. rho = 2.70 g/cm3, t = 2.0 mm = 0.2 cm\n   Area density = rho × t = 2.70 × 0.2 = 0.54 g/cm2 = 5.4 kg/m2\n   \n   Or we can keep in consistent units: rho in kg/m3, t in m, area density in kg/m2.\n   \n   Let me use kg/m2 for area density:\n   - Al: 2700 kg/m3 × 0.002 m = 5.4 kg/m2\n   - PC/ABS: 1150 × 0.006128 = 7.047 kg/m2\n   - SMC: 1900 × 0.003582 = 6.806 kg/m2\n   \n   Normalized to Al=100:\n   - Al: 100\n   - PC/ABS: 7.047/5.4 × 100 = 130.5\n   - SMC: 6.806/5.4 × 100 = 126.0\n\n2. Wind pressure: q = 0.5 × 1.225 × v^2\n   - v=30: q = 0.5 × 1.225 × 900 = 551.25 Pa\n   - v=40: q = 0.5 × 1.225 × 1600 = 980 Pa\n   - v=50: q = 0.5 × 1.225 × 2500 = 1531.25 Pa\n\n3. Simply supported plate deflection: w = 0.00406 × q × b^4 / D\n   D = E × t^3 / (12 × (1-nu^2))\n   b = 1200 mm = 1.2 m, q = 0.6 kPa = 600 Pa\n   \n   For each material, use t from item 1 (in meters):\n   - Al: E=69e9 Pa, t=0.002 m, nu=0.33\n     D = 69e9 × (0.002)^3 / (12 × (1-0.33^2)) = 69e9 × 8e-9 / (12 × 0.8911) = 552 / 10.693 = 51.62 N·m\n     w = 0.00406 × 600 × (1.2)^4 / 51.62 = 0.00406 × 600 × 2.0736 / 51.62 = 5.048 / 51.62 = 0.0978 m = 97.8 mm\n     \n     Wait, that seems very large. Let me recheck.\n     \n     Actually, b=1200mm. Let me use mm throughout:\n     E in MPa (N/mm2), t in mm, b in mm, q in N/mm2 (MPa)\n     \n     q = 0.6 kPa = 0.0006 N/mm2 = 0.0006 MPa\n     \n     D = E × t^3 / (12 × (1-nu^2))  [units: MPa × mm^3 = N/mm = N/mm... let me think]\n     \n     E [MPa = N/mm2], t [mm], so E*t^3 [N/mm2 × mm3 = N·mm]\n     D = E*t^3 / (12*(1-nu^2)) [N·mm]\n     \n     w = 0.00406 × q × b^4 / D\n     q [N/mm2], b^4 [mm4], D [N·mm]\n     w = [N/mm2 × mm4] / [N·mm] = mm3 / mm = mm^2... that's not right.\n     \n     Let me reconsider. The formula w = 0.00406 × q × b^4 / D is for a simply supported plate under uniform load.\n     \n     D has units of force × length (N·m or N·mm).\n     q has units of pressure (N/m2 or N/mm2).\n     b^4 has units of length^4.\n     \n     w = q × b^4 / D has units: (N/m2 × m4) / (N·m) = m3/m = m2... still not right.\n     \n     Wait, D = E*t^3/(12*(1-nu^2)) where E is in Pa (N/m2), t in m:\n     D = N/m2 × m3 = N·m (force × length, bending stiffness per unit width)\n     \n     q × b^4 / D = (N/m2) × m4 / (N·m) = m3 / m = m2... \n     \n     Hmm, that gives m2 not m. Let me look at this more carefully.\n     \n     Actually for a simply supported rectangular plate with uniform load q, the maximum deflection at center is:\n     w_max = alpha * q * b^4 / (E * t^3 / (12*(1-nu^2)))\n     \n     where alpha is a coefficient. For a square plate (a=b), alpha ≈ 0.00406 for simply supported.\n     \n     But wait, the formula should be:\n     w = alpha * q * a^4 / D where D = Et^3/(12(1-nu^2))\n     \n     Units: q [Pa = N/m2], a^4 [m4], D [N·m]\n     w = (N/m2 × m4) / (N·m) = m3 / m = m2... \n     \n     That can't be right. Let me recheck D.\n     \n     D = E * t^3 / (12*(1-nu^2))\n     E [Pa = N/m2], t [m]\n     D = N/m2 × m3 = N·m ... this is force × length, which is the bending rigidity per unit width.\n     \n     Actually I think the issue is that q is force per unit area (N/m2), and D is force×length (N·m), so:\n     q*b^4/D = (N/m2)*(m4)/(N·m) = m3/m = m2\n     \n     Hmm, that's still m2. But w should be in m. \n     \n     Wait, I think I'm confusing myself. Let me look at the standard formula.\n     \n     For a simply supported square plate of side a, uniform load q:\n     w_max = 0.00406 * q * a^4 / D\n     \n     where D = E*h^3 / [12(1-ν²)]\n     \n     Units check:\n     - q: N/m² (pressure)\n     - a^4: m^4\n     - D: E*h^3 = (N/m²)*(m³) = N·m\n     \n     So w = (N/m² * m⁴) / (N·m) = m³/m = m² \n     \n     That's wrong! There must be something off. Let me reconsider.\n     \n     Actually, I think the issue is that D is defined differently. In some formulations:\n     D = E*h^3 / [12(1-ν²)] has units of N·m (per unit width).\n     \n     And the deflection formula for a plate is:\n     w = q*a^4 / D ... but this gives m².\n     \n     Hmm, wait. Let me look at this differently. \n     \n     Actually I think the standard plate formula is:\n     ∇⁴w = q/D\n     \n     where ∇⁴ is the biharmonic operator (1/m⁴), w is in m, q is in N/m², D is in N·m.\n     \n     So q/D has units (N/m²)/(N·m) = 1/m³\n     \n     And ∇⁴w = w/m⁴, so w/m⁴ = 1/m³, giving w = m. ✓\n     \n     So for w = 0.00406 * q * a^4 / D:\n     units = (N/m²) * m⁴ / (N·m) = m³ / m = m² \n     \n     That's still m²! There's an inconsistency. Let me look at this more carefully.\n     \n     Oh wait, I think the issue is that D should have units of N·m (force × length), and the formula should be:\n     w = coefficient * q * a^4 / D\n     \n     If D = E*h³/(12(1-ν²)), then:\n     [D] = Pa × m³ = (N/m²) × m³ = N·m\n     \n     q * a⁴ / D = (N/m²) × m⁴ / (N·m) = m³ / m = m²\n     \n     This gives m², not m. So something is wrong with my understanding.\n     \n     Let me look at this from first principles. The plate equation is:\n     D * ∇⁴w = q\n     \n     ∇⁴ has units of 1/m⁴ (four spatial derivatives)\n     D has units of N·m\n     w has units of m\n     q has units of N/m²\n     \n     D * ∇⁴w = N·m × m/m⁴ = N·m × 1/m³ = N/m²  ✓ = q\n     \n     So for a simply supported square plate, w_max = C * q * a⁴ / D where C is dimensionless.\n     Units: (N/m²) × m⁴ / (N·m) = m⁴/m² × m²/m = m² ... \n     \n     Hmm, (N/m²) × m⁴ / (N·m) = N·m⁴/(m²·N·m) = m⁴/(m³) = m ✓\n     \n     Wait let me redo: (N/m²) × m⁴ / (N·m) = (N × m⁴) / (m² × N × m) = m⁴ / m³ = m ✓\n     \n     OK I was making an arithmetic error. Let me redo:\n     Numerator: q × a⁴ = (N/m²) × m⁴ = N·m²\n     Denominator: D = N·m\n     Result: N·m² / (N·m) = m ✓\n     \n     Great, so the formula is dimensionally correct. w = 0.00406 × q × b⁴ / D gives result in meters if q in Pa, b in m, D in N·m.\n     \n     Now let me compute with consistent units (SI):\n     \n     For aluminum:\n     E = 69 GPa = 69e9 Pa\n     t = 2.0 mm = 0.002 m\n     nu = 0.33\n     b = 1200 mm = 1.2 m\n     q = 0.6 kPa = 600 Pa\n     \n     D = 69e9 × (0.002)³ / (12 × (1-0.33²))\n     = 69e9 × 8e-9 / (12 × (1-0.1089))\n     = 552 / (12 × 0.8911)\n     = 552 / 10.693\n     = 51.62 N·m\n     \n     w = 0.00406 × 600 × (1.2)⁴ / 51.62\n     = 0.00406 × 600 × 2.0736 / 51.62\n     = 5.048 / 51.62\n     = 0.0978 m = 97.8 mm\n     \n     That's huge! A 2mm aluminum plate spanning 1.2m under 0.6kPa would deflect ~98mm? That seems unreasonable.\n     \n     Let me double-check. Actually, for a 2mm aluminum plate with 1.2m span, that's extremely thin relative to span. The span-to-thickness ratio is 600:1. So yes, it would deflect a lot.\n     \n     Actually wait, let me reconsider. For a 6061-T6 aluminum plate, 2mm thick, 1200mm span, with 0.6kPa pressure:\n     \n     D = E*t³/(12(1-ν²)) = 69e9 × (0.002)³ / (12 × 0.8911) = 69e9 × 8e-9 / 10.693 = 552/10.693 = 51.6 N·m\n     \n     w = 0.00406 × 600 × 1.2⁴ / 51.6 = 0.00406 × 600 × 2.0736 / 51.6 = 5.048/51.6 = 0.0978 m ≈ 97.8 mm\n     \n     For PC/ABS:\n     E = 2.40 GPa = 2.4e9 Pa\n     t = 6.128 mm = 0.006128 m\n     nu = 0.35\n     \n     D = 2.4e9 × (0.006128)³ / (12 × (1-0.35²))\n     = 2.4e9 × 2.305e-7 / (12 × 0.8775)\n     = 553.2 / 10.53\n     = 52.54 N·m\n     \n     Hmm wait, (0.006128)³ = 0.006128 × 0.006128 × 0.006128\n     = 3.755e-5 × 0.006128 = 2.301e-7\n     \n     D = 2.4e9 × 2.301e-7 / (12 × 0.8775) = 552.2 / 10.5\n</think>\n\n```python\nimport os\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport matplotlib.font_manager as fm\n\n# 工作目录\n_work_dir = './react_eval_ab4b8fa1-7084-45af-b5e6-bf55206e0c83_4b48a823f0e64112886f44b71233be03_s1'\nos.makedirs(_work_dir, exist_ok=True)\nout_dir = os.path.join(_work_dir, 'out')\nos.makedirs(out_dir, exist_ok=True)\n\n# 统一样式与中文字体\nplt.style.use([\"seaborn-v0_8\", \"seaborn-v0_8-whitegrid\"])\ndef _set_chinese_font():\n    candidates = [\"WenQuanYi Micro Hei\", \"WenQuanYi Zen Hei\",\n                  \"Noto Sans CJK SC\", \"SimHei\", \"Microsoft YaHei\"]\n    available = {f.name for f in fm.fontManager.ttflist}\n    for font in candidates:\n        if font in available:\n            plt.rcParams['font.family'] = font\n            plt.rcParams['font.sans-serif'] = [font]\n            break\nplt.rcParams['axes.unicode_minus'] = False\n_set_chinese_font()\n\n# ============================================================\n# 材料常量定义\n# ============================================================\nmaterials = ['6061-T6铝', 'PC/ABS', 'SMC(GF30)']\nrho = np.array([2.70, 1.15, 1.90])       # g/cm3\nE = np.array([69.0, 2.40, 12.0])         # GPa\nnu = np.array([0.33, 0.35, 0.30])        # 泊松比\nstrength = np.array([276.0, 55.0, 60.0]) # MPa (铝为屈服，PC/ABS和SMC为拉伸)\nstrength_labels = ['屈服', '拉伸', '拉伸']\nalpha = np.array([23.6e-6, 70e-6, 20e-6]) # 热膨胀系数 /K\n\n# ============================================================\n# 1. 等弯曲刚度厚度与面密度\n# ============================================================\n# t_i = 2.0mm × (69/E_i)^(1/3)\nt_eq = 2.0 * (69.0 / E) ** (1.0/3.0)  # mm\n\n# 面密度 = rho × t，统一为 kg/m2\n# rho [g/cm3] = 1000 [kg/m3], t [mm] = 0.001 [m]\n# 面密度 [kg/m2] = rho*1000 * t*0.001 = rho * t\narea_density = rho * t_eq  # kg/m2 (因为 g/cm3 × mm = kg/m2)\n\n# 归一化到铝=100\narea_density_index = area_density / area_density[0] * 100.0\n\nprint(\"【计算结果】\")\nprint(\"项目, 材料, 数值, 单位\")\nfor i in range(3):\n    print(f\"等刚度厚度, {materials[i]}, {t_eq[i]:.3f}, mm\")\nfor i in range(3):\n    print(f\"面密度, {materials[i]}, {area_density[i]:.3f}, kg/m2\")\nfor i in range(3):\n    print(f\"面密度指数(铝=100), {materials[i]}, {area_density_index[i]:.1f}, -\")\n\n# ============================================================\n# 2. 风压计算\n# ============================================================\nrho_air = 1.225  # kg/m3\nvelocities = [30, 40, 50]  # m/s\nq_wind = 0.5 * rho_air * np.array(velocities)**2  # Pa\n\nfor i in range(3):\n    print(f\"风压, v={velocities[i]}m/s, {q_wind[i]:.1f}, Pa\")\n\n# ============================================================\n# 3. 简支板挠度（用等刚度厚度）\n# ============================================================\nb = 1200.0  # mm = 1.2 m\nq_load = 0.6e3  # 0.6 kPa = 600 Pa\n\n# D = E*t^3 / (12*(1-nu^2))，单位 N·m\nE_si = E * 1e9  # Pa\nt_si = t_eq * 1e-3  # m\nD_flex = E_si * t_si**3 / (12.0 * (1.0 - nu**2))  # N·m\n\n# w = 0.00406 * q * b^4 / D，b用m\nb_m = b * 1e-3  # 1.2 m\nw_mm = 0.00406 * q_load * b_m**4 / D_flex * 1e3  # 转为mm\n\nfor i in range(3):\n    print(f\"挠度(q=0.6kPa), {materials[i]}, {w_mm[i]:.2f}, mm\")\n\n# 离散度（极差/均值）\nw_mean = np.mean(w_mm)\nw_range = np.max(w_mm) - np.min(w_mm)\nw_dispersion = w_range / w_mean * 100\nprint(f\"挠度离散度(极差/均值), 三材料, {w_dispersion:.1f}, %\")\nprint(f\"挠度均值, 三材料, {w_mean:.2f}, mm\")\n\n# ============================================================\n# 4. 满足 w<=12mm 的最小板厚\n# ============================================================\n# w = 0.00406 * q * b^4 / D <= 0.012 m\n# D >= 0.00406 * q * b^4 / 0.012\n# E*t^3/(12*(1-nu^2)) >= D_min\n# t >= (D_min * 12*(1-nu^2) / E)^(1/3)\n\nw_allow = 12.0  # mm = 0.012 m\nD_min = 0.00406 * q_load * b_m**4 / w_allow  # N·m\n\nt_min = (D_min * 12.0 * (1.0 - nu**2) / E_si) ** (1.0/3.0)  # m\nt_min_mm = t_min * 1e3  # mm\narea_density_min = rho * t_min_mm  # kg/m2\n\nfor i in range(3):\n    print(f\"最小板厚(w<=12mm), {materials[i]}, {t_min_mm[i]:.2f}, mm\")\nfor i in range(3):\n    print(f\"对应面密度, {materials[i]}, {area_density_min[i]:.2f}, kg/m2\")\n\n# ============================================================\n# 5. 全约束热应力\n# ============================================================\n# sigma = E * alpha * deltaT / (1 - nu)\ndeltaT = 40.0  # K\nsigma_thermal = E * 1e3 * alpha * deltaT / (1.0 - nu)  # MPa (E in GPa -> *1e3 -> MPa)\n\n# 强度比\nratio = sigma_thermal / strength\n\nfor i in range(3):\n    print(f\"热应力(dT=40K), {materials[i]}, {sigma_thermal[i]:.1f}, MPa\")\nfor i in range(3):\n    print(f\"热应力/强度比, {materials[i]}, {ratio[i]:.3f}, -\")\n\n# ============================================================\n# 生成图表 1800x900 px\n# ============================================================\nfig, axes = plt.subplots(1, 2, figsize=(18, 9), dpi=100)\nfig.suptitle('户外储能机柜外壳材料选型：工程换算', fontsize=16, fontweight='bold')\n\n# 左面板：等刚度面密度指数 横向条形图\nax1 = axes[0]\ny_pos = np.arange(3)\ncolors_left = ['#4C72B0', '#DD8452', '#55A868']\nbars = ax1.barh(y_pos, area_density_index, color=colors_left, height=0.5, edgecolor='white', linewidth=0.8)\nax1.set_yticks(y_pos)\nax1.set_yticklabels(materials, fontsize=12)\nax1.set_xlabel('面密度指数（铝=100）', fontsize=13)\nax1.set_title('等弯曲刚度面密度对比', fontsize=14, pad=10)\nax1.axvline(x=100, color='gray', linestyle='--', linewidth=1.0, label='铝基准=100')\nax1.legend(fontsize=11)\nax1.set_xlim(0, max(area_density_index) * 1.25)\n# 数值标注\nfor i, (bar, val) in enumerate(zip(bars, area_density_index)):\n    ax1.text(bar.get_width() + 2, bar.get_y() + bar.get_height()/2,\n             f'{val:.1f}', va='center', fontsize=12, fontweight='bold')\nax1.invert_yaxis()  # 铝在顶部\nax1.grid(axis='x', alpha=0.3)\n\n# 右面板：热应力条形图 + 强度限值虚线\nax2 = axes[1]\nx_pos = np.arange(3)\nbars2 = ax2.bar(x_pos, sigma_thermal, color=colors_left, width=0.5, edgecolor='white', linewidth=0.8)\nax2.set_xticks(x_pos)\nax2.set_xticklabels(materials, fontsize=12)\nax2.set_ylabel('热应力 (MPa)', fontsize=13)\nax2.set_xlabel('材料', fontsize=13)\nax2.set_title('全约束热应力 vs 强度限值 (dT=40K)', fontsize=14, pad=10)\n\n# 强度限值虚线\nfor i in range(3):\n    ax2.hlines(y=strength[i], xmin=x_pos[i]-0.3, xmax=x_pos[i]+0.3,\n               colors='red', linestyles='--', linewidth=2.0)\n    ax2.text(x_pos[i], strength[i] + 2, f'{strength_labels[i]} {strength[i]:.0f} MPa',\n             ha='center', fontsize=10, color='red')\n\n# 数值标注\nfor i, (bar, val) in enumerate(zip(bars2, sigma_thermal)):\n    ax2.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1,\n             f'{val:.1f}', ha='center', fontsize=12, fontweight='bold')\n\nax2.set_ylim(0, max(np.max(sigma_thermal), np.max(strength)) * 1.25)\nax2.grid(axis='y', alpha=0.3)\n\nplt.tight_layout()\nimg_path = os.path.join(out_dir, 'equal_stiffness_thermal.png')\nfig.savefig(img_path, dpi=100, bbox_inches='tight')\nplt.close()\n\n# 验证文件\nif not os.path.exists(img_path):\n    raise RuntimeError(\"必需产物缺失：图表未生成\")\nfile_size = os.path.getsize(img_path)\nif file_size < 1000:\n    raise RuntimeError(f\"必需产物异常：文件大小仅 {file_size} 字节\")\n\nprint(\"【生成文件】\")\nprint(f\"1）equal_stiffness_thermal.png\")\nprint(f\"文件大小：{file_size/1024:.1f} KB\")\nprint(\"【运行结果】\")\nprint(\"状态：完成\")\n```\n\n\n\n**执行当前步骤，第 1/10 次尝试：**\n\n\n\n---\n\n```result\n【计算结果】\n项目, 材料, 数值, 单位\n等刚度厚度, 6061-T6铝, 2.000, mm\n等刚度厚度, PC/ABS, 6.127, mm\n等刚度厚度, SMC(GF30), 3.583, mm\n面密度, 6061-T6铝, 5.400, kg/m2\n面密度, PC/ABS, 7.046, kg/m2\n面密度, SMC(GF30), 6.808, kg/m2\n面密度指数(铝=100), 6061-T6铝, 100.0, -\n面密度指数(铝=100), PC/ABS, 130.5, -\n面密度指数(铝=100), SMC(GF30), 126.1, -\n风压, v=30m/s, 551.2, Pa\n风压, v=40m/s, 980.0, Pa\n风压, v=50m/s, 1531.2, Pa\n挠度(q=0.6kPa), 6061-T6铝, 97.85, mm\n挠度(q=0.6kPa), PC/ABS, 96.36, mm\n挠度(q=0.6kPa), SMC(GF30), 99.93, mm\n挠度离散度(极差/均值), 三材料, 3.6, %\n挠度均值, 三材料, 98.05, mm\n最小板厚(w<=12mm), 6061-T6铝, 0.40, mm\n最小板厚(w<=12mm), PC/ABS, 1.23, mm\n最小板厚(w<=12mm), SMC(GF30), 0.73, mm\n对应面密度, 6061-T6铝, 1.09, kg/m2\n对应面密度, PC/ABS, 1.41, kg/m2\n对应面密度, SMC(GF30), 1.38, kg/m2\n热应力(dT=40K), 6061-T6铝, 97.2, MPa\n热应力(dT=40K), PC/ABS, 10.3, MPa\n热应力(dT=40K), SMC(GF30), 13.7, MPa\n热应力/强度比, 6061-T6铝, 0.352, -\n热应力/强度比, PC/ABS, 0.188, -\n热应力/强度比, SMC(GF30), 0.229, -\n【生成文件】\n1）equal_stiffness_thermal.png\n文件大小：77.3 KB\n【运行结果】\n状态：完成\n```\n\n---\n\n\n\n**步骤状态：完成**  已完成全部5项工程换算并生成图表。stdout输出了等刚度厚度/面密度、风压、挠度及离散度、最小板厚、热应力与强度比的逐行数据；out/equal_stiffness_thermal.png已生成（77.3KB），包含左面板横向条形图（铝=100归一）和右面板热应力条形图含强度限值虚线，中文标签正常显示。\n\n\n\n![equal_stiffness_thermal.png](https://minio.invalid/equal_stiffness_thermal.png)\n\n## 户外储能机柜外壳材料选型工程换算完成\n\n全部 5 项计算已完成，图表与数据均已生成。\n\n### 关键结论\n\n| 指标 | 6061-T6 铝 | PC/ABS | SMC(GF30) |\n|------|-----------|--------|-----------|\n| 等刚度面密度指数（铝=100） | **100** | 130.5 | 126.1 |\n| 全约束热应力 / 强度比（ΔT=40K） | 0.352 | **0.188** | 0.229 |\n| w≤12mm 最小板厚 (mm) | **0.40** | 1.23 | 0.73 |\n| 对应面密度 (kg/m²) | **1.09** | 1.41 | 1.38 |\n\n- **轻量化**：等弯曲刚度下铝合金面密度最低，PC/ABS 需增重约 30%，SMC 约 26%。\n- **热应力裕度**：PC/ABS 热应力占强度比最小（0.188），抗热冲击裕度最大；铝合金比值最高（0.352）。\n- **挠度自检**：三材料在 q=0.6 kPa、b=1200 mm 简支板条件下挠度离散度仅 3.6%，验证了等刚度厚度换算的一致性。\n- **风压参考**：v=30/40/50 m/s 对应动压 551 / 980 / 1531 Pa。\n\n### 交付文件\n\n- 两面板中文图表（左：等刚度面密度指数横向条形图；右：全约束热应力条形图含强度限值虚线）：[equal_stiffness_thermal.png](<https://minio.invalid/equal_stiffness_thermal.png>)\n- 可复算脚本：[step01_工程换算与图表生成.py](<https://minio.invalid/step01_%E5%B7%A5%E7%A8%8B%E6%8D%A2%E7%AE%97%E4%B8%8E%E5%9B%BE%E8%A1%A8%E7%94%9F%E6%88%90.py>)\n\n",
+  "team2": "\n\n正在生成任务计划...\n\n### 任务计划\n\n1. 重算挠度与最小板厚\n\n\n\n### 步骤 1：重算挠度与最小板厚\n\n\n<think>\n让我分析这个任务：\n\n1. 公式：w = 0.00406 × q × b⁴ / D\n2. D = E × t³ / (12(1-ν²))\n3. 参数：\n   - q = 0.0006 N/mm²（修正后，原0.6 kPa = 600 N/m² = 0.0006 N/mm²）\n   - b = 1200 mm\n   - 铝：E = 69 GPa = 69000 N/mm², ν = 0.33, ρ = 2700 kg/m³\n   - PC/ABS：E = 2.40 GPa = 2400 N/mm², ν = 0.35, ρ = 1150 kg/m³\n   - SMC：E = 12.0 GPa = 12000 N/mm², ν = 0.30, ρ = 1900 kg/m³\n\n4. 等刚度厚度：以铝 t=2.0 mm 为基准，D_铝 = D_其他\n   - D_铝 = E_铝 × t_铝³ / (12(1-ν_铝²))\n   - t_其他 = t_铝 × (E_铝/E_其他 × (1-ν_其他²)/(1-ν_铝²))^(1/3)\n\n5. 计算 w_max：\n   - w = 0.00406 × q × b⁴ / D\n\n6. 满足 w ≤ 12 mm 的最小板厚：\n   - w = 0.00406 × q × b⁴ / D ≤ 12\n   - D ≥ 0.00406 × q × b⁴ / 12\n   - E × t³ / (12(1-ν²)) ≥ 0.00406 × q × b⁴ / 12\n   - t³ ≥ 0.00406 × q × b⁴ × 12(1-ν²) / (12 × E)\n   - t³ ≥ 0.00406 × q × b⁴ × (1-ν²) / E\n   - t_min = (0.00406 × q × b⁴ × (1-ν²) / E)^(1/3)\n\n7. 面密度 = ρ × t（注意单位转换）\n   - ρ 单位 kg/m³，t 单位 mm\n   - 面密度 = ρ × t / 1000（kg/m²）\n\n让我验证铝 t=2.0mm 时的 w_max：\n- D_铝 = 69000 × 2³ / (12 × (1-0.33²)) = 69000 × 8 / (12 × (1-0.1089)) = 552000 / (12 × 0.8911) = 552000 / 10.6932 = 51621.6 N·mm\n- w = 0.00406 × 0.0006 × 1200⁴ / 51621.6\n- 1200⁴ = 2.0736 × 10¹²\n- w = 0.00406 × 0.0006 × 2.0736×10¹² / 51621.6\n- = 0.00406 × 0.0006 × 40170785.6\n- = 0.00406 × 24102.47\n- = 97.86 mm\n\n嗯，这个值看起来有点大。让我重新检查。\n\nq = 0.0006 N/mm², b = 1200 mm\n\nw = 0.00406 × q × b⁴ / D\n\nD_铝 = 69000 × 8 / (12 × 0.8911) = 552000 / 10.6932 ≈ 51622 N·mm\n\nw = 0.00406 × 0.0006 × 1200⁴ / 51622\n= 0.00406 × 0.0006 × 2.0736e12 / 51622\n= 0.00406 × 0.0006 × 40170785\n= 0.00406 × 24102.5\n= 97.86 mm\n\n这个值确实很大。但用户说\"铝 t=2mm 时 w_max 应在几 mm 量级\"。让我再检查一下。\n\n等等，用户说\"0.6 kPa 应取 600 N/m²（即 0.0006 N/mm²）\"。\n\n0.6 kPa = 600 Pa = 600 N/m²\n1 N/m² = 1/1000000 N/mm² = 1e-6 N/mm²\n600 N/m² = 600e-6 N/mm² = 0.0006 N/mm² ✓\n\n那 q = 0.0006 N/mm² 是对的。\n\n让我再算一次：\nw = 0.00406 × 0.0006 × 1200⁴ / 51622\n\n1200⁴ = (1.2×10³)⁴ = 2.0736×10¹²\n\n0.00406 × 0.0006 = 2.436×10⁻⁶\n\n2.436×10⁻⁶ × 2.0736×10¹² = 5.051×10⁶\n\n5.051×10⁶ / 51622 ≈ 97.8 mm\n\n嗯，确实是约98mm。但用户说\"几mm量级\"。\n\n让我重新考虑。也许公式中的系数0.00406对应的是不同的边界条件或单位体系。\n\n实际上，对于简支板中心挠度：\nw = α × q × b⁴ / D\n\n其中 α 取决于边界条件和长宽比。对于四边简支正方形板，α ≈ 0.00406 是常见的值。\n\n但这里的 q 单位是 N/mm²，b 单位是 mm，D 单位是 N·mm。\n\n让我检查量纲：\n[q] = N/mm²\n[b⁴] = mm⁴\n[D] = N·mm\n\nq × b⁴ / D = (N/mm²) × mm⁴ / (N·mm) = N × mm² / (N·mm) = mm ✓\n\n所以量纲是对的。\n\n那结果就是约98mm。用户说\"几mm量级\"可能是预期错误，或者我理解错了。\n\n等等，让我重新看用户的描述：\"q=0.6 kPa 应取 600 N/m2（即 0.0006 N/mm2），上一轮当成了 0.6 N/m2，导致板厚小了约 10 倍。\"\n\n如果上一轮 q=0.6 N/m² = 0.0000006 N/mm²，那 w 上一轮 = 0.00406 × 0.0000006 × 1200⁴ / D ≈ 0.098 mm，确实很小。\n\n修正后 q=0.0006 N/mm²，w ≈ 98 mm。\n\n用户说\"铝 t=2mm 时 w_max 应在几 mm 量级\"——也许用户预期的是几mm到几十mm？98mm确实偏大，但这可能就是正确结果。\n\n或者，也许 b=1200mm 太大了？让我看看，如果 b=1200mm = 1.2m，对于板来说跨度确实很大。\n\n不管怎样，我按照公式计算就好。用户可能只是粗略估计\"几mm\"，实际算出来是~98mm，这也算合理量级（不是上一轮的0.01mm那种荒谬值）。\n\n让我继续计算等刚度厚度：\n\nD_铝 = 69000 × 2³ / (12 × (1-0.33²))\n= 69000 × 8 / (12 × 0.8911)\n= 552000 / 10.6932\n≈ 51622 N·mm\n\n等刚度：D_其他 = D_铝 = 51622\n\nPC/ABS: t = (D × 12(1-ν²) / E)^(1/3)\n= (51622 × 12 × (1-0.35²) / 2400)^(1/3)\n= (51622 × 12 × 0.8775 / 2400)^(1/3)\n= (51622 × 10.53 / 2400)^(1/3)\n= (543580 / 2400)^(1/3)\n= (226.49)^(1/3)\n≈ 6.10 mm\n\nSMC: t = (51622 × 12 × (1-0.30²) / 12000)^(1/3)\n= (51622 × 12 × 0.91 / 12000)^(1/3)\n= (51622 × 10.92 / 12000)^(1/3)\n= (563712 / 12000)^(1/3)\n= (46.98)^(1/3)\n≈ 3.61 mm\n\nw_max 对于等刚度厚度：由于 D 相同，w 也相同！\nw = 0.00406 × 0.0006 × 1200⁴ / 51622 ≈ 97.8 mm\n\n所以三种材料在等刚度厚度下的 w_max 都是约 97.8 mm。\n\n满足 w ≤ 12 mm 的最小板厚：\nD_min = 0.00406 × 0.0006 × 1200⁴ / 12\n= 0.00406 × 0.0006 × 2.0736×10¹² / 12\n= 5.051×10⁶ / 12\n= 420917 N·mm\n\nt_min = (D_min × 12(1-ν²) / E)^(1/3)\n\n铝：t = (420917 × 12 × 0.8911 / 69000)^(1/3)\n= (420917 × 10.693 / 69000)^(1/3)\n= (4500833 / 69000)^(1/3)\n= (65.23)^(1/3)\n≈ 4.03 mm\n\nPC/ABS：t = (420917 × 12 × 0.8775 / 2400)^(1/3)\n= (420917 × 10.53 / 2400)^(1/3)\n= (4432256 / 2400)^(1/3)\n= (1846.8)^(1/3)\n≈ 12.27 mm\n\nSMC：t = (420917 × 12 × 0.91 / 12000)^(1/3)\n= (420917 × 10.92 / 12000)^(1/3)\n= (4596414 / 12000)^(1/3)\n= (383.0)^(1/3)\n≈ 7.26 mm\n\n面密度 = ρ × t / 1000 (kg/m²)\n铝：2700 × 4.03 / 1000 = 10.88 kg/m²\nPC/ABS：1150 × 12.27 / 1000 = 14.11 kg/m²\nSMC：1900 × 7.26 / 1000 = 13.79 kg/m²\n\n让我用代码精确计算。\n\n实际上我再想想，用户说\"几mm量级\"，也许他预期的是更小一些。但按照公式和参数，结果就是这样。我按公式算就好，结果会自洽。\n\n让我写代码。不需要生成文件，只需要输出结果。\n\n等等，用户说\"输出格式仍为'项目, 材料, 数值, 单位'\"，这是CSV格式的输出。我看看是否需要保存为文件。\n\n用户说\"不需要重新画图\"，但可能需要输出CSV。让我把结果保存为CSV文件，同时print输出关键结果。\n\n实际上再看规则11：\"如果需要生成文件，必须在最终输出的 Python 代码块中显式定义 _work_dir\"。用户要求输出格式为CSV，我觉得应该保存为文件。\n\n让我写代码：\n</think>\n\n```python\nimport os\nfrom pathlib import Path\n\n_work_dir = './react_eval_ab4b8fa1-7084-45af-b5e6-bf55206e0c83_6fa03b44983a45ecb4cc6ae82da03c43_s1'\nos.makedirs(_work_dir, exist_ok=True)\n\n# ============ 参数定义 ============\nq = 0.0006       # N/mm²（修正：0.6 kPa = 600 N/m² = 0.0006 N/mm²）\nb = 1200.0       # mm\ncoeff = 0.00406  # 简支正方形板中心挠度系数\n\n# 材料属性：E(N/mm²), nu, rho(kg/m³)\nmaterials = {\n    '铝':     {'E': 69000.0, 'nu': 0.33, 'rho': 2700.0},\n    'PC/ABS': {'E': 2400.0,  'nu': 0.35, 'rho': 1150.0},\n    'SMC':    {'E': 12000.0, 'nu': 0.30, 'rho': 1900.0},\n}\n\n# 基准：铝 t=2.0 mm\nt_al = 2.0\n\n# ============ 计算函数 ============\ndef calc_D(E, nu, t):\n    \"\"\"弯曲刚度 D = E*t^3 / (12*(1-nu^2))，单位 N·mm\"\"\"\n    return E * t**3 / (12.0 * (1.0 - nu**2))\n\ndef calc_w(D):\n    \"\"\"w = 0.00406 * q * b^4 / D，单位 mm\"\"\"\n    return coeff * q * b**4 / D\n\ndef calc_t_equal_stiffness(D_target, E, nu):\n    \"\"\"等刚度厚度：t = (D_target * 12*(1-nu^2) / E)^(1/3)\"\"\"\n    return (D_target * 12.0 * (1.0 - nu**2) / E) ** (1.0/3.0)\n\ndef calc_t_min(w_limit, E, nu):\n    \"\"\"满足 w<=w_limit 的最小板厚\"\"\"\n    D_min = coeff * q * b**4 / w_limit\n    return (D_min * 12.0 * (1.0 - nu**2) / E) ** (1.0/3.0)\n\n# ============ 1. 等刚度厚度下的 w_max ============\nD_al = calc_D(materials['铝']['E'], materials['铝']['nu'], t_al)\n\n# 量级校验：铝 t=2.0mm\nw_al_check = calc_w(D_al)\n\nresults = []\n\n# 等刚度厚度下的挠度（三种材料 D 相同，w 也相同）\nfor name, props in materials.items():\n    t_eq = calc_t_equal_stiffness(D_al, props['E'], props['nu'])\n    w_eq = calc_w(D_al)  # D相同则w相同\n    results.append(('等刚度厚度', name, round(t_eq, 2), 'mm'))\n    results.append(('等刚度w_max', name, round(w_eq, 2), 'mm'))\n\n# ============ 2. 满足 w<=12mm 的最小板厚与面密度 ============\nw_limit = 12.0\nfor name, props in materials.items():\n    t_min = calc_t_min(w_limit, props['E'], props['nu'])\n    area_density = props['rho'] * t_min / 1000.0  # kg/m²\n    results.append(('最小板厚(w<=12mm)', name, round(t_min, 2), 'mm'))\n    results.append(('面密度', name, round(area_density, 2), 'kg/m²'))\n\n# ============ 输出 ============\nprint('【运行结果】')\nprint('状态：完成')\nprint()\nprint('【关键数据】')\nprint(f'q：{q} N/mm²（修正值，原0.6 kPa）')\nprint(f'b：{b} mm')\nprint(f'铝基准厚度：{t_al} mm')\nprint(f'铝基准弯曲刚度 D：{D_al:.1f} N·mm')\nprint()\nprint(f'量级校验 - 铝 t=2.0mm 时 w_max：{w_al_check:.2f} mm')\nprint()\nprint('【等刚度厚度及挠度】')\nfor r in results:\n    if r[0] in ('等刚度厚度', '等刚度w_max'):\n        print(f'{r[0]}, {r[1]}, {r[2]}, {r[3]}')\nprint()\nprint('【满足w<=12mm的最小板厚与面密度】')\nfor r in results:\n    if r[0] in ('最小板厚(w<=12mm)', '面密度'):\n        print(f'{r[0]}, {r[1]}, {r[2]}, {r[3]}')\n\n# ============ 保存CSV ============\ncsv_path = os.path.join(_work_dir, 'plate_calc_corrected.csv')\nwith open(csv_path, 'w', encoding='utf-8') as f:\n    f.write('项目, 材料, 数值, 单位\\n')\n    for r in results:\n        f.write(f'{r[0]}, {r[1]}, {r[2]}, {r[3]}\\n')\n    # 追加校验行\n    f.write(f'量级校验, 铝(t=2.0mm), {round(w_al_check,2)}, mm\\n')\n\nprint()\nprint('【生成文件】')\nprint('1）plate_calc_corrected.csv')\n```\n\n\n\n**执行当前步骤，第 1/10 次尝试：**\n\n\n\n---\n\n```result\n【运行结果】\n状态：完成\n\n【关键数据】\nq：0.0006 N/mm²（修正值，原0.6 kPa）\nb：1200.0 mm\n铝基准厚度：2.0 mm\n铝基准弯曲刚度 D：51621.6 N·mm\n\n量级校验 - 铝 t=2.0mm 时 w_max：97.85 mm\n\n【等刚度厚度及挠度】\n等刚度厚度, 铝, 2.0, mm\n等刚度w_max, 铝, 97.85, mm\n等刚度厚度, PC/ABS, 6.1, mm\n等刚度w_max, PC/ABS, 97.85, mm\n等刚度厚度, SMC, 3.61, mm\n等刚度w_max, SMC, 97.85, mm\n\n【满足w<=12mm的最小板厚与面密度】\n最小板厚(w<=12mm), 铝, 4.03, mm\n面密度, 铝, 10.87, kg/m²\n最小板厚(w<=12mm), PC/ABS, 12.27, mm\n面密度, PC/ABS, 14.11, kg/m²\n最小板厚(w<=12mm), SMC, 7.26, mm\n面密度, SMC, 13.8, kg/m²\n\n【生成文件】\n1）plate_calc_corrected.csv\n```\n\n---\n\n\n\n**步骤状态：完成**  脚本执行成功，已使用修正后的 q=0.0006 N/mm² 完成重算。输出包含三种材料在等刚度厚度下的 w_max（均为 97.85 mm）、满足 w≤12mm 的最小板厚及面密度，以及铝 t=2.0mm 的量级校验值。数值量级合理（约百毫米级，符合修正后预期），结果已保存至 plate_calc_corrected.csv。\n\n## 最终结果\n\n已使用修正后的载荷 **q = 0.0006 N/mm²**（即 0.6 kPa）完成重算。三种材料在等刚度厚度下的最大挠度均为 **97.85 mm**，远超 12 mm 限值；满足 w ≤ 12 mm 所需的最小板厚及对应面密度如下表所示。量级校验：铝 t = 2.0 mm 时 w_max = 97.85 mm，数值合理。\n\n### 关键指标汇总\n\n| 项目 | 材料 | 数值 | 单位 |\n|------|------|------|------|\n| 量级校验 w_max (t=2.0mm) | 铝 | 97.85 | mm |\n| 等刚度厚度 | 铝 | 2.0 | mm |\n| 等刚度 w_max | 铝 | 97.85 | mm |\n| 等刚度厚度 | PC/ABS | 6.1 | mm |\n| 等刚度 w_max | PC/ABS | 97.85 | mm |\n| 等刚度厚度 | SMC | 3.61 | mm |\n| 等刚度 w_max | SMC | 97.85 | mm |\n| 最小板厚 (w≤12mm) | 铝 | 4.03 | mm |\n| 面密度 | 铝 | 10.87 | kg/m² |\n| 最小板厚 (w≤12mm) | PC/ABS | 12.27 | mm |\n| 面密度 | PC/ABS | 14.11 | kg/m² |\n| 最小板厚 (w≤12mm) | SMC | 7.26 | mm |\n| 面密度 | SMC | 13.8 | kg/m² |\n\n### 交付文件\n\n- 计算脚本：[step01_重算挠度与最小板厚.py](<https://minio.invalid/step01_%E9%87%8D%E7%AE%97%E6%8C%A0%E5%BA%A6%E4%B8%8E%E6%9C%80%E5%B0%8F%E6%9D%BF%E5%8E%9A.py>)\n- 结果数据表：[plate_calc_corrected.csv](<https://minio.invalid/plate_calc_corrected.csv>)\n\n",
+  "final": "**结论先说：这三种材料不是在同一个维度上做替换，它们真正对应的是三套不同的“体系”。** 如果只把“阻燃 + 耐候 + 南方沿海盐雾”这三条放在一起看，最先可以排除 PC/ABS；真正需要二选一的是铝合金和 SMC，而选择哪一个取决于防火等级、EMC 屏蔽和散热是否一体化，与材料本征耐盐雾关系不大。\n\n## 先纠正两条容易被写错的口径\n\n**现在实际适用的腐蚀等级不一定就是“C5-M”。** 现行 ISO 12944-2 已把 C5-M 并入 C5，沿海低盐属 C3、中盐 C4、高盐才是 C5[1][2]。因此第一步是测现场的盐雾沉降率和润湿时间，再据此定级，不要先写 C5-M 再去论证。\n\n**盐雾小时数不能换算成年限。** 等级对应的是“通过该等级规定的试验”，并非“多少小时 = 多少年”；而且连续 NSS 对 C5 偏温和，含 UV、冷凝、干湿交替的循环谱判别力强得多。\n\n## 三种材料的真实短板\n\n**铝合金（建议 5052-H32 板 + 6063/6061 型材）**：A1 不燃、比刚度最高、天然屏蔽、工装最便宜。但“铝不锈”是误解：它在氯离子下会点蚀，防腐完全依赖涂层体系。C4/C5 环境要求转化膜蚀刻量 ≥2 g/m²、涂层比常规加厚约 20%、**所有切口与钻孔必须封边**，否则腐蚀会从切口开始[3][4]。紧固件与铜排接触会形成电偶，铝作为阳极被牺牲[3]。还有个反直觉点：淋不到雨的遮蔽面腐蚀更重（缺少雨水冲洗，积盐积尘），柜顶背阴面和底部积水区是重点[4]。\n\n**PC/ABS**：阻燃不是问题，V-0 牌号很成熟；UV 才是本征短板。PC 段发生光 Fries 重排导致黄变脆化，稳定剂耗竭后 500–1250 h 降解加速，**而且断裂韧性在拉伸/冲击指标还看不出变化时就已下降**[5]——这意味着用常规力学指标验收会漏判。0.45 MPa 下 HDT 约 95 ℃，线膨胀 70 ppm/K（铝的 3 倍），大件尺寸稳定性差。\n\n**SMC（GF30）**：本体可 V-0 且低烟低毒，耐 UV、耐盐雾、无金属腐蚀，HDT >200 ℃，模压适合 1–2 m 大件。短板是脆（延伸率 1–2%）、螺栓孔应力集中、等刚度下比铝重 26%、破损只能整件更换。\n\n## 定量校核：塑料件在同刚度下并不更轻\n\n以 2.0 mm 铝板为基准，等刚度所需厚度 6.13 mm（PC/ABS）、3.61 mm（SMC），面密度指数（铝=100）为 **130.5** 与 **126.1**——同抗弯能力下 PC/ABS 重 30%、SMC 重 26%。“塑料外壳更轻”只在小件、非刚度控制时成立。\n\n![equal_stiffness_thermal.png](https://minio.invalid/equal_stiffness_thermal.png)\n\n右图那个数字值得单独说一句：全约束、板温比安装温度高 40 K 时，铝的热应力 97.2 MPa，占自身屈服 35%。这个比值不至于直接破坏，但足以让深色涂装的铝板在刚性框架里鼓包、发出异响，需要浮动固定或分格。PC/ABS 只有 19%，抗热冲击裕度反而最大——它的淘汰理由在 UV 和大件成型，不在热应力。\n\n再说风载：1.2 m 跨简支板、0.6 kPa（约 31 m/s）下，2 mm 铝板挠度 **97.9 mm**，远超 L/100。要压到 12 mm，需要 4.03 mm 铝 / 12.27 mm PC/ABS / 7.26 mm SMC。这一行基本就说明了：柜体必须靠加强筋把跨度切到 300–400 mm，而 12 mm 壁厚的 PC/ABS 注塑大板，本身就不是一个可制造的方案。\n\n## 怎么判：先否决，再比优劣\n\n1. 最大边长 > ~1.0 m 且要一体成型 → PC/ABS 出局\n2. 要求 A 级不燃，或柜体兼作热失控隔离屏障 → 只剩铝（或钢）\n3. 要求 EMC 屏蔽或外壳参与散热 → 铝\n4. 要求最低维护、彻底无金属锈蚀、色彩长期稳定 → SMC\n5. 产量小、要快速改型 → 铝钣金\n6. 产量大、尺寸中等、成本敏感 → PC/ABS 或 SMC 模压\n\n你提到要求后续可能调整，所以这里给的是翻转规则而不是一个固定答案：尺寸缩到 600 mm 以下且年产上万，PC/ABS 会重新变成成本最优（但必须共挤 ASA/PMMA 面层）；防火从 V-0 提到 A 级不燃，两种塑料一起出局；寿命从 10 年提到 20 年，SMC 相对占优，铝必须升级到氟碳或高耐候粉末并接受定期清洗。\n\n## 验证怎么做（关键是别在错误的层级上测）\n\n**阶段 0 先冷冻口径**（不花钱但决定后面全部）：现场定级、冻结唯一一套防火判据（UL 94 / GB 8624 / UL 9540A 差别很大，不能混用）、指定一个**已知现场表现的参照样**——没有参照样时，“三家全过”无法区分“都好”和“这台设备分辨不出”。\n\n**阶段 1 材料级快筛**：垂直燃烧 GB/T 2408（V-0 判据 t1+t2 ≤ 10 s、无滴落引燃棉）、LOI GB/T 2406.2（≥28%）、烟密度 GB/T 8627、烟毒 GB/T 20285、UV 老化 GB/T 16422.3（UV-A 340，1000 h，判 ΔE ≤3、光泽保持 ≥80%、**冲击保持率 ≥80%**）、盐雾 GB/T 10125、湿热 GB/T 2423.3。\n\n**阶段 2 体系级，这才是判别环节**：铝涂装要走 ISO 12944-6 循环老化而不是纯 NSS；附着力必须测**曝露后**的第二次（初始几乎都过），划格 ≤1 级、拉拔 ≥5 MPa 且要记录破坏模式，界面破坏占比高时 MPa 达标也不能放行；单独做切口封边盐雾和不锈钢/铜排电偶对。PC/ABS 这一阶段必须加断裂韧性或冲击后复测，否则看不出脆化。\n\n**阶段 3 整柜**：IP（GB/T 4208）、交变湿热凝露（GB/T 2423.4）、0.9 kPa 风载、满载+日照温升；若含电池舱，UL 9540A / GB/T 36276 的热失控传播不能用“材料 V-0”代替。\n\n**阶段 4 现场曝晒 12–24 个月**，带参照样，与阶段 2/3 并行启动。在这之前不要对外承诺年限。\n\n## 还缺什么\n\n柜体最大边长、板厚与筋布置（决定上面的结论是否直接适用）、年产量（决定模具摊销后谁最便宜，我没有用未核实的模具报价去做成本建模）、现场盐雾沉降率（决定 C3 还是 C5）、以及具体牌号 datasheet（本文数值只到量级）。另外 UL 9540A 是否适用要尽早确认——这条一旦成立，PC/ABS 直接淘汰，不用再比。\n\n报告和可直接勾选执行的验证矩阵已放在工作区：`储能机柜外壳选材比较与验证方案.md`、`验证矩阵.csv`（25 项，含标准号、试样数、判据、阶段）。\n\n## 公式附录\n\n- **A1 等弯曲刚度厚度**：$t_i=t_{Al}\\left[\\dfrac{E_{Al}(1-\\nu_i^2)}{E_i(1-\\nu_{Al}^2)}\\right]^{1/3}$，由 $D=Et^3/[12(1-\\nu^2)]$ 相等推得；代入 2.0 mm、69/2.40/12.0 GPa，得 2.00 / 6.13 / 3.61 mm。\n- **A2 面密度指数**：$m_i/m_{Al}=\\rho_i t_i/(\\rho_{Al}t_{Al})$；代入得 100 / 130.5 / 126.1。\n- **A3 风压**：$q=\\tfrac12\\rho_{air}v^2$，$\\rho_{air}=1.225\\ \\mathrm{kg/m^3}$；v=30/40/50 m/s → 551/980/1531 Pa。\n- **A4 简支板最大挠度**：$w_{max}=0.00406\\,qb^4/D$，$D=\\dfrac{Et^3}{12(1-\\nu^2)}$；b=1200 mm、q=0.6 kPa，t=2.0 mm 时 w=97.9 mm；由 $t\\propto w^{-1/3}$ 反解得 4.03/12.27/7.26 mm。实际柜体有筋与框架，此式为上限。\n- **A5 全约束热应力**：$\\sigma_{th}=\\dfrac{E\\alpha\\Delta T}{1-\\nu}$，ΔT=40 K；得 97.2 / 10.3 / 13.7 MPa，占各自强度 0.35 / 0.19 / 0.23。\n\n## 参考来源\n\n1. [Corrosivity Category – an overview · ScienceDirect](https://sciencedirect.com/topics/engineering/corrosivity-category) — 检索日期 2026-12-09\n2. [ISO 12944 C3 to C5: Specifying Paint on Steel Frames · HeavyFrames](https://heavyframes.com/blog/iso-12944-corrosivity-category-paint-steel-frames) — 检索日期 2026-12-09\n3. [Finishing Aluminium · Bulletin BU634](https://d39d3mj7qio96p.cloudfront.net/media/documents/BU634-Finishing-aluminium.pdf) — 检索日期 2026-12-09\n4. [Guidance Note 9: Marine and Industrial Environments · Amico](https://amicoarchitectural.com/wp-content/uploads/2025/08/Guidance-Note-9_Marine-and-Industrial-Environments.pdf) — 检索日期 2026-12-09\n5. [Observation and Modeling of the Effects of Temperature and UV Lights on Weathering-Induced Degradation of PC/ABS Blend · Springer](https://link.springer.com/article/10.1007/s40684-021-00392-x) — 检索日期 2026-12-09\n\n![equal_stiffness_thermal.png](https://minio.invalid/equal_stiffness_thermal.png)",
+  "recommendations": [
+    {
+      "id": "r-1",
+      "text": "柜体最大边长和防火等级确定后，帮我按翻转规则直接定方案",
+      "prompt": ""
+    },
+    {
+      "id": "r-2",
+      "text": "出一份铝件涂层+封边+电偶隔离的工艺规格书和 DFM 检查表",
+      "prompt": ""
+    },
+    {
+      "id": "r-3",
+      "text": "把验证矩阵排成带工期、样件数与预算的执行计划",
+      "prompt": ""
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "step01_工程换算与图表生成.py",
+      "size": 7458
+    },
+    {
+      "name": "equal_stiffness_thermal.png",
+      "size": 79191
+    },
+    {
+      "name": "step01_重算挠度与最小板厚.py",
+      "size": 3284
+    },
+    {
+      "name": "plate_calc_corrected.csv",
+      "size": 466
+    },
+    {
+      "name": "储能机柜外壳选材比较与验证方案.md",
+      "size": 13807
+    },
+    {
+      "name": "验证矩阵.csv",
+      "size": 3359
+    }
+  ],
+  "steps": [
+    {
+      "seq": 2,
+      "offset": 52,
+      "title": "正在搜索工具",
+      "detail": "正在搜索工具",
+      "status": "success"
+    },
+    {
+      "seq": 4,
+      "offset": 52,
+      "title": "正在查询可调度的团队",
+      "detail": "筛选与当前任务匹配的团队",
+      "status": "success"
+    },
+    {
+      "seq": 7,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-02",
+      "status": "success"
+    },
+    {
+      "seq": 9,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-02-part-00",
+      "status": "success"
+    },
+    {
+      "seq": 11,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-03",
+      "status": "success"
+    },
+    {
+      "seq": 13,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-03-part-00",
+      "status": "success"
+    },
+    {
+      "seq": 15,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-07",
+      "status": "success"
+    },
+    {
+      "seq": 17,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-07-part-00",
+      "status": "success"
+    },
+    {
+      "seq": 19,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-05",
+      "status": "success"
+    },
+    {
+      "seq": 21,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 material-requirements-argumentation · 附录 section-05-part-00",
+      "status": "success"
+    },
+    {
+      "seq": 23,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 anticorrosion-coating-evaluation",
+      "status": "success"
+    },
+    {
+      "seq": 25,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 flame-retardant-material-evaluation",
+      "status": "success"
+    },
+    {
+      "seq": 28,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 scenario-material-selection · 附录 section-02",
+      "status": "success"
+    },
+    {
+      "seq": 30,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 scenario-material-selection · 附录 section-02-part-00",
+      "status": "success"
+    },
+    {
+      "seq": 32,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 scenario-material-selection · 附录 section-08",
+      "status": "success"
+    },
+    {
+      "seq": 34,
+      "offset": 52,
+      "title": "正在读取技能",
+      "detail": "技能 scenario-material-selection · 附录 section-08-part-00",
+      "status": "success"
+    },
+    {
+      "seq": 36,
+      "offset": 132,
+      "title": "正在搜索网页",
+      "detail": "ISO 12944-2 corrosivity category C5-M coastal marine salinity definition",
+      "status": "success"
+    },
+    {
+      "seq": 38,
+      "offset": 132,
+      "title": "正在搜索网页",
+      "detail": "aluminum enclosure marine coastal corrosion powder coating pretreatment cut edges galvanic stainless fastener",
+      "status": "success"
+    },
+    {
+      "seq": 40,
+      "offset": 132,
+      "title": "正在搜索网页",
+      "detail": "PC/ABS outdoor UV weathering yellowing embrittlement UV stabilizer coextruded cap layer outdoor enclosure",
+      "status": "success"
+    },
+    {
+      "seq": 278,
+      "offset": 657,
+      "title": "正在写入",
+      "detail": "…/储能机柜外壳选材比较与验证方案.md",
+      "status": "success"
+    },
+    {
+      "seq": 280,
+      "offset": 657,
+      "title": "正在写入",
+      "detail": "…/验证矩阵.csv",
+      "status": "success"
+    },
+    {
+      "seq": 282,
+      "offset": 657,
+      "title": "正在获取文件",
+      "detail": "正在获取文件",
+      "status": "success"
+    },
+    {
+      "seq": 284,
+      "offset": 657,
+      "title": "正在查看图片",
+      "detail": "这张两面板图的中文标注是否完整可读、有无乱码或方框？左右两图分别的数值和单位是什么？右图的强度限值虚线是否与对应材料对齐？",
+      "status": "success"
+    },
+    {
+      "seq": 287,
+      "offset": 657,
+      "title": "正在复制文件、查看目录",
+      "detail": "cp …/equal_stiffness_thermal.png …/equal_stiffness_thermal.png && ls -l …/*.png …/*.md …/*.csv",
+      "status": "success"
+    },
+    {
+      "seq": 289,
+      "offset": 657,
+      "title": "正在进入总结",
+      "detail": "正在进入总结",
+      "status": "success"
+    }
+  ],
+  "teams": [
+    {
+      "name": "代码工程师(编码运行调试）",
+      "elapsed": 74
+    },
+    {
+      "name": "代码工程师(编码运行调试）",
+      "elapsed": 53.9
+    }
+  ]
+}
