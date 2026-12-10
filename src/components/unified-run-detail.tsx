@@ -175,7 +175,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "è¿”å›
     if (!followupActive && !followupReported.current) return;
     followupReported.current = followupActive;
     window.dispatchEvent(new CustomEvent("evaluation-run-status", {
-      detail: { runId, status: followupActive ? "running" : runStatus, recoveryState: runRecoveryState },
+      detail: { runId, status: followupActive ? "running" : runStatus, recoveryState: runRecoveryState, researchActive: followupActive },
     }));
   }, [followupActive, runId, runStatus, runRecoveryState]);
   useEffect(() => watchLiveUnifiedRun(runId, {
@@ -262,7 +262,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "è¿”å›
       </button>
     </div></div>
     <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout run-layout-workspace" data-followups={showComposer || undefined}>
-      <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={null} workspaceHost={workspaceHost} onFilesChange={handleFilesChange} onActivityChange={setFollowupActive} question={run.question} answer={run.answer} serviceName={serviceName}
+      <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={null} workspaceHost={workspaceHost} onFilesChange={handleFilesChange} onActivityChange={setFollowupActive} question={run.question} answer={run.answer} serviceName={serviceName} productActive={run.productActive === true}
         canRetryFirst={run.canRetryFirst} retryingFirst={run.firstRetry?.status === "running"} onFirstRetry={accepted => {
           if (accepted) setRun(value => value?.runId === runId ? { ...value, firstRetry: { status: "running" } } : value);
           setRetry(value => value + 1);

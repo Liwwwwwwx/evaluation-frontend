@@ -15,6 +15,7 @@ export type UnifiedRunSnapshot = {
   researchTurnsAvailable?: boolean; canFollowUp?: boolean; canStopGeneration?: boolean; canAttachFiles?: boolean;
   comparisonAvailable?: boolean; canCompareAnswers?: boolean;
   recoveryState?: string; canReply?: boolean; canEnd?: boolean; canRescore?: boolean; canRerun?: boolean; canShare?: boolean; rerunPreservesOutput?: boolean; persistenceError?: boolean;
+  productActive?: boolean; productActiveTask?: string | null;
   origin: string; batchId?: string | null; questionId: string | null; datasetVersion: string | null; comparisonGroupId?: string | null;
   startedAt?: string | null; finishedAt?: string | null;
 };

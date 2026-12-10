@@ -8,7 +8,9 @@
 
 .history { grid-area: 1 / 2; scrollbar-gutter: stable; }
 .turn { display: flex; flex-direction: column; min-width: 0; flex: none; gap: 16px; }
-.actions { display: flex; align-items: center; gap: 2px; margin-top: -4px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: -4px; }
+.actionStatus { display: inline-flex; }
+.actionStatus:not(:first-child) { margin-inline-start: 8px; }
 .iconAction {
   display: grid;
   place-items: center;
@@ -114,13 +116,7 @@
   overflow-wrap: anywhere;
 }
 
-.loadError {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  padding-bottom: 8px;
-}
+.loadError { margin: 8px 0; }
 
 .firstTurn { display: flex; flex: none; flex-direction: column; gap: 40px; min-width: 0; }
 .nav { grid-area: 1 / 1; display: flex; flex-direction: column; position: relative; align-self: center; flex: none; max-height: 100%; margin-inline-end: 6px; z-index: 2; }

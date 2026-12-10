@@ -24,6 +24,7 @@ type HistoryItem = {
   title?: string | null;
   status: string;
   recoveryState?: string;
+  researchActive?: boolean;
   startedAt: string | null;
   comparisonGroupId?: string | null;
   quality?: { status?: string | null } | null;
@@ -143,20 +144,21 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
             <div key={group.label}>
               <p className="chat-group-label">{group.label}</p>
               {group.items.map((item) => {
-                const uncertain = isUncertainRun(item.status, item.recoveryState);
-                const activeLabel = uncertain ? "状态待确认" : activeStatusLabels[item.status];
+                const uncertain = !item.researchActive && isUncertainRun(item.status, item.recoveryState);
+                const displayStatus = item.researchActive ? "running" : uncertain ? "unknown" : item.status;
+                const activeLabel = item.researchActive ? "正在追问" : uncertain ? "状态待确认" : activeStatusLabels[item.status];
                 const terminalLabel = activeLabel ? "" : runStatusLabel(item.status);
                 const service = serviceLabels(item.serviceKey, item.serviceLabel);
-                return <div key={item.id} className={`chat-item-row${item.id === activeId ? " active" : ""}`} data-running={!uncertain && item.status === "running" ? "true" : undefined}>
+                return <div key={item.id} className={`chat-item-row${item.id === activeId ? " active" : ""}`} data-running={displayStatus === "running" ? "true" : undefined}>
                   <Link
                     className="chat-item"
                     href={`/runs/${item.id}`}
                     title={`${item.title || item.question} · ${service.full}`}
                     onClick={onNavigate}
                   >
-                    <span className={statusClass(uncertain ? "unknown" : item.status)} />
+                    <span className={statusClass(displayStatus)} />
                     <span className="chat-item-content">
-                      <span className="chat-item-title-line"><span className="chat-item-text">{item.title || item.question}</span>{activeLabel && <span className="chat-item-status" data-status={uncertain ? "unknown" : item.status}><span className="chat-item-status-dot" aria-hidden="true" />{activeLabel}</span>}</span>
+                      <span className="chat-item-title-line"><span className="chat-item-text">{item.title || item.question}</span>{activeLabel && <span className="chat-item-status" data-status={displayStatus}><span className="chat-item-status-dot" aria-hidden="true" />{activeLabel}</span>}</span>
                       <span className="chat-item-service" title={`${service.full}${terminalLabel ? ` · ${terminalLabel}` : ""}`}>{service.short}{terminalLabel ? ` · ${terminalLabel}` : ""}</span>
                     </span>
                   </Link>
@@ -217,7 +219,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
       const timeout = setTimeout(() => controller.abort(), 15000);
       fetch("/api/evaluation/unified/history", { cache: "no-store", signal: controller.signal })
         .then(async (response) => { if (response.status === 404 || response.status === 503) { const fallback = await fetch("/api/evaluation/unified/runs?origin=manual&page=1&pageSize=50", { cache: "no-store", signal: controller.signal }); if (!fallback.ok) throw new Error("加载失败"); return { ...await fallback.json(), storageReady: false, canManage: false }; } if (!response.ok) throw new Error("加载失败"); return response.json(); })
-        .then((value) => { if (active && request === historyRequest.current) { if (!Array.isArray(value.items)) throw new Error("格式异常"); const next = value.items.map((item: { runId: string; serviceKey?: string | null; serviceLabel?: string; question: string; title?: string | null; status: string; recoveryState?: string; startedAt: string | null; comparisonGroupId?: string | null }) => ({ id: item.runId, serviceLabel: item.serviceLabel, serviceKey: typeof item.serviceKey === "string" ? item.serviceKey : null, question: item.question, title: item.title, status: item.status, recoveryState: item.recoveryState, startedAt: item.startedAt, comparisonGroupId: item.comparisonGroupId })); setItems(mergeHistoryStatuses(next, statusUpdates.current, sequence)); for (const [id, update] of statusUpdates.current) if (update.sequence <= sequence) statusUpdates.current.delete(id); setHistoryReady(value.storageReady === true); setCanManageHistory(value.canManage === true); setHistoryError(""); } })
+        .then((value) => { if (active && request === historyRequest.current) { if (!Array.isArray(value.items)) throw new Error("格式异常"); const next = value.items.map((item: { runId: string; serviceKey?: string | null; serviceLabel?: string; question: string; title?: string | null; status: string; recoveryState?: string; researchActive?: boolean; startedAt: string | null; comparisonGroupId?: string | null }) => ({ id: item.runId, serviceLabel: item.serviceLabel, serviceKey: typeof item.serviceKey === "string" ? item.serviceKey : null, question: item.question, title: item.title, status: item.status, recoveryState: item.recoveryState, researchActive: item.researchActive === true, startedAt: item.startedAt, comparisonGroupId: item.comparisonGroupId })); setItems(mergeHistoryStatuses(next, statusUpdates.current, sequence)); for (const [id, update] of statusUpdates.current) if (update.sequence <= sequence) statusUpdates.current.delete(id); setHistoryReady(value.storageReady === true); setCanManageHistory(value.canManage === true); setHistoryError(""); } })
         .catch(() => { if (active && request === historyRequest.current) setHistoryError("无法读取对话记录，请稍后重试。"); })
         .finally(() => { clearTimeout(timeout); pending.delete(controller); });
     };
@@ -225,9 +227,10 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
     const onStatus = (event: Event) => {
       const detail = (event as CustomEvent).detail;
       if (!detail || typeof detail.runId !== "string" || typeof detail.status !== "string") return;
-      const update = { status: detail.status, recoveryState: typeof detail.recoveryState === "string" ? detail.recoveryState : undefined, sequence: ++historySequence.current };
+      const update = { status: detail.status, recoveryState: typeof detail.recoveryState === "string" ? detail.recoveryState : undefined,
+        researchActive: detail.researchActive === true, sequence: ++historySequence.current };
       statusUpdates.current.set(detail.runId, update);
-      setItems(current => current.map(item => item.id === detail.runId ? { ...item, status: update.status, recoveryState: update.recoveryState } : item));
+      setItems(current => current.map(item => item.id === detail.runId ? { ...item, status: update.status, recoveryState: update.recoveryState, researchActive: update.researchActive } : item));
     };
     const timer = setInterval(() => { if (!pending.size && document.visibilityState === "visible" && historyItems.current.some(item => ["queued", "running", "scoring"].includes(item.status))) load(); }, 5000);
     const onVisible = () => { if (document.visibilityState === "visible") load(); };
