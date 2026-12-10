@@ -4,7 +4,7 @@ import { describeError } from "@/lib/error-message";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-gate";
-import { Button, InlineAlert, useActionMessage } from "@/components/ui";
+import { Button, ConfirmDialog, InlineAlert, useActionMessage } from "@/components/ui";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
 import { comparisonErrorMessage } from "@/lib/comparison-api";
 import { availableEvaluationServices, type EvaluationService } from "@/lib/evaluation-services";
@@ -45,6 +45,7 @@ export function ComparisonCreate() {
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [legacyPending, setLegacyPending] = useState<Pending | null>(null);
+  const [discardTarget, setDiscardTarget] = useState<"pending" | "legacy" | null>(null);
   const [restored, setRestored] = useState(false);
 
   useEffect(() => {
@@ -204,8 +205,8 @@ export function ComparisonCreate() {
         </div>
       </form>
 
-      {pending && <InlineAlert tone="warning" className="eval-alert" action={<><Button href="/runs" target="_blank" rel="noopener noreferrer" variant="secondary" size="sm">查看运行记录</Button><Button type="button" variant="secondary" size="sm" disabled={submitting} onClick={() => { if (window.confirm("请确认已查看运行记录。放弃后重新发起可能产生重复运行，是否继续？")) { sessionStorage.removeItem(storageKey); setPending(null); setError(""); } }}>已核对，放弃原请求</Button></>}>上次对比请求结果尚未确认（{pending.serviceKeys.map(labelOf).join(" 与 ")}）；重试会使用原题目、题库版本和请求标识。</InlineAlert>}
-      {legacyPending && <InlineAlert tone="warning" className="eval-alert" action={<><Button href="/runs" target="_blank" rel="noopener noreferrer" variant="secondary" size="sm">查看运行记录</Button><Button type="button" variant="secondary" size="sm" disabled={submitting} onClick={() => { if (window.confirm("请确认已查看运行记录。旧版对比请求不再支持重试，放弃后可能产生重复运行，是否继续？")) { sessionStorage.removeItem(storageKey); setLegacyPending(null); setError(""); } }}>已核对，允许新建</Button></>}>检测到旧版「合成制备 + 1110」待确认请求；该组合已不再支持，请先核对运行记录。</InlineAlert>}
+      {pending && <InlineAlert tone="warning" className="eval-alert" action={<><Button href="/runs" target="_blank" rel="noopener noreferrer" variant="secondary" size="sm">查看运行记录</Button><Button type="button" variant="secondary" size="sm" disabled={submitting} onClick={() => setDiscardTarget("pending")}>已核对，放弃原请求</Button></>}>上次对比请求结果尚未确认（{pending.serviceKeys.map(labelOf).join(" 与 ")}）；重试会使用原题目、题库版本和请求标识。</InlineAlert>}
+      {legacyPending && <InlineAlert tone="warning" className="eval-alert" action={<><Button href="/runs" target="_blank" rel="noopener noreferrer" variant="secondary" size="sm">查看运行记录</Button><Button type="button" variant="secondary" size="sm" disabled={submitting} onClick={() => setDiscardTarget("legacy")}>已核对，允许新建</Button></>}>检测到旧版「合成制备 + 1110」待确认请求；该组合已不再支持，请先核对运行记录。</InlineAlert>}
       {!pairReady && !loading && <InlineAlert tone="danger" className="eval-alert">合金材料或「材料 RSI」尚未启用，暂不能开始对比。</InlineAlert>}
       {generated && <p className="eval-hint">根据两个服务生成 · 请核对题目和服务适用性。</p>}
       {error && <InlineAlert tone="danger" className="eval-alert" action={<Button href="/runs" target="_blank" rel="noopener noreferrer" variant="secondary" size="sm">查看运行记录</Button>}>{error}</InlineAlert>}
@@ -213,5 +214,22 @@ export function ComparisonCreate() {
     </div>
 
     <StandardsQuestionPicker key={`${left}:${right}`} open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={selectQuestion} comparison={{ left, right, max }} description="选择未绑定单一服务、无专属评分规则且符合字数上限的题目；请自行确认题目适合两个服务。" />
+    <ConfirmDialog
+      open={Boolean(discardTarget)}
+      onClose={() => setDiscardTarget(null)}
+      onConfirm={() => {
+        if (!discardTarget) return;
+        sessionStorage.removeItem(storageKey);
+        if (discardTarget === "pending") setPending(null); else setLegacyPending(null);
+        setError("");
+        setDiscardTarget(null);
+      }}
+      title="放弃上次对比请求？"
+      description={discardTarget === "legacy"
+        ? "请先确认已在运行记录中核对结果。旧版对比请求不再支持重试，放弃后可能产生重复运行。"
+        : "请先确认已在运行记录中核对结果。放弃后重新发起可能产生重复运行。"}
+      confirmLabel="已核对，放弃"
+      danger
+    />
   </main>;
 }

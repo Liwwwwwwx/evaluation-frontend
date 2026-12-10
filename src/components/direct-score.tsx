@@ -3,7 +3,7 @@
 import { useActionMessage } from "@/components/ui/action-message";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
-import { Button, InlineAlert, Select, Textarea } from "@/components/ui";
+import { Button, ConfirmDialog, InlineAlert, Select, Textarea } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { assistantDraftKey, clearDraft, readDraft, writeDraft } from "@/lib/assistant-draft";
 import { useAuth } from "@/components/auth-gate";
@@ -85,6 +85,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
   const [result, setResult] = useState<Result | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [hydrated, setHydrated] = useState(false);
+  const [pendingStandard, setPendingStandard] = useState<{ question: string; generated: string } | null>(null);
   const request = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = loadingStandards || generating || scoring;
@@ -119,16 +120,23 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
     setStep(next);
   }
 
+  function applyStandard(newQuestion: string, generated: string) {
+    request.current++;
+    setSelected(null); setQuestion(newQuestion); setStandards([]); setStandardId(""); setStandard(generated); setAnswer(""); setAttachments([]); setResult(null); setError(""); setStep(2);
+    setNotice("已带入题目和标准，请审阅后粘贴输出。此标准按自定义文本评分。");
+  }
+
   useImperativeHandle(ref, () => ({
     hasWork: () => Boolean(question || standard || answer || attachments.length || result || busy),
     useStandard: (newQuestion, content) => {
       if (busy) return "回答评分正在处理，请稍后再带入标准。";
       const generated = standardText(content);
       if (generated.length > 20000) return "标准超过 20000 字，请缩短后再用于评分。";
-      if ((question || standard || answer || attachments.length || result) && !window.confirm("带入后将替换回答评分中现有的题目、标准、输出和附件。继续？")) return "已取消带入，回答评分中的内容未更改。";
-      request.current++;
-      setSelected(null); setQuestion(newQuestion); setStandards([]); setStandardId(""); setStandard(generated); setAnswer(""); setAttachments([]); setResult(null); setError(""); setStep(2);
-      setNotice("已带入题目和标准，请审阅后粘贴输出。此标准按自定义文本评分。");
+      if (question || standard || answer || attachments.length || result) {
+        setPendingStandard({ question: newQuestion, generated });
+        return "";
+      }
+      applyStandard(newQuestion, generated);
       return "";
     },
   }));
@@ -277,9 +285,25 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
         {step > 1 && <Button type="button" variant="secondary" disabled={busy} onClick={() => goStep((step - 1) as 1 | 2 | 3)}>上一步</Button>}
         {step < 3
           ? <Button type="button" variant="primary" disabled={busy || !filled[step - 1]} onClick={() => goStep((step + 1) as 1 | 2 | 3)}>下一步</Button>
-          : <Button type="button" variant="primary" loading={scoring} disabled={!ready || busy} onClick={() => void score()}>{scoring ? "正在评分" : "开始评分"}</Button>}
+          : <Button type="button" variant="primary" size="lg" loading={scoring} disabled={!ready || busy} onClick={() => void score()}>{scoring ? "正在评分" : "开始评分"}</Button>}
       </div>
     </div>
     <StandardsQuestionPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={selectQuestion} description="选择题目后可以查看关联标准。" />
+    <ConfirmDialog
+      open={Boolean(pendingStandard)}
+      onClose={() => {
+        setPendingStandard(null);
+        showMessage("info", "已取消带入，回答评分中的内容未更改。");
+      }}
+      onConfirm={() => {
+        const next = pendingStandard;
+        setPendingStandard(null);
+        if (next) applyStandard(next.question, next.generated);
+      }}
+      title="替换回答评分内容？"
+      description="带入后将替换回答评分中现有的题目、标准、输出和附件。"
+      confirmLabel="替换并带入"
+      danger
+    />
   </main>;
 }

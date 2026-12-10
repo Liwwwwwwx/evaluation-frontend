@@ -4,7 +4,7 @@ import { createRequestKey } from "@/lib/request-key";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnswerMarkdown } from "@/components/answer-markdown";
 import { ScoringRuleForm } from "@/components/scoring-rule-form";
-import { Badge, Button, EmptyState, InlineAlert, Select, StatusDot, Tabs, type StatusTone, useActionMessage } from "@/components/ui";
+import { Badge, Button, ConfirmDialog, EmptyState, InlineAlert, Select, StatusDot, Tabs, type StatusTone, useActionMessage } from "@/components/ui";
 import { requestRules, ruleDocument, stateNames, validateRuleForm, type RuleCatalog, type RuleFormValue, type RuleSnapshot, type ScoringRule } from "@/lib/scoring-rules";
 const base = "/api/evaluation/rules";
 const message = (error: unknown) => describeError(error, "操作失败，请稍后重试。");
@@ -15,6 +15,7 @@ const tabs = [
   { value: "preview", label: "完整文档" },
 ];
 function formOf(rule: RuleSnapshot | ScoringRule): RuleFormValue { return {name:rule.name,changeNote:"changeNote" in rule ? rule.changeNote : "",config:structuredClone(rule.config)}; }
+type ConfirmRequest = { title: string; description: string; confirmLabel: string; danger?: boolean; run: () => void };
 export function ScoringRules() {
   const [catalog,setCatalog] = useState<RuleCatalog | null>(null);
   const [selected,setSelected] = useState<RuleSnapshot | ScoringRule | null>(null);
@@ -22,6 +23,7 @@ export function ScoringRules() {
   const [creating,setCreating] = useState(false);
   const [tab,setTab] = useState("content");
   const [error,setError] = useState(""); const [reloadable,setReloadable] = useState(false);
+  const [confirmAction,setConfirmAction] = useState<ConfirmRequest | null>(null);
   const showMessage = useActionMessage();
   const [loading,setLoading] = useState(true); const [busy,setBusy] = useState(false);
   const lock = useRef(false); const createKey = useRef("");
@@ -43,21 +45,22 @@ export function ScoringRules() {
   },[dirty]);
   const editable = !!catalog?.canWrite && (creating || (selected && "status" in selected && selected.status === "draft"));
   function switchTo(id: string) {
-    if (!catalog || (dirty && !window.confirm("有未保存的修改，切换版本会放弃这些修改。继续切换？"))) return;
+    if (!catalog) return;
     const record = id === "builtin-v1" ? catalog.template : catalog.items.find(r => r.id === id);
-    if (record) choose(record);
+    if (!record) return;
+    if (!dirty) { choose(record); return; }
+    setConfirmAction({ title: "切换规则版本？", description: "当前有未保存的修改，切换版本会放弃这些修改。", confirmLabel: "放弃并切换", danger: true, run: () => choose(record) });
   }
   function copy() {
     if (!form || !catalog?.canWrite || busy || creating) return;
-    if (dirty && !window.confirm("当前有未保存修改，使用当前内容新建草稿？")) return;
-    setForm({...structuredClone(form),name:`${form.name.slice(0,88)} 新版本`,changeNote:""});setCreating(true);setTab("content");createKey.current=createRequestKey();setError("");setReloadable(false);
+    const next = () => {
+      setForm({...structuredClone(form),name:`${form.name.slice(0,88)} 新版本`,changeNote:""});setCreating(true);setTab("content");createKey.current=createRequestKey();setError("");setReloadable(false);
+    };
+    if (!dirty) { next(); return; }
+    setConfirmAction({ title: "基于当前修改新建草稿？", description: "当前有未保存修改，将使用当前内容新建草稿。", confirmLabel: "新建草稿", run: next });
   }
-  async function mutate(action: "save" | "publish" | "activate" | "archive") {
+  async function execute(action: "save" | "publish" | "activate" | "archive") {
     if (!form || !selected || !catalog?.canWrite || lock.current) return;
-    if (action === "save") {const invalid=validateRuleForm(form);if(invalid){setError(invalid);setReloadable(false);return;}}
-    if (action === "publish" && !form.changeNote.trim()) {setError("发布前请填写变更说明并保存草稿。");setReloadable(false);return;}
-    if (action === "activate" && !window.confirm(`将 ${selected.name} v${selected.version} 用于后续新运行？已经开始的运行及其重新评分继续使用原规则。`)) return;
-    if (action === "archive" && !window.confirm("归档后该版本保留历史记录，不能再次设为生效。继续归档？")) return;
     lock.current=true;setBusy(true);setError("");setReloadable(false);
     try {
       const revision = "revision" in selected ? selected.revision : 0;
@@ -66,6 +69,21 @@ export function ScoringRules() {
       await load(result.item.id);
       showMessage("success", action === "activate" ? "生效版本已更新，后续新运行将使用本版。" : action === "publish" ? "版本已发布；设为生效后用于新运行。" : action === "archive" ? "版本已归档，历史记录保留。" : "草稿已保存。");
     } catch (e) {showMessage("error", message(e));setError("请核对当前版本后再继续操作。");setReloadable(true);} finally {lock.current=false;setBusy(false);}
+  }
+  async function mutate(action: "save" | "publish" | "activate" | "archive") {
+    if (!form || !selected || !catalog?.canWrite || lock.current) return;
+    if (action === "save") {const invalid=validateRuleForm(form);if(invalid){setError(invalid);setReloadable(false);return;}}
+    if (action === "publish" && !form.changeNote.trim()) {setError("发布前请填写变更说明并保存草稿。");setReloadable(false);return;}
+    if (action === "activate") {
+      const name = selected.name, version = selected.version;
+      setConfirmAction({ title: "设为生效版本？", description: `将 ${name} v${version} 用于后续新运行；已经开始的运行及其重新评分继续使用原规则。`, confirmLabel: "设为生效", run: () => void execute(action) });
+      return;
+    }
+    if (action === "archive") {
+      setConfirmAction({ title: "归档这个版本？", description: "归档后该版本保留历史记录，不能再次设为生效。", confirmLabel: "归档", danger: true, run: () => void execute(action) });
+      return;
+    }
+    await execute(action);
   }
   function download() {
     if (!form || !selected) return;
@@ -85,7 +103,11 @@ export function ScoringRules() {
       <div><h1>评测规则</h1><p>维护内容、交付体验与阶段效率标准。每次运行保留自己的规则快照。</p></div>
       {catalog?.canWrite && <Button type="button" variant={editable ? "secondary" : "primary"} disabled={busy || loading || creating} onClick={copy}>复制为新草稿</Button>}
     </header>
-    {error && <InlineAlert tone="danger" className="rules-feedback" action={reloadable ? <Button type="button" variant="secondary" size="sm" disabled={loading || busy} onClick={() => {if(!dirty || window.confirm("重新读取会放弃当前未保存输入。需要保留时可先复制为新草稿，继续读取？")) { showMessage("info", "正在重新读取…"); void load(selected?.id); }}}>重新读取</Button> : undefined}>{error}</InlineAlert>}
+    {error && <InlineAlert tone="danger" className="rules-feedback" action={reloadable ? <Button type="button" variant="secondary" size="sm" disabled={loading || busy} onClick={() => {
+      const reload = () => { showMessage("info", "正在重新读取…"); void load(selected?.id); };
+      if (!dirty) { reload(); return; }
+      setConfirmAction({ title: "重新读取规则？", description: "重新读取会放弃当前未保存输入。需要保留时可先复制为新草稿。", confirmLabel: "放弃并读取", danger: true, run: reload });
+    }}>重新读取</Button> : undefined}>{error}</InlineAlert>}
     {loading && !catalog ? <EmptyState state="loading" title="正在读取规则…" /> : catalog && selected && form && <>
       <section className="rules-context" aria-label="当前生效规则与版本">
         <div className="rules-context-main">
@@ -147,10 +169,24 @@ export function ScoringRules() {
       <span className="rules-savebar-note">生效版本用于新运行；重新评分沿用该运行的原规则。</span>
     </div>
     <div className="rules-savebar-actions">
-      {editable && <>{dirty && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => {if(window.confirm("放弃未保存修改？"))choose(selected);}}>放弃修改</Button>}{(dirty || creating) && <Button type="button" variant="primary" disabled={busy || loading} onClick={() => void mutate("save")}>{busy ? "处理中…" : "保存草稿"}</Button>}{draft && !creating && <Button type="button" variant={dirty ? "secondary" : "primary"} disabled={busy || dirty || loading} onClick={() => void mutate("publish")}>发布版本</Button>}{!dirty && !creating && <Button type="button" variant="ghost" size="sm" disabled={busy || loading} onClick={() => void mutate("archive")}>归档版本</Button>}</>}
+      {editable && <>{dirty && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmAction({ title: "放弃未保存修改？", description: "当前修改将丢失，并恢复到已保存版本。", confirmLabel: "放弃修改", danger: true, run: () => choose(selected) })}>放弃修改</Button>}{(dirty || creating) && <Button type="button" variant="primary" disabled={busy || loading} onClick={() => void mutate("save")}>{busy ? "处理中…" : "保存草稿"}</Button>}{draft && !creating && <Button type="button" variant={dirty ? "secondary" : "primary"} disabled={busy || dirty || loading} onClick={() => void mutate("publish")}>发布版本</Button>}{!dirty && !creating && <Button type="button" variant="ghost" size="sm" disabled={busy || loading} onClick={() => void mutate("archive")}>归档版本</Button>}</>}
       {published && !isActive && <><Button type="button" variant="primary" disabled={busy || loading} onClick={() => void mutate("activate")}>设为生效</Button><Button type="button" variant="ghost" size="sm" disabled={busy || loading} onClick={() => void mutate("archive")}>归档版本</Button></>}
     </div>
     </div>}
 
+    <ConfirmDialog
+      open={Boolean(confirmAction)}
+      onClose={() => setConfirmAction(null)}
+      onConfirm={() => {
+        const action = confirmAction;
+        setConfirmAction(null);
+        action?.run();
+      }}
+      title={confirmAction?.title || ""}
+      description={confirmAction?.description}
+      confirmLabel={confirmAction?.confirmLabel}
+      danger={confirmAction?.danger}
+      busy={busy}
+    />
   </main>;
 }
