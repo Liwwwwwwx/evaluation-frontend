@@ -143,6 +143,8 @@ function fileEntries(values: unknown, prefix: string) {
     const file = record(value);
     const original = safeHttpUrl(file?.url);
     const localProofName = file?.source === "nexus_verified_source" ? text(file.name) : "";
+    const title = text(file?.name) || `文件 ${index + 1}`;
+    if (title.startsWith(".")) return [];
     if (!original && !/^[a-zA-Z_][a-zA-Z0-9_]{0,119}\.(lean|json)$/.test(localProofName)) return [];
     const source = original ? new URL(original) : null;
     const filename = source?.pathname.split("/").pop() || localProofName;
@@ -150,14 +152,14 @@ function fileEntries(values: unknown, prefix: string) {
     try { extension = decodeURIComponent(filename).split(".").pop()?.toLowerCase() || ""; } catch { /* 按未知格式展示。 */ }
     const storageIdentity = DOWNLOAD_EXTENSIONS.has(extension) ? artifactStorageIdentity(original) : "";
     return [{ src: `${prefix}/artifacts/${index}`, original, storageIdentity, extension, size: previewType(file),
-      title: text(file?.name) || `文件 ${index + 1}` }];
+      title }];
   });
 }
 
 export type SharedArtifact = { index: number; name: string; extension: string; size?: number };
 
 function sharedFileEntries(values: SharedArtifact[], prefix: string): ReturnType<typeof fileEntries> {
-  return values.filter(file => Number.isInteger(file?.index) && file.index >= 0 && file.index < 1000).map(file => {
+  return values.filter(file => Number.isInteger(file?.index) && file.index >= 0 && file.index < 1000 && !text(file.name).startsWith(".")).map(file => {
     const src = `${prefix}/artifacts/${file.index}`;
     const extension = DOWNLOAD_EXTENSIONS.has(file.extension) ? file.extension : "";
     return { src, original: "", storageIdentity: src, extension, size: previewType(file),
@@ -287,9 +289,9 @@ export function ResultArtifacts({ run, runId, turns, firstQuestion, headerHost, 
       className={`result-preview-dialog${expanded ? " is-expanded" : ""}`}
       contentClassName="result-preview-shell"
       headerActions={<div className="result-preview-actions">
-        {active && <a className="secondary-button" href={activeSrc} download={activeTitle}>下载</a>}
-        {activeOriginal && <a className="secondary-button" href={activeOriginal} target="_blank" rel="noopener noreferrer">原始地址</a>}
-        <button type="button" className="secondary-button" onClick={() => setExpanded(value => !value)}>{expanded ? "退出全屏" : "全屏"}</button>
+        {active && <a className="icon-button" href={activeSrc} download={activeTitle} aria-label="下载" title="下载"><RunActionIcon action="export" /></a>}
+        {activeOriginal && <a className="icon-button" href={activeOriginal} target="_blank" rel="noopener noreferrer" aria-label="原始地址" title="原始地址"><RunActionIcon action="external" /></a>}
+        <button type="button" className="icon-button" aria-label={expanded ? "退出全屏" : "全屏"} title={expanded ? "退出全屏" : "全屏"} onClick={() => setExpanded(value => !value)}><RunActionIcon action={expanded ? "collapse" : "expand"} /></button>
       </div>}
       footer={active ? <>
         <button type="button" className="secondary-button" disabled={position <= 0} onClick={() => setActiveSrc(valid[position - 1].src)}>上一个</button>

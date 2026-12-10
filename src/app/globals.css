@@ -1808,6 +1808,11 @@ dialog.score-detail-dialog { width: min(1120px, calc(100% - 32px)); }
 .run-detail-actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .run-detail-actions .run-export { margin-left: 0; }
 .run-detail-top { height: auto; min-height: 56px; flex-wrap: wrap; padding-block: 8px; }
+@media (min-width: 768px) {
+  .run-detail-top { height: 56px; min-height: 56px; flex-wrap: nowrap; padding-block: 0; }
+  .run-detail-top > .run-detail-state { flex: 0 1 auto; }
+  .run-detail-actions { flex-wrap: nowrap; }
+}
 .run-score-details-link { display: inline-flex; align-items: center; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--color-fg-muted); font: inherit; font-size: 13px; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .run-score-details-link:hover { color: var(--color-fg); text-decoration: underline; }
 .run-score-details-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
@@ -1835,6 +1840,9 @@ dialog.score-detail-dialog { width: min(1120px, calc(100% - 32px)); }
 .result-preview-shell h2 { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .result-preview-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .result-preview-actions a.secondary-button, .result-preview-actions a.secondary-button:hover { text-decoration: none; }
+.result-preview-actions .icon-button { width: 36px; height: 36px; color: var(--color-fg-muted); }
+.result-preview-actions .icon-button:hover { color: var(--color-fg); }
+.result-preview-actions .icon-button svg { width: 18px; height: 18px; }
 .result-preview-actions .secondary-button, .result-preview-shell > :last-child .secondary-button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 .result-preview-content { flex: 1; align-content: start; width: 100%; min-height: 0; margin-top: 16px; overflow: auto; }
 .result-preview-image { max-height: calc(90dvh - 180px); object-fit: contain; }
@@ -1854,6 +1862,20 @@ dialog.score-detail-dialog { width: min(1120px, calc(100% - 32px)); }
 .result-preview-content:has(.result-model-preview) .result-model-preview { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .result-preview-content:has(.result-model-preview) .result-model-canvas { flex: 1; height: auto; min-height: 280px; }
 .is-expanded .result-model-canvas { height: calc(100dvh - 220px); }
+/* antd message 跟随页面深浅色 token，避免深色页出现浅色 toast。 */
+.ant-message-notice-content {
+  background: var(--color-bg-elevated) !important;
+  color: var(--color-fg) !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--elev-2) !important;
+}
+.ant-message-custom-content { color: var(--color-fg) !important; }
+.ant-message-custom-content > span:not(.anticon) { color: inherit !important; }
+.ant-message-success .anticon { color: var(--color-success) !important; }
+.ant-message-error .anticon { color: var(--color-danger) !important; }
+.ant-message-warning .anticon { color: var(--color-warning) !important; }
+.ant-message-info .anticon { color: var(--color-info) !important; }
 @media (max-width: 700px) {
   .result-preview-dialog.result-preview-dialog { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
   .result-preview-shell.result-preview-shell { height: 100dvh; max-height: 100dvh; padding: 12px; }
