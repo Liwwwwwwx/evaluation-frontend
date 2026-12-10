@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionMessage } from "@/components/ui/action-message";
+import { Button } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
 import { AnswerWaiting } from "@/components/answer-waiting";
 import { AnswerMarkdown } from "@/components/answer-markdown";
@@ -256,7 +257,7 @@ export function RunDetail({ runId }: { runId: string }) {
           ) : error && !data ? (
             <div className="chat-state">
               <p>{error}</p>
-              <button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新读取运行…"); setLoading(true); setError(""); setTick((value) => value + 1); }}>重试</button>
+              <Button type="button" variant="secondary" onClick={() => { showMessage("info", "正在重新读取运行…"); setLoading(true); setError(""); setTick((value) => value + 1); }}>重试</Button>
             </div>
           ) : data ? (
             <div className="run-layout">

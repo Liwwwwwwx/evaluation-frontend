@@ -526,7 +526,7 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
       </div>
       {recordsOpen && <Dialog open onClose={() => setRecordsOpen(false)} title="训练提交记录"
         description="保留本站以往提交的记录。打开提案可查看 MoE 当前阶段。"
-        footer={<><Button variant="secondary" disabled={recordsBusy} onClick={() => void refreshRecords()}>{recordsBusy ? "刷新中…" : "刷新状态"}</Button><Button variant="secondary" disabled={!records || records.page <= 1 || recordsBusy} onClick={() => void openRecords((records?.page || 1) - 1)}>上一页</Button><Button variant="secondary" disabled={!records?.hasNext || recordsBusy} onClick={() => void openRecords((records?.page || 1) + 1)}>下一页</Button><Button variant="primary" onClick={() => setRecordsOpen(false)}>关闭</Button></>}>
+        footer={<><Button variant="secondary" disabled={recordsBusy} onClick={() => void refreshRecords()}>{recordsBusy ? "刷新中…" : "刷新状态"}</Button><Button variant="secondary" disabled={!records || records.page <= 1 || recordsBusy} onClick={() => void openRecords((records?.page || 1) - 1)}>上一页</Button><Button variant="secondary" disabled={!records?.hasNext || recordsBusy} onClick={() => void openRecords((records?.page || 1) + 1)}>下一页</Button><Button variant="secondary" onClick={() => setRecordsOpen(false)}>关闭</Button></>}>
         {recordsError && <InlineAlert tone="danger">{recordsError}</InlineAlert>}
         {recordsBusy && !records && <EmptyState state="loading" compact title="正在读取提交记录…" />}
         {records?.items.length ? <ul className={styles.recordsList}>{records.items.map(record => <li className={styles.recordRow} key={record.eventId}>

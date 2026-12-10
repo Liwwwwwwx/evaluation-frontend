@@ -162,7 +162,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
         <span className={styles.counter}>{question.length} / 4000</span>
         <div className={styles.footActions}>
           <Button type="button" variant="ghost" disabled={busy || storageBusy || (!question && !result && !error)} onClick={reset}>清空</Button>
-          <Button type="submit" variant="primary" loading={busy} disabled={storageBusy}>{busy ? "正在生成" : "生成标准"}</Button>
+          <Button type="submit" variant="primary" size="lg" loading={busy} disabled={storageBusy}>{busy ? "正在生成" : "生成标准"}</Button>
         </div>
       </div>
     </form> : <div className={styles.stepShell}>

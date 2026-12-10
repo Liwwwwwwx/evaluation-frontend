@@ -58,7 +58,7 @@ export function DailyReportList({ embedded = false }: { embedded?: boolean } = {
         {embedded && <Button className={styles.barAction} variant="secondary" onClick={() => setRetry(v => v + 1)}>刷新</Button>}
       </div>
       {!data.storageReady ? <InlineAlert tone="warning">每日报告存储尚未启用，需要先完成数据库迁移。</InlineAlert> : <>
-        {data.canGenerate && <form className={styles.form} onSubmit={event => { event.preventDefault(); void submit(); }}><label>测评日期<input type="date" value={date} required onChange={event => setDate(event.target.value)} /></label><Button type="submit" variant="primary" disabled={!date || submitting}>{submitting ? "正在提交…" : "生成该日总结"}</Button></form>}
+        {data.canGenerate && <form className={styles.form} onSubmit={event => { event.preventDefault(); void submit(); }}><label>测评日期<input type="date" value={date} required onChange={event => setDate(event.target.value)} /></label><Button type="submit" variant="primary" size="lg" disabled={!date || submitting}>{submitting ? "正在提交…" : "生成该日总结"}</Button></form>}
         {!embedded && <p className={`${styles.muted} ${styles.note}`}>日期按北京时间当晚 22:00 起的测评归属。仅统计已保存的自动运行；迟到结果会在自动汇总启用后更新。</p>}
         <div className={styles.listArea}>
         {data.items.length === 0 ? <EmptyState state="empty" title="暂无测评日报。" description="自动测评结束后会生成报告，也可在具备权限时选择日期生成。" /> : <ul className={styles.list}>{data.items.map(item => <li key={item.date} className={styles.reportCard}>

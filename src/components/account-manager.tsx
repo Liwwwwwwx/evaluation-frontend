@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { message } from "antd";
 import { useAuth } from "@/components/auth-gate";
 import { CreateAccountDialog } from "@/components/create-account-dialog";
 import { AccountAccessDialog } from "@/components/account-access-dialog";
 import { AccountDeleteDialog, AccountEditDialog, type ManagedAccount } from "@/components/account-actions";
-import { Button, EmptyState, Pagination } from "@/components/ui";
+import { Button, EmptyState, Pagination, useActionMessage } from "@/components/ui";
 import { MoreActions } from "@/components/ui/more-actions";
 import styles from "./account-manager.module.css";
 import { describeError } from "@/lib/error-message";
@@ -34,7 +33,7 @@ export function AccountManager() {
   const [editing, setEditing] = useState<{ account: ManagedAccount; mode: "edit" | "password" } | null>(null);
   const [assigning, setAssigning] = useState<ManagedAccount | null>(null);
   const [deleting, setDeleting] = useState<ManagedAccount | null>(null);
-  const [messageApi, messageHolder] = message.useMessage({ top: 24 });
+  const showMessage = useActionMessage();
 
   useEffect(() => {
     const timer = setTimeout(() => { setPage(1); setSearch(input.trim()); }, 250);
@@ -62,7 +61,6 @@ export function AccountManager() {
 
   const pages = Math.max(1, Math.ceil((result?.total || 0) / PAGE_SIZE));
   return <main className={styles.page} aria-labelledby="account-page-title">
-    {messageHolder}
     <div className={styles.content}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>账号与权限</p><h1 id="account-page-title">用户管理</h1><p className={styles.description}>新账号默认仅查看。</p></div>
@@ -111,11 +109,11 @@ export function AccountManager() {
         </>}
       </section>
     </div>
-    {createOpen && <CreateAccountDialog onClose={() => setCreateOpen(false)} onCreated={username => { setCreateOpen(false); setInput(""); setSearch(""); setPage(1); setReload(value => value + 1); void messageApi.success(`用户 ${username} 已创建，请通过安全渠道分配初始密码。`); }} />}
+    {createOpen && <CreateAccountDialog onClose={() => setCreateOpen(false)} onCreated={username => { setCreateOpen(false); setInput(""); setSearch(""); setPage(1); setReload(value => value + 1); showMessage("success", `用户 ${username} 已创建，请通过安全渠道分配初始密码。`); }} />}
     {assigning && <AccountAccessDialog account={assigning} onClose={() => setAssigning(null)} onSaved={() => {
-      setAssigning(null); setReload(value => value + 1); void messageApi.success("测评权限已保存。");
+      setAssigning(null); setReload(value => value + 1); showMessage("success", "测评权限已保存。");
     }} />}
-    {editing && <AccountEditDialog account={editing.account} mode={editing.mode} onClose={() => setEditing(null)} onSaved={() => { const mode = editing.mode; setEditing(null); setReload(value => value + 1); void messageApi.success(mode === "edit" ? "用户信息已更新。" : "密码已重置，用户需重新登录。"); }} />}
-    {deleting && <AccountDeleteDialog account={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); if (page > 1 && result?.items.length === 1) setPage(page - 1); else setReload(value => value + 1); void messageApi.success("用户已移除，历史评测记录已保留。"); }} />}
+    {editing && <AccountEditDialog account={editing.account} mode={editing.mode} onClose={() => setEditing(null)} onSaved={() => { const mode = editing.mode; setEditing(null); setReload(value => value + 1); showMessage("success", mode === "edit" ? "用户信息已更新。" : "密码已重置，用户需重新登录。"); }} />}
+    {deleting && <AccountDeleteDialog account={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); if (page > 1 && result?.items.length === 1) setPage(page - 1); else setReload(value => value + 1); showMessage("success", "用户已移除，历史评测记录已保留。"); }} />}
   </main>;
 }

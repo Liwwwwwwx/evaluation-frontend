@@ -192,7 +192,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
     observer.observe(node);
     return () => observer.disconnect();
   }, [runLoaded]);
-  if (!run) return <div className="chat-state">{error ? <><p role="alert">{error}</p><button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新读取运行…"); setRetry(value => value + 1); }}>重试</button></> : "正在读取运行…"}</div>;
+  if (!run) return <div className="chat-state">{error ? <><p role="alert">{error}</p><Button type="button" variant="secondary" onClick={() => { showMessage("info", "正在重新读取运行…"); setRetry(value => value + 1); }}>重试</Button></> : "正在读取运行…"}</div>;
   const native = run.run && typeof run.run === "object" ? run.run as Record<string, unknown> : null;
   const cleared = Boolean(native?.outputClearedAt);
   const conversation = native?.conversation && typeof native.conversation === "object" && !Array.isArray(native.conversation)
@@ -295,7 +295,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
           {run.firstRetry?.status === "failed" && <p className="run-score-note" role="status">已保留首轮原回答。{run.firstRetry.error}</p>}
           {stoppedFirstTurn && <p className="run-score-note">本轮已停止生成</p>}
           {run.answerTruncated && <p className="run-score-note">保存的回答已截断。</p>}
-          {error && <div role="alert"><p className="eval-error">{error}</p><button type="button" className="secondary-button" onClick={() => setRetry(value => value + 1)}>重试读取运行</button></div>}
+          {error && <div role="alert"><p className="eval-error">{error}</p><Button type="button" variant="secondary" onClick={() => setRetry(value => value + 1)}>重试读取运行</Button></div>}
         </section></>}
       </RunConversation>
       </div></div></div>

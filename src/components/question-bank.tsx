@@ -7,13 +7,14 @@ import { message } from "antd";
 import { type ScoreSummaryValue } from "@/components/score-summary";
 import { useRouter } from "next/navigation";
 import { useGenerationServices } from "@/lib/use-generation-services";
-import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineAlert, Input, Pagination, Select, Tabs, Textarea, useActionMessage, tabButtonId, tabPanelId } from "@/components/ui";
+import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, IconButton, InlineAlert, Input, Pagination, Select, Tabs, Textarea, useActionMessage, tabButtonId, tabPanelId } from "@/components/ui";
 import { questionDomains as domains } from "@/lib/question-domains";
 import { parseXlsxFirstSheet } from "@/lib/xlsx-parser";
 import { isTerminalRun } from "@/lib/run-status";
 import { copyText } from "@/lib/clipboard";
 import { appendFrom, listQuery } from "@/lib/navigation";
 import { isMoeQuestion, moeQuestionTitle, questionEditLimit } from "@/lib/moe-question";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 import { describeError } from "@/lib/error-message";
 import { useAuth } from "@/components/auth-gate";
 import { canEvaluateQuestion } from "@/lib/evaluation-access";
@@ -169,8 +170,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   const [importing, setImporting] = useState(false);
   const importMessageContainer = useRef<HTMLDivElement>(null);
   const detailMessageContainer = useRef<HTMLDivElement>(null);
-  const [importMessage, importMessageHolder] = message.useMessage({ getContainer: () => importMessageContainer.current || document.body });
-  const [detailMessage, detailMessageHolder] = message.useMessage({ getContainer: () => detailMessageContainer.current || document.body });
+  const [importMessage, importMessageHolder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => importMessageContainer.current || document.body });
+  const [detailMessage, detailMessageHolder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => detailMessageContainer.current || document.body });
   const [rowMenu, setRowMenu] = useState<RowMenu | null>(null);
   const rowMenuRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
@@ -323,8 +324,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   }
 
   async function copyQuestion(text: string) {
-    try { await copyText(text); if (detail) void detailMessage.success("题目已复制到剪贴板。"); else showMessage("success", "题目已复制到剪贴板。"); }
-    catch { if (detail) void detailMessage.error("无法访问剪贴板，请手动选择文本复制。"); else showMessage("error", "无法访问剪贴板，请手动选择文本复制。"); }
+    try { await copyText(text); if (detail) void detailMessage.success({ content: "题目已复制到剪贴板。", key: "detail-copy" }); else showMessage("success", "题目已复制到剪贴板。"); }
+    catch { if (detail) void detailMessage.error({ content: "无法访问剪贴板，请手动选择文本复制。", key: "detail-copy" }); else showMessage("error", "无法访问剪贴板，请手动选择文本复制。"); }
   }
   function generateStandards(row: Question) {
     try {
@@ -335,8 +336,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   }
 
   function openImport(mode: "manual" | "excel" | "generate") { setImportTarget(source); setImportMode(mode); setDrafts([]); setDraftQuestion(""); importMessage.destroy(); setImportOpen(true); }
-  async function readFile(file: File) { importMessage.destroy(); try { const items = await parseXlsxFirstSheet(file); const cleaned = items.map(item => ({ domainKey: Object.entries(domains).find(([key, label]) => key === item.domainKey.trim() || label === item.domainKey.trim())?.[0] || item.domainKey.trim(), question: item.question.trim() })); const problem = validate(cleaned); if (problem) throw new Error(problem); setDrafts(cleaned); } catch (err) { setDrafts([]); void importMessage.error(getMessage(err)); } }
-  function addDraft() { const next = [...drafts, { domainKey: draftDomain, question: draftQuestion.trim() }]; const problem = validate(next, labels); if (problem) { void importMessage.error(problem); return; } setDrafts(next); setDraftQuestion(""); importMessage.destroy(); }
+  async function readFile(file: File) { importMessage.destroy(); try { const items = await parseXlsxFirstSheet(file); const cleaned = items.map(item => ({ domainKey: Object.entries(domains).find(([key, label]) => key === item.domainKey.trim() || label === item.domainKey.trim())?.[0] || item.domainKey.trim(), question: item.question.trim() })); const problem = validate(cleaned); if (problem) throw new Error(problem); setDrafts(cleaned); } catch (err) { setDrafts([]); void importMessage.error({ content: getMessage(err), key: "import-file" }); } }
+  function addDraft() { const next = [...drafts, { domainKey: draftDomain, question: draftQuestion.trim() }]; const problem = validate(next, labels); if (problem) { void importMessage.error({ content: problem, key: "import-draft" }); return; } setDrafts(next); setDraftQuestion(""); importMessage.destroy(); }
   async function generateDrafts() {
     if (generating || (generationMode === "service" && !generationEntry?.scenarios.length) || (generationMode === "domain" && focus === "custom" && !topic.trim())) return;
     setGenerating(true); importMessage.destroy(); setDrafts([]);
@@ -348,8 +349,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       if (!Array.isArray(data.items)) throw new Error("生成结果格式异常");
       const problem = validate(data.items, labels); if (problem) throw new Error(problem);
       if (data.items.some((item: Draft) => generationMode === "service" ? item.serviceKey !== generationEntry?.key : item.domainKey !== draftDomain)) throw new Error("生成结果与所选领域或服务不一致，请重试。");
-      setDrafts(data.items); if (data.items.length < generateCount) void importMessage.warning(`模型返回了 ${data.items.length} 道有效题目，少于所请求数量。`);
-    } catch (err) { void importMessage.error(getMessage(err)); } finally { setGenerating(false); }
+      setDrafts(data.items); if (data.items.length < generateCount) void importMessage.warning({ content: `模型返回了 ${data.items.length} 道有效题目，少于所请求数量。`, key: "import-generate" });
+    } catch (err) { void importMessage.error({ content: getMessage(err), key: "import-generate" }); } finally { setGenerating(false); }
   }
   async function saveDomain() {
     if (!detail || !detailDomain || domainBusy) return;
@@ -368,8 +369,8 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       setDetail(null); setEditMode(false); showMessage("success", "题目已更新，历史记录保留原版本。"); setTick(value => value + 1);
     } catch (err) { showMessage("error", getMessage(err)); } finally { setEditBusy(false); }
   }
-  async function submitImport() { const problem = validate(drafts, labels); if (problem) { void importMessage.error(problem); return; } setImporting(true); importMessage.destroy(); try { const data = await jsonRequest(importTarget === "random" ? "/api/question-bank/random-save" : "/api/question-bank/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: drafts }) }); if (!Array.isArray(data.items)) throw new Error("保存结果格式异常，请刷新列表核实，避免重复提交。"); setImportOpen(false); showMessage("success", importTarget === "random" ? `已保存 ${data.created} 道随机题，复用 ${data.reused} 道已有题目。` : `已导入 ${data.items.length} 道固定题。`); setSource(importTarget); setService(""); setInput(""); setSearch(""); if (page !== 0) setPage(0); else setTick((value) => value + 1); }
-    catch (err) { void importMessage.error(`${getMessage(err)} 若连接中断，请先刷新列表核实结果，避免重复导入。`); } finally { setImporting(false); } }
+  async function submitImport() { const problem = validate(drafts, labels); if (problem) { void importMessage.error({ content: problem, key: "import-submit" }); return; } setImporting(true); importMessage.destroy(); try { const data = await jsonRequest(importTarget === "random" ? "/api/question-bank/random-save" : "/api/question-bank/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: drafts }) }); if (!Array.isArray(data.items)) throw new Error("保存结果格式异常，请刷新列表核实，避免重复提交。"); setImportOpen(false); showMessage("success", importTarget === "random" ? `已保存 ${data.created} 道随机题，复用 ${data.reused} 道已有题目。` : `已导入 ${data.items.length} 道固定题。`); setSource(importTarget); setService(""); setInput(""); setSearch(""); if (page !== 0) setPage(0); else setTick((value) => value + 1); }
+    catch (err) { void importMessage.error({ content: `${getMessage(err)} 若连接中断，请先刷新列表核实结果，避免重复导入。`, key: "import-submit" }); } finally { setImporting(false); } }
 
   return <section className="bank-page" aria-labelledby="bank-title">
     <div className="bank-heading">
@@ -450,7 +451,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
               <td className="col-service">{domainLabel(row)}{row.serviceKey && <> · 服务：{labels[row.serviceKey] || row.serviceKey}</>}{row.testSet && <> · {row.testSet}</>}</td>
               <td className="col-time">{formatDate(row.createdAt)}</td>
               <td className="col-score"><QuestionScores labels={labels} rows={scoreRows.filter(v => v.questionId === row.id && v.datasetVersion === row.datasetVersion)} state={scoresState} listHref={listHref} /></td>
-              <td className="col-action"><button type="button" className="icon-button bank-row-more" aria-label={`更多操作：${title.slice(0, 24)}`} aria-haspopup="menu" aria-expanded={rowMenu?.row === row} onClick={(event) => openRowMenu(event, row)}><Icon name="more" /></button></td>
+              <td className="col-action"><IconButton className="bank-row-more" label={`更多操作：${title.slice(0, 24)}`} aria-haspopup="menu" aria-expanded={rowMenu?.row === row} onClick={(event) => openRowMenu(event, row)}><Icon name="more" /></IconButton></td>
             </tr>;
           })}</tbody>
         </table>
@@ -460,7 +461,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
         title={search || service || testSet ? "没有找到符合条件的题目。" : "题库还没有题目。"}
         action={search || service || testSet
           ? <Button variant="secondary" onClick={clearFilters}>清除筛选</Button>
-          : write && (source === "fixed" ? <Button variant="primary" onClick={() => openImport("manual")}>导入题目</Button> : <Button variant="primary" onClick={() => openImport("generate")}>生成随机题</Button>)}
+          : write && (source === "fixed" ? <Button variant="secondary" onClick={() => openImport("manual")}>导入题目</Button> : <Button variant="secondary" onClick={() => openImport("generate")}>生成随机题</Button>)}
       />)}
 
     {permissionReady && !loading && !error && total > 0 && <Pagination page={page + 1} pages={pages} total={total} pageSize={pageSize} onPageChange={(next) => setPage(next - 1)} />}

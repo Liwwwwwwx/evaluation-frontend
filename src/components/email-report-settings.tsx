@@ -62,7 +62,7 @@ export function EmailReportSettings() {
           <label>发件邮箱<input type="email" value={config?.senderEmail || ""} maxLength={200} disabled={!data.storageReady || saving} placeholder="noreply@example.com" onChange={event => setConfig(current => current ? { ...current, senderEmail: event.target.value } : current)} /></label>
         </div>
         <label>收件人（每行一个，也可用逗号分隔）<textarea value={recipients} rows={3} disabled={!data.storageReady || saving} placeholder="xianghuir@foxmail.com" onChange={event => setRecipients(event.target.value)} /></label>
-        <div className={styles.emailFoot}><p className={styles.muted}>SMTP 主机、账号和授权码由部署环境配置，不会保存在页面里。日报生成后自动发送。</p><Button type="button" variant="primary" disabled={!data.storageReady || saving} loading={saving} onClick={() => void save()}>保存邮件配置</Button></div>
+        <div className={styles.emailFoot}><p className={styles.muted}>SMTP 主机、账号和授权码由部署环境配置，不会保存在页面里。日报生成后自动发送。</p><Button type="button" variant="primary" size="lg" disabled={!data.storageReady || saving} loading={saving} onClick={() => void save()}>保存邮件配置</Button></div>
       </>}
     </div>
   </div>;

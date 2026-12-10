@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui";
 import { boolState, compositionSummary, record, scalar, text, type DataRecord, type ResultCandidate, type ResultMetric } from "@/lib/structured-results";
 import { DataDisclosure, StructuredValue } from "@/components/structured-value";
 
@@ -28,9 +29,9 @@ export function CandidateResults({ candidates, title = "候选结果" }: { candi
       {[...columns.keys()].map(key => <td key={key} className="structured-numeric"><MetricValue metric={row.metrics.find(item => item.key === key)} /></td>)}
     </tr>)}</tbody></table></div>
     {!filtered.length && <p className="run-score-note">没有匹配的候选。</p>}
-    {pages > 1 && <div className="structured-pager"><span>共{filtered.length}项 · 第{active + 1}/{pages}页</span><button type="button" className="secondary-button" disabled={!active} onClick={() => setPage(active - 1)}>上一页</button><button type="button" className="secondary-button" disabled={active + 1 >= pages} onClick={() => setPage(active + 1)}>下一页</button></div>}
+    {pages > 1 && <div className="structured-pager"><span>共{filtered.length}项 · 第{active + 1}/{pages}页</span><Button type="button" variant="secondary" disabled={!active} onClick={() => setPage(active - 1)}>上一页</Button><Button type="button" variant="secondary" disabled={active + 1 >= pages} onClick={() => setPage(active + 1)}>下一页</Button></div>}
     {selected.length > 1 && <p className="run-score-note" role="status">编号{selectedId}存在多条记录，未按位置合并；请在完整数据中分别查看。</p>}
-    {candidate && <div className="structured-candidate-detail" role="region" aria-label={`候选 ${candidate.id} 详情`}><div className="structured-section-head"><h4>{candidate.id}{candidate.formula && ` · ${candidate.formula}`}</h4><button type="button" className="secondary-button" onClick={() => setSelectedId("")}>收起详情</button></div>
+    {candidate && <div className="structured-candidate-detail" role="region" aria-label={`候选 ${candidate.id} 详情`}><div className="structured-section-head"><h4>{candidate.id}{candidate.formula && ` · ${candidate.formula}`}</h4><Button type="button" variant="secondary" onClick={() => setSelectedId("")}>收起详情</Button></div>
       {candidate.warning && <p className="run-score-note">{candidate.warning}</p>}
       {candidate.composition && <><h4>完整组成{candidate.basis && ` · ${candidate.basis}`}</h4><StructuredValue value={candidate.composition} /></>}
       {candidate.metrics.length > 0 && <><h4>性能与来源</h4><div className="run-table-wrap"><table><thead><tr><th>指标</th><th>数值</th><th>来源</th></tr></thead><tbody>{candidate.metrics.map(metric => <tr key={metric.key}><td>{metric.label}</td><td><MetricValue metric={metric} /></td><td>{metric.source || "未提供"}</td></tr>)}</tbody></table></div></>}
@@ -63,7 +64,7 @@ export function ProcessStages({ stages, frames, candidates, result }: { stages: 
   const handoff = record(record(result?.handoff_to_am)?.process_diffusion_handoff); const selectedPlans = record(handoff?.selected_candidates);
   const matchedPoints = candidates.filter(row => row.id === pointId);
   const point = matchedPoints.length === 1 ? matchedPoints[0] : null;
-  return <section className="run-service-section process-stage-results" aria-label="工艺阶段"><div className="structured-section-head"><h3>工艺阶段</h3>{stageId && <button type="button" className="secondary-button" onClick={() => setStageId("")}>跟随最新阶段</button>}</div>
+  return <section className="run-service-section process-stage-results" aria-label="工艺阶段"><div className="structured-section-head"><h3>工艺阶段</h3>{stageId && <Button type="button" variant="secondary" onClick={() => setStageId("")}>跟随最新阶段</Button>}</div>
     <div className="structured-stage-buttons" role="group" aria-label="选择工艺阶段">{stages.map((value, index) => <button type="button" key={`${text(value.stage_id)}-${index}`} aria-pressed={value === stage} onClick={() => setStageId(text(value.stage_id))}>{text(value.stage_index) || index + 1} · {text(value.title) || text(value.stage_id)}</button>)}</div>
     <p>{text(stage.title) || text(stage.stage_id)} · 输入{scalar(stage.input_count)} → 输出{scalar(stage.output_count)}</p>
     {text(record(stage.evidence)?.headline) && <h4>{text(record(stage.evidence)?.headline)}</h4>}

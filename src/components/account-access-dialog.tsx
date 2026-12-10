@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { message } from "antd";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 import { Button, Checkbox, Dialog, InlineAlert, Select } from "@/components/ui";
 import type { ManagedAccount } from "@/components/account-actions";
 import { describeError } from "@/lib/error-message";
@@ -22,7 +23,7 @@ export function AccountAccessDialog({ account, onClose, onSaved }: { account: Ma
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const messageContainer = useRef<HTMLDivElement>(null);
-  const [messageApi, holder] = message.useMessage({ getContainer: () => messageContainer.current || document.body, top: 24 });
+  const [messageApi, holder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => messageContainer.current || document.body });
 
   useEffect(() => {
     const controller = new AbortController();

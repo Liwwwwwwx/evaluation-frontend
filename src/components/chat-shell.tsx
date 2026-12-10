@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { WorkspaceManagementNav } from "./workspace-management";
 import { AccountMenu } from "@/components/workspace";
-import { Button, Dialog, InlineAlert, Input } from "@/components/ui";
+import { Button, Dialog, IconButton, InlineAlert, Input } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { appendFrom } from "@/lib/navigation";
 import { isUncertainRun, runStatusLabel } from "@/lib/run-status";
@@ -295,7 +295,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
       </aside>
 
       <dialog className="chat-drawer" ref={drawer} onClose={() => { releaseDrawerMessages.current?.(); releaseDrawerMessages.current = null; }} aria-label="运行历史" onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
-        <button type="button" className="chat-drawer-close icon-button" aria-label="关闭运行历史" onClick={closeDrawer}><Icon name="close" /></button>
+        <IconButton className="chat-drawer-close" label="关闭运行历史" onClick={closeDrawer}><Icon name="close" /></IconButton>
         <div className="chat-sidebar">
           <SidebarBody items={items} error={historyError} activeId={activeId} onNavigate={closeDrawer} onManage={manage} canManage={canManageHistory} storageReady={historyReady} preview={preview} />
         </div>
@@ -308,9 +308,9 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
 
       <div className="chat-main">
         <div className="chat-mobilebar">
-          <button type="button" className="icon-button" aria-label="打开运行历史" onClick={openDrawer}>
+          <IconButton label="打开运行历史" onClick={openDrawer}>
             <Icon name="menu" />
-          </button>
+          </IconButton>
           <span>{title}</span>
         </div>
         {!preview && <WorkspaceManagementNav pathname={pathname} />}

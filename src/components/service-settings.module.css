@@ -563,6 +563,7 @@
 }
 
 .removeExample {
+  position: relative;
   width: 28px;
   height: 28px;
   margin-top: 7px;
@@ -574,6 +575,13 @@
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
+}
+
+.removeExample::after {
+  position: absolute;
+  inset: -8px;
+  border-radius: var(--radius-sm);
+  content: "";
 }
 
 .removeExample:hover {

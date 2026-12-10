@@ -4,6 +4,7 @@ import { describeError } from "@/lib/error-message";
 import { useEffect, useRef, useState } from "react";
 import { message } from "antd";
 import { Button, Dialog } from "@/components/ui";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 import { CloseIcon } from "@/components/ui/icons";
 import { INPUT_FILES_PATH, MAX_RUN_INPUT_FILES, MAX_RUN_INPUT_TOTAL_BYTES, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
 import { INPUT_FILE_ACCEPT, addRunInputFiles } from "@/lib/run-input-upload";
@@ -65,7 +66,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
   const [zoneOver, setZoneOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const messageHost = useRef<HTMLDivElement>(null);
-  const [messageApi, messageHolder] = message.useMessage({ top: 16, getContainer: () => messageHost.current || document.body });
+  const [messageApi, messageHolder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => messageHost.current || document.body });
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +80,7 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
         if (controller.signal.aborted) return;
         const text = describeError(reason, "读取个人附件失败");
         setError(text);
-        messageApi.error(text);
+        messageApi.error({ content: text, key: "input-file-read" });
       });
     return () => controller.abort();
   }, [open, refresh, messageApi, nativeUpload]);
@@ -87,16 +88,16 @@ export function RunInputFilePicker({ files, onChange, disabled, compact, iconOnl
   async function uploadMany(chosen: File[]) {
     if (!chosen.length) return;
     setBusy(true);
-    const added = await addRunInputFiles(chosen, files, onChange, text => { void messageApi.error(text); }, stored => {
+    const added = await addRunInputFiles(chosen, files, onChange, text => { void messageApi.error({ content: text, key: "input-file-upload" }); }, stored => {
       setLibrary(previous => [stored, ...(previous || []).filter(item => item.id !== stored.id)]);
     });
     setBusy(false);
-    if (added) messageApi.success(`已添加 ${added} 个附件`, 2);
+    if (added) messageApi.success({ content: `已添加 ${added} 个附件`, key: "input-file-add", duration: 2 });
   }
 
   function toggle(file: RunInputFile, checked: boolean) {
     if (!checked) { onChange(files.filter(item => item.id !== file.id)); return; }
-    if (!withinLimits(files, file)) { messageApi.error("每次最多携带 6 个附件，合计不超过 12 MB。"); return; }
+    if (!withinLimits(files, file)) { messageApi.error({ content: "每次最多携带 6 个附件，合计不超过 12 MB。", key: "input-file-limit" }); return; }
     onChange([...files.filter(item => item.id !== file.id), file]);
   }
 

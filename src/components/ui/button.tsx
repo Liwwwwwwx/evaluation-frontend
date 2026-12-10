@@ -38,12 +38,12 @@ export function Button(props: ButtonProps | LinkProps) {
     if (disabled) {
       return <span className={classes} data-variant={variant} data-size={size} aria-disabled="true">{content}</span>;
     }
-    return <Link className={classes} href={props.href} target={props.target} rel={props.rel} title={props.title} aria-label={props["aria-label"]} aria-current={props["aria-current"]} data-variant={variant} data-size={size}>{content}</Link>;
+    return <Link className={classes} href={props.href} target={props.target} rel={props.rel} title={props.title} aria-label={props["aria-label"]} aria-current={props["aria-current"]} aria-busy={loading || undefined} data-variant={variant} data-size={size}>{content}</Link>;
   }
 
   const rest = { ...props } as Record<string, unknown>;
   for (const key of sharedKeys) delete rest[key];
-  return <button {...(rest as ButtonHTMLAttributes<HTMLButtonElement>)} data-variant={variant} data-size={size} data-loading={loading || undefined} className={classes} disabled={disabled || loading}>{content}</button>;
+  return <button {...(rest as ButtonHTMLAttributes<HTMLButtonElement>)} data-variant={variant} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} className={classes} disabled={disabled || loading}>{content}</button>;
 }
 
 export function ButtonLink(props: Omit<LinkProps, "href"> & { href: string }) {

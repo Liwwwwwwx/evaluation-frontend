@@ -1,5 +1,6 @@
 "use client";
 import { useActionMessage } from "@/components/ui/action-message";
+import { Button } from "@/components/ui";
 import { describeError } from "@/lib/error-message";
 import { createRequestKey } from "@/lib/request-key";
 
@@ -42,7 +43,7 @@ export function ReviewForm({ review, runId, turnId, onRefresh }: { review: Objec
   }
   return <form className="run-review-form" onSubmit={event => { event.preventDefault(); void send(questions.length ? "apply" : "continue"); }}>
     {questions.map(q => <label key={text(q.id)}>{text(q.question)}{q.required === true && "（必填）"}<textarea value={answers[text(q.id)] || ""} maxLength={2000} required={q.required === true} disabled={busy || handled} onChange={event => setAnswers(current => ({ ...current, [text(q.id)]: event.target.value }))} />{text(q.suggestedAnswer) && <span className="run-score-note">服务建议：{text(q.suggestedAnswer)}。请核对后明确填写。</span>}</label>)}
-    {!handled && <div className="run-review-actions"><button type="submit" className="primary-button" disabled={busy}>{busy ? "提交中…" : questions.length ? "提交答复" : "确认继续"}</button><button type="button" className="secondary-button" disabled={busy} onClick={() => void send("stop")}>停止本次运行</button></div>}
+    {!handled && <div className="run-review-actions"><Button type="submit" variant="primary" size="lg" loading={busy}>{busy ? "提交中…" : questions.length ? "提交答复" : "确认继续"}</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => void send("stop")}>停止本次运行</Button></div>}
   </form>;
 }
 
