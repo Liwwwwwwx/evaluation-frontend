@@ -567,11 +567,12 @@ dialog.attach-dialog { width: min(520px, calc(100% - 32px)); }
 .chat-resize:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .chat-brand { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px; color: var(--color-fg); font-size: 15px; line-height: 22px; font-weight: 600; }
 .chat-brand b { font-weight: 400; }
-.chat-new { display: flex; align-items: center; gap: 8px; height: 38px; margin: 8px 4px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-fg); font-size: 14px; }
+.chat-new { display: flex; align-items: center; gap: 8px; height: 40px; margin: 8px 4px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-fg); font-size: 14px; }
 .chat-new:hover { background: var(--color-bg-hover); }
 .chat-new svg { width: 16px; height: 16px; }
 .chat-section { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 10px 6px; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
-.chat-refresh { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-fg-muted); }
+.chat-refresh { position: relative; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-fg-muted); }
+.chat-refresh::after { position: absolute; inset: -10px; border-radius: 6px; content: ""; }
 .chat-refresh:hover { background: var(--color-bg-hover); color: var(--color-fg); }
 .chat-refresh:disabled { color: var(--color-fg-subtle); }
 .chat-refresh svg { width: 14px; height: 14px; }
