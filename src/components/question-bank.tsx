@@ -15,6 +15,8 @@ import { copyText } from "@/lib/clipboard";
 import { appendFrom, listQuery } from "@/lib/navigation";
 import { isMoeQuestion, moeQuestionTitle, questionEditLimit } from "@/lib/moe-question";
 import { describeError } from "@/lib/error-message";
+import { useAuth } from "@/components/auth-gate";
+import { canEvaluateQuestion } from "@/lib/evaluation-access";
 
 type Question = { id: string; question: string; domainKey?: string | null; serviceKey: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; taskType?: string | null; applicableServices?: string[] | null; status?: string | null };
 type QuestionScoreRow = { questionId: string; datasetVersion: string; runId: string; serviceKey: string; startedAt?: string; scores: ScoreSummaryValue };
@@ -137,6 +139,7 @@ function QuestionScores({ rows, state, listHref, labels }: { rows: QuestionScore
 
 export function QuestionBank({ initialSource = "fixed", initialSearch = "", initialDomain = "", initialTestSet = "", initialPage = 1, initialStatus = "active" }: { initialSource?: "fixed" | "random"; initialSearch?: string; initialDomain?: string; initialTestSet?: string; initialPage?: number; initialStatus?: "active" | "retired" }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [scoreRows, setScoreRows] = useState<QuestionScoreRow[]>([]);
   const [scoresState, setScoresState] = useState("loading");
   const [quickBusy, setQuickBusy] = useState(false);
@@ -303,7 +306,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   }
 
   async function prepareEvaluation(row: Question) {
-    if (quickBusy || !["fixed", "random"].includes(row.sourceType)) return;
+    if (quickBusy || !canEvaluateQuestion(user.evaluationAccess, row) || !["fixed", "random"].includes(row.sourceType)) return;
     if (isMoeQuestion(row)) { router.push("/moe"); return; }
     if (sessionStorage.getItem("evaluation-unified-pending")) { showMessage("error", "上次提交结果尚未确认，请先返回测评页面处理。"); return; }
     setQuickBusy(true);
@@ -472,7 +475,9 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
         <Button type="button" variant="secondary" onClick={() => setDetail(null)}>关闭</Button>
         <Button type="button" variant="secondary" onClick={() => void copyQuestion(detail.question)}><Icon name="copy" />复制题目</Button>
         {!editMode && detail.status !== "retired" && <Button type="button" variant="secondary" onClick={() => generateStandards(detail)}>生成测评标准</Button>}
-        {["fixed", "random"].includes(detail.sourceType) && detail.status !== "retired" && !detail.criteria && (!detail.serviceKey || ["mission-material", "advanced_research", "literature", "literature-aircraft", "alpha-rsi", "alpha-combined-rsi"].includes(detail.serviceKey)) && !editMode && <Button type="button" variant="secondary" disabled={quickBusy} onClick={() => void prepareEvaluation(detail)}>{quickBusy ? "正在准备…" : isMoeQuestion(detail) ? "前往 MOE 专项" : "使用这道题测评"}</Button>}
+        {canEvaluateQuestion(user.evaluationAccess, detail) && ["fixed", "random"].includes(detail.sourceType) &&
+          detail.status !== "retired" && !detail.criteria && (!detail.serviceKey || ["mission-material", "advanced_research", "literature", "literature-aircraft", "alpha-rsi", "alpha-combined-rsi"].includes(detail.serviceKey)) &&
+          !editMode && <Button type="button" variant="secondary" disabled={quickBusy} onClick={() => void prepareEvaluation(detail)}>{quickBusy ? "正在准备…" : isMoeQuestion(detail) ? "前往 MOE 专项" : "使用这道题测评"}</Button>}
         {canManage && detail.status !== "retired" && (editMode ? <Button type="button" variant="primary" disabled={editBusy} onClick={() => void saveEdit()}>{editBusy ? "保存中…" : "保存修改"}</Button> : <Button type="button" variant="secondary" disabled={domainBusy} onClick={() => setEditMode(true)}>编辑</Button>)}
         {canManage && !editMode && detail.status !== "retired" && <Button type="button" variant="danger" disabled={domainBusy} onClick={() => { setDetail(null); askDelete([detail]); }}>停用</Button>}
         {canManage && detail.status === "retired" && <Button type="button" variant="primary" onClick={() => void restoreQuestion(detail)}>恢复</Button>}

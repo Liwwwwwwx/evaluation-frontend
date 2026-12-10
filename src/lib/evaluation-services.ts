@@ -26,7 +26,7 @@ export function availableEvaluationServices(items: unknown): EvaluationService[]
   if (!Array.isArray(items)) return [];
   const services: EvaluationService[] = [];
   for (const item of items) {
-    if (!item || typeof item.key !== "string" || !isEvaluationService(item.key)) continue;
+    if (!item || item.allowed === false || typeof item.key !== "string" || !isEvaluationService(item.key)) continue;
     const label = (typeof item.label === "string" && item.label.trim()) || evaluationServiceCatalog.find(service => service.key === item.key)?.label;
     if (label) services.push({ key: item.key, label, enabled: item.enabled === true,
       ...(item.supportsInputFiles === true ? { supportsInputFiles: true } : {}) });

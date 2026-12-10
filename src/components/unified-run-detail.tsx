@@ -203,7 +203,8 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const conversationRun = { ...(native || {}), scoring: conversationScoring, markdownSyntax: conversation?.markdownSyntax };
   const conversationError = typeof conversation?.error === "string" ? conversation.error : "";
   const productChat = evaluationMode(run.serviceKey) === "alpha";
-  const showComposer = productChat && run.origin === "manual" && !run.batchId && !cleared;
+  const showComposer = productChat && run.origin === "manual" && !run.batchId && !cleared &&
+    (run.followupAuthorized !== false || run.canStopGeneration === true);
   const panelClosed = panelClosedRun === runId;
   const scorePanelVisible = !panelClosed && (!productChat || scorePanelRun === runId);
   const scoringRevision = JSON.stringify(native?.scoring ?? null);
@@ -211,6 +212,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const ended = isTerminalRun(run.status);
   const scoreTabsAvailable = Boolean(!cleared && ended && run.researchTurnsAvailable);
   const activeScoreTab = scoreTabsAvailable && scoreTab === "conversation" ? "conversation" : "first";
+  const canScoreConversation = run.canScoreConversation ?? run.canRescore;
   const stoppedFirstTurn = productChat && run.status === "cancelled" && run.canFollowUp;
   const workspaceTabs = [{ value: "score", label: "评分" },
     ...(fileCount > 0 ? [{ value: "files", label: <>文件 <span className="run-workspace-count">{fileCount}</span></> }] : [])];
@@ -331,12 +333,12 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
         </div>
         <div ref={setWorkspaceHost} className="run-workspace-files" role="tabpanel" id={tabPanelId("run-workspace", "files")}
           aria-labelledby={tabButtonId("run-workspace", "files")} hidden={activePanelView !== "files"} />
-        {activePanelView === "score" && run.canRescore && <div className="run-workspace-footer">
+        {activePanelView === "score" && (activeScoreTab === "first" ? run.canRescore : canScoreConversation) && <div className="run-workspace-footer">
           <div className="run-workspace-action-slot">
             {activeScoreTab === "first"
               ? <RescoreButton runId={runId} allowed={run.canRescore} label="重新评分" revision={scoringRevision}
                   className="run-workspace-primary" onRefresh={() => setRetry(value => value + 1)} />
-              : <ConversationScoreButton runId={runId} allowed={Boolean(run.canRescore)} busy={conversationPending}
+              : <ConversationScoreButton runId={runId} allowed={Boolean(canScoreConversation)} busy={conversationPending}
                   label={conversationScores ? "重新评分" : "多轮评分"} onRefresh={() => setRetry(value => value + 1)} />}
           </div>
           <p className="run-score-note">只重评当前范围，另一份评分不受影响。</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionMessage } from "@/components/ui/action-message";
+import { useAuth } from "@/components/auth-gate";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +12,7 @@ import { describeError } from "@/lib/error-message";
 import styles from "./open-tests.module.css";
 
 type OpenTestSet = { id: string; name: string; description: string; questionCount?: number; lastBatchAt?: string | null };
+type OpenTestAccess = { canRunSingle: boolean; canRunBatch: boolean; canEdit: boolean };
 type Question = { id: string; ordinal: string; scenario: string; prompt: string; acceptance: string; evidence: string; enabled?: boolean };
 type JudgeScore = { status: string | null; total: string | number | null; qualification?: string | null; error?: string | null } | null;
 type RunSummary = { status: string; executionStatus?: string | null; error?: string | null; deepSeekScore?: JudgeScore; qwenScore?: JudgeScore; startedAt?: string | null; finishedAt?: string | null };
@@ -62,7 +64,7 @@ function passLabel(item: BatchItem) {
   return deepseek >= 80 && qwen >= 80;
 }
 
-function ItemResult({ item, onRetry, busy }: { item: BatchItem; onRetry: () => void; busy: boolean }) {
+function ItemResult({ item, onRetry, busy }: { item: BatchItem; onRetry?: () => void; busy: boolean }) {
   const state = itemState(item);
   const pass = passLabel(item);
   const failed = item.status === "error" || ["error", "cancelled"].includes(item.run?.status || "");
@@ -72,7 +74,7 @@ function ItemResult({ item, onRetry, busy }: { item: BatchItem; onRetry: () => v
     <span className={styles.scoreChip}>Qwen<b>{judgeTotal(item.run?.qwenScore ?? null) ?? "—"}</b></span>
     {pass !== null && <span className={pass ? styles.pass : styles.fail}>{pass ? "已通过" : "未通过"}</span>}
     {item.runId && <Link className={styles.runLink} href={`/runs/${encodeURIComponent(item.runId)}`}>运行详情 →</Link>}
-    {failed && <button type="button" className={styles.textButton} disabled={busy} onClick={onRetry}>重跑</button>}
+    {failed && onRetry && <button type="button" className={styles.textButton} disabled={busy} onClick={onRetry}>重跑</button>}
   </div>;
 }
 
@@ -101,6 +103,9 @@ export function OpenTestHome() {
 
 export function OpenTestDetail({ setId }: { setId: string }) {
   const router = useRouter();
+  const { user } = useAuth();
+  const legacyWrite = Boolean(user.permissions?.includes("team-services:write") && !user.evaluationAccess);
+  const [access, setAccess] = useState<OpenTestAccess>({ canRunSingle: false, canRunBatch: false, canEdit: false });
   const [set, setSet] = useState<OpenTestSet | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [batch, setBatch] = useState<Batch | null>(null);
@@ -116,11 +121,12 @@ export function OpenTestDetail({ setId }: { setId: string }) {
   const [editEvidence, setEditEvidence] = useState("");
 
   const loadSet = useCallback(async (signal?: AbortSignal) => {
-    const data = await jsonRequest<{ set: OpenTestSet; questions: Question[]; batches: Batch[] }>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}`, { signal });
+    const data = await jsonRequest<{ set: OpenTestSet; questions: Question[]; batches: Batch[] } & Partial<OpenTestAccess>>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}`, { signal });
+    setAccess({ canRunSingle: data.canRunSingle ?? legacyWrite, canRunBatch: data.canRunBatch ?? legacyWrite, canEdit: data.canEdit ?? legacyWrite });
     setSet(data.set);
     setQuestions(Array.isArray(data.questions) ? data.questions : []);
     return Array.isArray(data.batches) ? data.batches : [];
-  }, [setId]);
+  }, [legacyWrite, setId]);
 
   const loadBatch = useCallback(async (batchId: string, signal?: AbortSignal) => {
     const data = await jsonRequest<Batch>(`/api/evaluation/unified/open-tests/batches/${encodeURIComponent(batchId)}`, { signal });
@@ -248,7 +254,7 @@ export function OpenTestDetail({ setId }: { setId: string }) {
       </div>
       <div className={styles.toolbar}>
         <Button href="/batches?source=open&tab=batches" variant="secondary">在测评批次中查看 →</Button>
-        <Button variant="primary" disabled={busy || !enabledCount} onClick={() => setOpenCreate(true)}>发起整批测评</Button>
+        {access.canRunBatch && <Button variant="primary" disabled={busy || !enabledCount} onClick={() => setOpenCreate(true)}>发起整批测评</Button>}
       </div>
     </header>
     {error && <InlineAlert tone="danger">{error}</InlineAlert>}
@@ -264,12 +270,12 @@ export function OpenTestDetail({ setId }: { setId: string }) {
               <span className={styles.ordinal}>{question.ordinal}</span>
               <strong className={styles.scenario}>{question.scenario || "未命名场景"}</strong>
               <label className={styles.enable}>
-                <Switch size="small" checked={enabled} disabled={busy} onChange={value => void toggleEnabled(question, value)} />
+                <Switch size="small" checked={enabled} disabled={busy || !access.canEdit} onChange={value => void toggleEnabled(question, value)} />
                 参与整批
               </label>
               <div className={styles.cardActions}>
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void runOne(question.id)}>单独测评</Button>
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => openEdit(question)}>编辑</Button>
+                {access.canRunSingle && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void runOne(question.id)}>单独测评</Button>}
+                {access.canEdit && <Button size="sm" variant="secondary" disabled={busy} onClick={() => openEdit(question)}>编辑</Button>}
               </div>
             </div>
             <p className={styles.prompt}>{question.prompt}</p>
@@ -277,13 +283,13 @@ export function OpenTestDetail({ setId }: { setId: string }) {
               <div className={styles.detailBlock}><span>验收要点</span><p>{question.acceptance || "待补"}</p></div>
               <div className={styles.detailBlock}><span>应有证据</span><p>{question.evidence || "待补"}</p></div>
             </div>
-            {item && <ItemResult item={item} busy={busy} onRetry={() => void retryItem(item.questionId)} />}
+            {item && <ItemResult item={item} busy={busy} onRetry={access.canRunBatch ? () => void retryItem(item.questionId) : undefined} />}
           </article>;
         })}
       </div>
     </section>
 
-    <Dialog open={openCreate} onClose={() => setOpenCreate(false)} title="发起整批测评" busy={busy}
+    <Dialog open={openCreate && access.canRunBatch} onClose={() => setOpenCreate(false)} title="发起整批测评" busy={busy}
       footer={<><Button variant="secondary" disabled={busy} onClick={() => setOpenCreate(false)}>取消</Button><Button variant="primary" loading={busy} onClick={() => void startBatch()}>开始</Button></>}>
       <p className={styles.muted}>按当前参与整批的 {enabledCount} 道题逐条向 Mission 高级研究发起独立运行，单轮直接作答。</p>
       <Select label="并发" value={concurrency} onChange={setConcurrency} options={[1, 2, 3, 4, 5].map(value => ({ value: String(value), label: `${value}（上限 5）` }))} />

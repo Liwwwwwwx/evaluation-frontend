@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { backendOrigin } from "@/lib/evaluation-auth-proxy";
 
-export async function proxyAccounts(request: NextRequest, path: string) {
+export async function proxyAccounts(request: NextRequest, path: string, maxBodyBytes = 4096) {
   const session = request.cookies.get("evaluation_session")?.value;
   if (!session) return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "请先登录" } }, { status: 401 });
   const host = request.headers.get("host");
@@ -14,9 +14,9 @@ export async function proxyAccounts(request: NextRequest, path: string) {
     if (request.method !== "DELETE") {
       if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return NextResponse.json({ error: { code: "INVALID_CONTENT_TYPE", message: "请求格式无效" } }, { status: 415 });
       const size = Number(request.headers.get("content-length") || 0);
-      if (size > 4096) return NextResponse.json({ error: { code: "REQUEST_TOO_LARGE", message: "请求内容过大" } }, { status: 413 });
+      if (size > maxBodyBytes) return NextResponse.json({ error: { code: "REQUEST_TOO_LARGE", message: "请求内容过大" } }, { status: 413 });
       body = await request.text();
-      if (Buffer.byteLength(body) > 4096) return NextResponse.json({ error: { code: "REQUEST_TOO_LARGE", message: "请求内容过大" } }, { status: 413 });
+      if (Buffer.byteLength(body) > maxBodyBytes) return NextResponse.json({ error: { code: "REQUEST_TOO_LARGE", message: "请求内容过大" } }, { status: 413 });
       headers.set("Content-Type", "application/json");
     }
   }

@@ -15,6 +15,8 @@ import { BackLink, Badge, Button, ConfirmDialog, EmptyState, InlineAlert, Pagina
 import { questionDomains as domains } from "@/lib/question-domains";
 import { createRequestKey } from "@/lib/request-key";
 import { describeError } from "@/lib/error-message";
+import { useAuth } from "@/components/auth-gate";
+import { canEvaluateQuestion } from "@/lib/evaluation-access";
 import { copyText } from "@/lib/clipboard";
 import { isTerminalRun } from "@/lib/run-status";
 import { backLabel } from "@/lib/navigation";
@@ -100,6 +102,7 @@ async function updateQuestionText(question: Question, text: string) {
 
 export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "question", backHref = "/question-bank" }: { questionId: string; datasetVersion: string; initialTab?: DetailTab; backHref?: string }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [question, setQuestion] = useState<Question | null>(null);
   const [questionError, setQuestionError] = useState("");
   const [questionRetry, setQuestionRetry] = useState(0);
@@ -234,7 +237,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
   }
 
   async function prepareEvaluation() {
-    if (!question) return;
+    if (!question || !canEvaluateQuestion(user.evaluationAccess, question)) return;
     setActionError("");
     if (sessionStorage.getItem("evaluation-unified-pending")) { setActionError("上次提交结果尚未确认，请先返回测评页面处理。"); return; }
     try {
@@ -394,7 +397,8 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
             {moeQuestion ? canRunMoe ? <MoeSingleRunButton inDetailMenu questionId={question.id} datasetVersion={question.datasetVersion}
               title={moeQuestionTitle(question.question, confirmedTopic)} from={selfHref} disabledReason={matchingStandard ? undefined : "请先确认这道题的评分细则"} />
               : <Link className="run-action-item" href="/moe" onClick={close}><RunActionIcon action="rerun" />前往 MOE 专项</Link>
-              : !question.criteria && <button type="button" className="run-action-item" onClick={() => { close(); void prepareEvaluation(); }}><RunActionIcon action="rerun" />单题测评</button>}
+              : !question.criteria && canEvaluateQuestion(user.evaluationAccess, question) &&
+                <button type="button" className="run-action-item" onClick={() => { close(); void prepareEvaluation(); }}><RunActionIcon action="rerun" />单题测评</button>}
             <button type="button" className="run-action-item" onClick={() => { close(); void copyQuestion(); }}><RunActionIcon action="copy" />复制</button>
             {canManage && <button type="button" className="run-action-item" onClick={() => { close(); editQuestionText(); }}><RunActionIcon action="edit" />编辑</button>}
           </div>
@@ -416,7 +420,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
 
     {tab === "records" && <section className={styles.panel} id={tabPanelId("question-detail", "records")} role="tabpanel" aria-labelledby={tabButtonId("question-detail", "records")}>
       <div className={styles.panelHead}><div><h2>测评记录</h2><p>该题在当前版本下的最近运行</p></div><span>{runs?.total || 0} 条</span></div>
-      {runsError ? <EmptyState compact state="error" title="无法读取测评记录" description={runsError} action={<RetryReadButton variant="secondary" size="sm" onClick={() => setRunsRetry((value) => value + 1)}>重试</RetryReadButton>} /> : !runs ? <EmptyState compact state="loading" title="正在读取测评记录…" /> : runs.items.length === 0 ? <EmptyState compact state="empty" title="暂无测评记录" description="完成一次测评后，记录会显示在这里。" action={!question.criteria ? <Button variant="secondary" size="sm" onClick={() => void prepareEvaluation()}>{isMoeQuestion(question) ? "前往 MOE 专项" : "使用这道题测评"}</Button> : undefined} /> : <>
+      {runsError ? <EmptyState compact state="error" title="无法读取测评记录" description={runsError} action={<RetryReadButton variant="secondary" size="sm" onClick={() => setRunsRetry((value) => value + 1)}>重试</RetryReadButton>} /> : !runs ? <EmptyState compact state="loading" title="正在读取测评记录…" /> : runs.items.length === 0 ? <EmptyState compact state="empty" title="暂无测评记录" description="完成一次测评后，记录会显示在这里。" action={!question.criteria && canEvaluateQuestion(user.evaluationAccess, question) ? <Button variant="secondary" size="sm" onClick={() => void prepareEvaluation()}>{isMoeQuestion(question) ? "前往 MOE 专项" : "使用这道题测评"}</Button> : undefined} /> : <>
         <div key={runs.page} className={styles.tableWrap} role="region" aria-label="测评记录列表" tabIndex={0}
           onScroll={event => event.currentTarget.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover()}>
           <table className={styles.table}>

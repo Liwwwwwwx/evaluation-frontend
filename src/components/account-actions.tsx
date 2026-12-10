@@ -1,11 +1,12 @@
 "use client";
 
 import { describeError } from "@/lib/error-message";
+import type { EvaluationAccess } from "@/lib/evaluation-access";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { message } from "antd";
 import { Button, ConfirmDialog, Dialog, InlineAlert, Input } from "@/components/ui";
 
-export type ManagedAccount = { id: string; username: string; displayName: string | null; createdAt: string; manageable: boolean };
+export type ManagedAccount = { id: string; username: string; displayName: string | null; createdAt: string; manageable: boolean; evaluationAccess?: EvaluationAccess };
 const subscribeNoop = () => () => {};
 
 export function AccountEditDialog({ account, mode, onClose, onSaved }: { account: ManagedAccount; mode: "edit" | "password"; onClose: () => void; onSaved: () => void }) {
