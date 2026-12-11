@@ -48,11 +48,6 @@ async function jsonRequest(url: string, options?: RequestInit) {
   if (!response.ok || data.ok === false) throw new Error(typeof data.error === "string" ? data.error : typeof data.error?.message === "string" ? data.error.message : response.status === 403 ? "没有操作权限，请联系管理员。" : `请求失败（${response.status}）`);
   return data;
 }
-function canWrite(permissions: unknown) {
-  if (Array.isArray(permissions)) return permissions.includes("team-services:write") || permissions.includes("teamServices:manage");
-  if (permissions && typeof permissions === "object") { const p = permissions as Record<string, unknown>; return p["team-services:write"] === true || p["teamServices:manage"] === true; }
-  return false;
-}
 function validate(items: Draft[], labels: Record<string, string> = serviceNames) {
   if (!items.length || items.length > 100) return "一次需要导入 1–100 条题目。";
   const seen = new Set<string>();
@@ -176,7 +171,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
   const rowMenuRef = useRef<HTMLDivElement>(null);
   const requestId = useRef(0);
 
-  useEffect(() => { const controller = new AbortController(); jsonRequest("/api/question-bank/access", { signal: controller.signal }).then((data) => setWrite(canWrite(data.access?.permissions))).catch(() => { if (!controller.signal.aborted) { setWrite(false); setPermissionError("无法确认导入权限，请刷新页面重试。"); } }).finally(() => { if (!controller.signal.aborted) setPermissionReady(true); }); return () => controller.abort(); }, []);
+  useEffect(() => { const controller = new AbortController(); jsonRequest("/api/question-bank/access", { signal: controller.signal }).then((data) => setWrite(data.access?.canManageQuestions === true)).catch(() => { if (!controller.signal.aborted) { setWrite(false); setPermissionError("无法确认导入权限，请刷新页面重试。"); } }).finally(() => { if (!controller.signal.aborted) setPermissionReady(true); }); return () => controller.abort(); }, []);
 
   useEffect(() => {
     if (!permissionReady) return;
@@ -327,9 +322,12 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
     try { await copyText(text); if (detail) void detailMessage.success({ content: "题目已复制到剪贴板。", key: "detail-copy" }); else showMessage("success", "题目已复制到剪贴板。"); }
     catch { if (detail) void detailMessage.error({ content: "无法访问剪贴板，请手动选择文本复制。", key: "detail-copy" }); else showMessage("error", "无法访问剪贴板，请手动选择文本复制。"); }
   }
+  function canGenerateFor(row: Question) {
+    return user.permissions?.includes("team-services:write") && canEvaluateQuestion(user.evaluationAccess, row);
+  }
   function generateStandards(row: Question) {
     try {
-      sessionStorage.setItem("evaluation-standards-selected-question", JSON.stringify({ id: row.id, datasetVersion: row.datasetVersion, question: row.question, domainKey: row.domainKey || null, sourceType: row.sourceType }));
+      sessionStorage.setItem("evaluation-standards-selected-question", JSON.stringify({ id: row.id, datasetVersion: row.datasetVersion, question: row.question, serviceKey: row.serviceKey, applicableServices: row.applicableServices, domainKey: row.domainKey || null, sourceType: row.sourceType }));
       router.push(`/standards?returnTo=${encodeURIComponent(listHref)}`);
       setDetail(null);
     } catch { showMessage("error", "无法带入题目，请在测评助手重新选择。"); }
@@ -475,7 +473,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       footer={detail ? <>
         <Button type="button" variant="secondary" onClick={() => setDetail(null)}>关闭</Button>
         <Button type="button" variant="secondary" onClick={() => void copyQuestion(detail.question)}><Icon name="copy" />复制题目</Button>
-        {!editMode && detail.status !== "retired" && <Button type="button" variant="secondary" onClick={() => generateStandards(detail)}>生成测评标准</Button>}
+        {canGenerateFor(detail) && !editMode && detail.status !== "retired" && <Button type="button" variant="secondary" onClick={() => generateStandards(detail)}>生成测评标准</Button>}
         {canEvaluateQuestion(user.evaluationAccess, detail) && ["fixed", "random"].includes(detail.sourceType) &&
           detail.status !== "retired" && !detail.criteria && (!detail.serviceKey || ["mission-material", "advanced_research", "literature", "literature-aircraft", "alpha-rsi", "alpha-combined-rsi"].includes(detail.serviceKey)) &&
           !editMode && <Button type="button" variant="secondary" disabled={quickBusy} onClick={() => void prepareEvaluation(detail)}>{quickBusy ? "正在准备…" : isMoeQuestion(detail) ? "前往 MOE 专项" : "使用这道题测评"}</Button>}
@@ -584,7 +582,7 @@ export function QuestionBank({ initialSource = "fixed", initialSearch = "", init
       {rowMenu.row.status === "retired" ? (canManage && <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); void restoreQuestion(row); }}><Icon name="restore" /><span>恢复题目</span></button>)
         : <>
           <button type="button" className="run-action-item" role="menuitem" onClick={() => { const question = rowMenu.row.question; closeRowMenu(true); void copyQuestion(question); }}><Icon name="copy" /><span>复制题目</span></button>
-          <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); generateStandards(row); }}><Icon name="copy" /><span>生成测评标准</span></button>
+          {canGenerateFor(rowMenu.row) && <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); generateStandards(row); }}><Icon name="copy" /><span>生成测评标准</span></button>}
           {canManage && <button type="button" className="run-action-item" role="menuitem" onClick={() => { const row = rowMenu.row; closeRowMenu(); askDelete([row]); }}><Icon name="trash" /><span>停用</span></button>}
         </>}
     </div>}

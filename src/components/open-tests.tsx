@@ -122,7 +122,7 @@ export function OpenTestDetail({ setId }: { setId: string }) {
 
   const loadSet = useCallback(async (signal?: AbortSignal) => {
     const data = await jsonRequest<{ set: OpenTestSet; questions: Question[]; batches: Batch[] } & Partial<OpenTestAccess>>(`/api/evaluation/unified/open-tests/${encodeURIComponent(setId)}`, { signal });
-    setAccess({ canRunSingle: data.canRunSingle ?? legacyWrite, canRunBatch: data.canRunBatch ?? legacyWrite, canEdit: data.canEdit ?? legacyWrite });
+    setAccess({ canRunSingle: data.canRunSingle ?? legacyWrite, canRunBatch: data.canRunBatch ?? legacyWrite, canEdit: data.canEdit === true });
     setSet(data.set);
     setQuestions(Array.isArray(data.questions) ? data.questions : []);
     return Array.isArray(data.batches) ? data.batches : [];

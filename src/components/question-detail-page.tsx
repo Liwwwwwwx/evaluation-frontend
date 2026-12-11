@@ -145,10 +145,9 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/question-bank/access", { cache: "no-store", signal: controller.signal })
-      .then(readJson<{ access?: { permissions?: unknown; canRunMoe?: boolean } }>)
+      .then(readJson<{ access?: { canManageQuestions?: boolean; canRunMoe?: boolean } }>)
       .then((value) => {
-        const permissions = value.access?.permissions;
-        setCanManage(Array.isArray(permissions) && permissions.includes("team-services:write"));
+        setCanManage(value.access?.canManageQuestions === true);
         setCanRunMoe(value.access?.canRunMoe === true);
       })
       .catch(() => { if (!controller.signal.aborted) setCanManage(false); });
@@ -187,7 +186,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
     if (!question || standardBusy) return;
     setStandardBusy("generate"); setStandardActionError("");
     try {
-      const response = await fetch("/api/evaluation/standards", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.question.trim() }) });
+      const response = await fetch("/api/evaluation/standards", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.question.trim(), questionRef: { questionId: question.id, datasetVersion: question.datasetVersion } }) });
       const result = await readJson<StandardContent & { model?: string | null }>(response);
       if (!Array.isArray(result.explicitRequirements) || !Array.isArray(result.evaluationCriteria) || !Array.isArray(result.missingInformation) || typeof result.verification?.message !== "string") throw new Error("返回结果格式异常，请稍后重试。");
       const baseline = incomingBaseline || (currentStandard ? { content: currentStandard.content, standardId: currentStandard.id, version: datasetVersion,
@@ -339,7 +338,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
     try {
       const response = await fetch("/api/evaluation/standards/condition-suggestions", { method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() },
-        body: JSON.stringify({ question: question.question, conditions: blanks.map(item => item.condition) }) });
+        body: JSON.stringify({ question: question.question, questionRef: { questionId: question.id, datasetVersion: question.datasetVersion }, conditions: blanks.map(item => item.condition) }) });
       const { suggestions } = await readJson<{ suggestions: { index: number; answer: string }[] }>(response);
       if (!Array.isArray(suggestions) || suggestions.length !== blanks.length || new Set(suggestions.map(s => s.index)).size !== blanks.length ||
         suggestions.some(s => !Number.isInteger(s.index) || !blanks[s.index] || typeof s.answer !== "string")) throw new Error("建议与待填项不匹配，请重试。");
@@ -462,7 +461,7 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       <div className={styles.panelBody}>
         {standardActionError && <InlineAlert tone="danger">{standardActionError}</InlineAlert>}
         {standardBusy === "generate" && <p role="status" className={styles.notice}>正在理解题目并整理检查项，请稍候。</p>}
-        {standardsError ? <InlineAlert tone="warning" action={<RetryReadButton variant="secondary" size="sm" onClick={() => setStandardsRetry((value) => value + 1)}>重试</RetryReadButton>}>{standardsError}</InlineAlert> : !standards ? <EmptyState compact state="loading" title="正在读取测评标准…" /> : !currentStandard ? <EmptyState compact state="empty" title={moeQuestion ? "这道题还没有评分细则" : "暂无测评标准"} description={canManage ? "可根据题面生成草稿，再逐项审阅。" : "有题库写权限的成员可以为这道题准备细则。"} action={canManage && <Button variant="primary" size="sm" loading={standardBusy === "generate"} disabled={!!standardBusy} onClick={() => void generateStandard()}>{standardBusy === "generate" ? "正在生成…" : moeQuestion ? "生成评分细则" : "生成测评标准"}</Button>} /> : <div className={styles.standard}>
+        {standardsError ? <InlineAlert tone="warning" action={<RetryReadButton variant="secondary" size="sm" onClick={() => setStandardsRetry((value) => value + 1)}>重试</RetryReadButton>}>{standardsError}</InlineAlert> : !standards ? <EmptyState compact state="loading" title="正在读取测评标准…" /> : !currentStandard ? <EmptyState compact state="empty" title={moeQuestion ? "这道题还没有评分细则" : "暂无测评标准"} description={canManage ? "可根据题面生成草稿，再逐项审阅。" : "管理员可以为这道题准备评分细则。"} action={canManage && <Button variant="primary" size="sm" loading={standardBusy === "generate"} disabled={!!standardBusy} onClick={() => void generateStandard()}>{standardBusy === "generate" ? "正在生成…" : moeQuestion ? "生成评分细则" : "生成测评标准"}</Button>} /> : <div className={styles.standard}>
           {review && <div ref={reviewPanel}><StandardRevisionReview baseline={review} current={currentStandard.content} />
             {moeQuestion && canManage && <div className={styles.actions}><Button variant="primary" size="sm" disabled={!!standardBusy}
               loading={standardBusy === "confirm"} onClick={() => void saveStandard(currentStandard, true)}>确认并启用</Button></div>}
