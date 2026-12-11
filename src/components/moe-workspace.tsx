@@ -69,7 +69,7 @@ function fileBase64(file: File) {
 const pendingKey = "evaluation-moe-pending-launch";
 const labels: Record<string, string> = { passed: "已达标", below: "未达标", failed: "执行失败", unscored: "待复核", scored: "已评分，未设合格线",
   not_run: "待派发", queued: "排队中", running: "运行中", scoring: "评分中", cancelled: "已取消" };
-const reviewLabels: Record<string, string> = { accepted: "已复核·采信", passed: "已复核·达标", below: "已复核·未达标", retest: "已复核·重测", standard_issue: "已复核·标准有误" };
+const reviewLabels: Record<string, string> = { accepted: "已复核·采信", passed: "已复核·达标", below: "已复核·未达标", retest: "人工复核·已标记需要重测", standard_issue: "人工复核·已标记标准有误" };
 const modeLabels: Record<string, string> = { model_inference: "模型直接推理", code_execution: "写代码执行", model_training: "训练模型", mixed: "推理与代码/训练混合", unclear: "无法判断" };
 const recordStatusLabels: Record<string, string> = { submitted: "待审批", approved: "已批准", rejected: "已拒绝",
   dispatched: "已派发", queued: "排队中", training: "训练中", report_review: "待验收", fused: "候选通过",
@@ -495,7 +495,7 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
           {data.questions.map(item => <QuestionCard key={`${item.questionId}/${item.datasetVersion}`} item={item} data={data} ownPath={ownPath} reload={reload} />)}
         </ul>}
         {!data.questions.length && page > 1 && <Button variant="secondary" onClick={() => navigate("questions", 1)}>返回题库第一页</Button>}
-        {data.total > 25 && <Pagination page={page} pages={Math.ceil(data.total / 25)} total={data.total} pageSize={25} onPageChange={next => navigate(view, next)} />}
+        <Pagination page={page} pages={Math.max(1, Math.ceil(data.total / 25))} total={data.total} pageSize={25} onPageChange={next => navigate(view, next)} />
         <div className={styles.toolbar}>
           <p className={styles.schedule}>{config.nightly ? `夜间计划每天 ${config.time}（北京时间）${data.automaticAvailable ? "开始" : " · 本地自动调度已关闭"}` : "夜间测评未启用"}</p>
           <div className={styles.actions}>
@@ -579,7 +579,7 @@ export function MoeBatchDetail({ batchId, backHref }: { batchId: string; backHre
             </div>
             <OutcomeLabel outcome={item.outcome} judges={item.judges} />
             {item.outcome.runId && <div className={styles.batchActions}>
-              {item.outcome.needsReview && <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}?review=1`, ownPath)} className="secondary-button">处理复核</Link>}
+              {item.outcome.needsReview && <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}?review=1`, ownPath)} className="secondary-button">人工复核</Link>}
               <Link href={appendFrom(`/runs/${encodeURIComponent(item.outcome.runId)}`, ownPath)} className="secondary-button">查看运行</Link>
             </div>}
           </li>;

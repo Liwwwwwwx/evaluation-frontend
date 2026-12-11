@@ -70,7 +70,7 @@ ul.list[role="list"] {
 .label small {
   flex: none;
   color: var(--color-fg-muted);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .item > .download {

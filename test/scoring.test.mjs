@@ -12,6 +12,8 @@ function loadSource(relative) {
   const source = fs.readFileSync(file, 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
+    if (specifier === 'next/link') return `from "data:text/javascript,${encodeURIComponent('export default function Link(){return null}')}"`;
+    if (specifier.endsWith('.css')) return `from "data:text/javascript,${encodeURIComponent('export default {}')}"`;
     if (!specifier.startsWith('@/')) return `from "${import.meta.resolve(specifier)}"`;
     const root = '../src/' + specifier.slice(2);
     const path = fs.existsSync(new URL(root + '.tsx', import.meta.url)) ? root + '.tsx' : root + '.ts';
@@ -24,6 +26,48 @@ const { UnifiedScores } = await import(loadSource('../src/components/unified-sco
 const { ScoreSummary } = await import(loadSource('../src/components/score-summary.tsx'));
 const { validateRuleForm,ruleDocument } = await import(loadSource('../src/lib/scoring-rules.ts'));
 function render(scores, run) { return renderToStaticMarkup(React.createElement(UnifiedScores, { scores, run })); }
+test('评分报告分区展示结论、固定标准、评委、逐项和信息，固定标准未评估显式提示', () => {
+ const value = { status:'ready', quality:{ version:'evaluation-v1', total:80, gaps:['问题一','问题二','问题三'], comment:'详细总评' } };
+ const html = render({deepSeekScore:value});
+ for (const marker of ['01','结论','02','固定标准','03','评委得分','04','逐项判定','05','逐轮记录','06','评分信息']) assert.ok(html.includes(marker), marker);
+ assert.match(html,/主要问题/); for (const gap of ['问题一','问题二','问题三']) assert.ok(html.includes(gap), gap);
+ assert.ok(html.includes('详细总评'));
+ assert.match(html,/固定标准/); assert.match(html,/未评估 · 需按新版标准重新评分/);
+ assert.doesNotMatch(html,/<details/); assert.doesNotMatch(html,/评分依据/);
+ const expanded = renderToStaticMarkup(React.createElement(UnifiedScores,{scores:{deepSeekScore:value},expand:true}));
+ assert.equal(expanded, html);
+});
+test('文件检查在固定标准中区分读不了、有缺陷和尚未验证，并展示具体原因', () => {
+ const fileReview = { version:'file-review-v1', summary:'1 个有缺陷 · 1 个读不了 · 1 个尚未验证 · 1 个已读取', counts:{defective:1, unreadable:1, unverified:1, readable:1}, files:[
+   {id:'stl-1', filename:'helmet<old>.stl', round:3, status:'defective', summary:'读取成功，但发现局部几何问题。', issues:[{code:'degenerate_triangles', detail:'退化三角面', count:4}], limitations:['尚未做切片和仿真验证']},
+   {id:'zip-1', filename:'附件.zip', round:3, status:'unreadable', summary:'当前评分不展开压缩包内容。', issues:[{code:'unsupported_archive', detail:'压缩包内容未读取'}], limitations:[]},
+   {id:'glb-1', filename:'helmet.glb', round:3, status:'unverified', summary:'完成基础几何检查。', issues:[], limitations:['未验证材质、动画和下游工程兼容性']},
+   {id:'json-1', filename:'参数.json', round:3, status:'readable', summary:'已读取正文。', issues:[], limitations:[]},
+ ]};
+ const html = render({deepSeekScore:{status:'ready',quality:{version:'evaluation-v1',total:75,fileReview,fixedReview:{version:'service-fixed-v0.1',status:'evaluated',checks:[{id:'B06',label:'文件可用',status:'partial',note:'见文件检查记录'}]}}}});
+ for (const marker of ['文件检查','文件有缺陷','文件读不了','尚未验证','退化三角面','尚未做切片和仿真验证','1 个有缺陷','1 个读不了','1 个尚未验证']) assert.ok(html.includes(marker), marker);
+ assert.ok(html.includes('helmet&lt;old&gt;.stl'));
+ assert.ok(html.includes('文件检查 · 1 个有缺陷'));
+ assert.ok(!html.includes('退化三角面（4 处）'));
+ assert.ok(html.includes('B06 · 文件可用（评委判断）'));
+});
+test('固定标准和 Mission 采用状态按各自评委显示，未知不展示成未调用', () => {
+ const fixedReview = { version:'service-fixed-v0.1',target:'mission',status:'evaluated',checks:[{id:'B03',label:'前后一致',status:'partial',note:'两处成本口径不同',evidenceRefs:[{source:'answer',quote:'成本原文'}]}],
+   execution:{kind:'code_execution'}, teams:[{id:'one',name:'代码团队',adoption:'partial'},{id:'two',name:'代码团队',adoption:'unclear'}],recovery:{status:'observed',note:'团队内部重试'} };
+ const html = render({deepSeekScore:{status:'ready',quality:{version:'evaluation-v1',total:80,fixedReview}},qwenScore:{status:'ready',quality:{version:'evaluation-v1',total:78}}});
+ const fixedChapter = html.split('<h3>固定标准</h3>')[1]?.split('</section>')[0] || "";
+ assert.match(fixedChapter,/DeepSeek/); assert.match(fixedChapter,/前后一致/); assert.match(fixedChapter,/部分符合/);
+ assert.match(fixedChapter,/千问/); assert.match(fixedChapter,/未评估 · 需按新版标准重新评分/); assert.doesNotMatch(fixedChapter,/已记录 2 段/);
+ assert.match(html,/已记录 2 段/); assert.match(html,/部分采用 \/ 无法确认/); assert.match(html,/团队内部重试/);
+ const empty = render({deepSeekScore:{status:'ready',quality:{version:'evaluation-v1',fixedReview:{...fixedReview,teams:[]}}}});
+ assert.match(empty,/调用情况无法确认/); assert.doesNotMatch(empty,/>未调用</);
+});
+test('旧 Mission 评分也常显固定审查清单及过程项，不用机检通过代替尚未评估的检查', () => {
+ const html=render({deepSeekScore:{status:'ready',quality:{version:'evaluation-v1',total:73}}},{scoring:{version:'evaluation-v1'},details:{productSession:{conversationId:'fixture'}},markdownSyntax:{status:'passed'}});
+ for(const label of ['表达清楚','前后一致','依据可追溯','执行与交付真实','文件可用','边界说明','执行方式','团队输出','结果采用','补救过程']) assert.ok(html.includes(label),label);
+ assert.match(html,/需按新版标准重新评分/);
+ assert.doesNotMatch(html,/>未调用</);
+});
 test('服务失败且没有评分时明确显示未评分，已有评委结果仍可见', () => {
  const renderFailed = scores => renderToStaticMarkup(React.createElement(UnifiedScores, { scores, executionStatus: 'failed', run: { scoring: { version: 'evaluation-v1' } } }));
  assert.match(renderFailed({ quality: { status: 'absent' } }), /本轮执行失败，未生成评分/);
@@ -34,6 +78,7 @@ test('评分展示零分、不适用、参考分、不足与两家不同状态�
  const html = render({ deepSeekScore: { status: 'ready', model: 'deepseek-test', quality }, qwenScore: { status: 'failed', error: '模型超时' } }, { scoring: { version: 'evaluation-v1', attemptId: 'round-1' }, markdownSyntax: { status: 'failed', coverage: 'full', issues: [{ line: 3, severity: 'error', detail: '公式无法渲染', snippet: '$bad$', suggestion: '检查括号' }] } });
  for (const value of ['0 / 100', '不适用', '评分失败', '仅供参考', '条件缺失', '补充温度条件', '不取平均']) assert.ok(html.includes(value), value);
  assert.ok(!html.includes('<script>')); assert.ok(html.includes('&lt;script&gt;'));
+ assert.doesNotMatch(html, /仅检查保存内容的语法规则/);
 });
 test('评分卡按评委显示实际发送图片的数量与未读取状态', () => {
  const withImages={...quality,source:{truncated:false,imageCoverage:{found:3,sent:3,overflow:false}}};
@@ -84,7 +129,7 @@ test('规则正文的无法判断与当轮实际判定分开呈现', () => {
  const q = {...quality, total: 85, source: {truncated: false}, qualification: {status: 'qualified', passScore: 60}, taskCompletion: {status: 'completed', requirements: []}};
  const ruleSnapshot = {id: 'builtin-v1', name: '默认评分规则', config: {completionInstructions: '缺少必要证据时标为无法判断。'}};
  const html = render({deepSeekScore: {status: 'ready', quality: q}}, {scoring: {version: 'evaluation-v1', ruleSnapshot}});
- assert.match(html, /交付判定条件<\/strong><p>缺少必要证据时标为无法判断。/);
+ assert.match(html, /交付判定条件<\/h4><p>缺少必要证据时标为无法判断。/);
  assert.match(html, /内容判定 · 合格/);
  assert.doesNotMatch(html, /无法判断的原因/);
 });
@@ -93,14 +138,15 @@ test('无法判断时按评委显示输入覆盖或实际核验原因', () => {
  const deep = {...base, source: {truncated: true, imageCoverage: {found: 2, sent: 1}}, deliveryReview: {status: 'unclear', note: '已交付全部成果'}};
  const qwen = {...base, source: {truncated: false}, deliveryReview: {status: 'unclear', note: '只收到文件名，无法检查报告正文。'}, evaluationIssues: [{code: 'EVIDENCE_INVALID', path: 'requirements.R1'}], taskCompletion: {status: 'unclear', requirements: [{id: 'R1', critical: true, status: 'unclear', requirement: '提供完整报告'}]}};
  const html = render({deepSeekScore: {status: 'ready', quality: deep}, qwenScore: {status: 'ready', quality: qwen}});
- const [, deepCard, qwenCard] = html.split('<article class="score-card">');
- assert.match(deepCard, /已发送 1 \/ 2 张图片给模型.*无法判断的原因/);
+ const [, deepCard, qwenCard] = html.split('<div class="score-judge">');
+ assert.match(html, /已发送 1 \/ 2 张图片给模型/);
+ assert.match(deepCard, /无法判断的原因/);
  assert.match(deepCard, /本次评分输入不完整.*仅供参考/);
  assert.doesNotMatch(deepCard, /已交付全部成果|未通过核验/);
  assert.match(qwenCard, /无法判断的原因.*评委引用的依据未通过核验/);
  assert.match(qwenCard, /只收到文件名，无法检查报告正文/);
  assert.match(qwenCard, /关键要求待确认「提供完整报告」/);
- assert.doesNotMatch(qwenCard, /输入不完整|EVIDENCE_INVALID/);
+ assert.doesNotMatch(html, /EVIDENCE_INVALID/);
 });
 test('无法判断的历史评分不推测未保存的原因', () => {
  const q = {...quality, source: {truncated: false}, qualification: {status: 'unclear', passScore: 60}};
@@ -113,6 +159,11 @@ test('附件和可选图片的覆盖缺口不会显示为整轮输入不完整',
  assert.match(html, /发现 1 张图片，未发送给模型；其中 1 张来源不可读取/);
  assert.match(html, /附件文本已纳入 2 \/ 3 份 · 1 份部分读取 · 1 份来源不可读取/);
  assert.doesNotMatch(html, /输入不完整|参考分/);
+ const geometry = {...quality, source: {truncated: false, outputTruncated: false, attachmentCoverage: {files: [
+   {state: 'included'}, {state: 'partial', geometryInspection: {status: 'partial'}}, {state: 'geometry_unverified', geometryInspection: {status: 'geometry_unverified'}},
+ ]}}};
+ const geometryHtml = render({deepSeekScore: {status: 'ready', quality: geometry}});
+ assert.match(geometryHtml, /附件文本已纳入 1 \/ 3 份 · 2 份已记录几何检查结果/);
 });
 test('规则表单校验和完整文档保留实际配置，不生成另一套标准',()=>{
  const value={name:'验收规则',changeNote:'测试',config:{weights:{readability:40,professionalism:40,visualAids:20},passScore:60,markdownGate:false,contentInstructions:'内容说明',completionInstructions:'检查实际交付',experienceInstructions:'结合排障上下文',efficiencyRules:[{serviceKey:'*',phaseKey:'team-discovery',label:'团队查询',warningSeconds:60,criticalSeconds:180}]}};
@@ -139,4 +190,19 @@ test('三评明细展示每轮得分，非中位数轮的复核原因可见', ()
       {code:'ROUND_STATUS_DISAGREEMENT',path:'requirements.R2',rounds:[1,2,3]}]};
   const html = render({deepSeekScore:item},{scoring:{version:'evaluation-v1'}});
   for (const value of ['75 / 61 / 65','三轮中位数','取自第 3 轮','需要复核 · R1 · 第 1 轮','R2 · 第 1、2、3 轮','同一项的逐轮状态不一致']) assert.ok(html.includes(value),value);
+});
+
+test('新版多轮展示阶段与聊天轮次，评分失败不显示残留的阶段通过', () => {
+ const stage = { id:'S1', name:'结构设计', rounds:[3,4,5,6,7] };
+ const run = { scoring:{version:'evaluation-v1',rubric:{conversationVersion:'conversation-stages-v1',stages:[stage],requirements:[{id:'R1',requirement:'结构设计：规划 PC 外壳',stageId:'S1'}]}}};
+ const score = {status:'ready',quality:{version:'evaluation-v1',total:80,conversationReview:{version:'conversation-stages-v1',stages:[{...stage,status:'met'}]}}};
+ const html=render({deepSeekScore:score,qwenScore:{...score,status:'failed'}},run);
+ assert.match(html,/业务阶段验收/);assert.match(html,/第 3、4、5、6、7 轮/);assert.match(html,/已满足/);assert.match(html,/评分失败/);
+ const old=render({deepSeekScore:score},{scoring:{version:'evaluation-v1',rubric:{requirements:run.scoring.rubric.requirements}}});
+ assert.doesNotMatch(old,/业务阶段验收/);
+});
+
+test('评分失败直接展示具体原因，不只显示三评失败概述', () => {
+ const html=render({deepSeekScore:{status:'failed',error:'图片尺寸超过评委上限（宽、高分别不得超过 4096 像素）'}},{scoring:{version:'evaluation-v1'}});
+ assert.match(html,/图片尺寸超过评委上限/);assert.match(html,/4096/);
 });

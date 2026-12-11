@@ -620,7 +620,7 @@ export function Evaluate() {
           </div>
         )}
 
-        {pages > 1 && <Pagination page={page + 1} pages={pages} total={total} pageSize={PAGE_SIZE} disabled={loading} onPageChange={(next) => setPage(next - 1)} />}
+        <Pagination page={page + 1} pages={Math.max(1, pages)} total={total} pageSize={PAGE_SIZE} disabled={loading} onPageChange={(next) => setPage(next - 1)} />
       </Dialog>
 
       <ConfirmDialog

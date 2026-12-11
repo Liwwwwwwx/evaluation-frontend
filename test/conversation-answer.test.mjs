@@ -9,6 +9,8 @@ function source(path) {
   if (cache.has(path)) return cache.get(path);
   const compiled = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
+    if (specifier === 'next/link') return `from "data:text/javascript,${encodeURIComponent('export default function Link(){return null}')}"`;
+    if (specifier.endsWith('.css')) return `from "data:text/javascript,${encodeURIComponent('export default {}')}"`;
     if (!specifier.startsWith('@/')) return `from "${import.meta.resolve(specifier)}"`;
     const base = '../src/' + specifier.slice(2); const relative = fs.existsSync(new URL(base + '.tsx', import.meta.url)) ? base + '.tsx' : base + '.ts';
     return `from "${source(relative)}"`;

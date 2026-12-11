@@ -50,7 +50,7 @@
 .retryScore:disabled { opacity: .65; cursor: default; }
 .questionCardHead { grid-row: 1; padding-bottom: 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
 .conclusion { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-info) 14%, transparent); color: var(--color-info); font-size: 12px; line-height: 22px; white-space: nowrap; }
-.reviewTag { flex: none; color: var(--color-fg-muted); font-size: 11.5px; line-height: 18px; white-space: nowrap; }
+.reviewTag { flex: none; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; white-space: nowrap; }
 .conclusion[data-status="passed"] { background: color-mix(in srgb, var(--color-success) 14%, transparent); color: var(--color-success); }
 .conclusion[data-status="below"], .conclusion[data-status="unscored"], .conclusion[data-status="needs_standard"] { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning); }
 .conclusion[data-status="failed"] { background: color-mix(in srgb, var(--color-danger) 14%, transparent); color: var(--color-danger); }

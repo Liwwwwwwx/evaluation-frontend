@@ -29,6 +29,10 @@
 .table th:last-child, .table td:last-child { padding-right: 4px; }
 .table th:last-child, .table td:last-child { position: sticky; right: 0; z-index: 2; background: var(--color-bg); box-shadow: -8px 0 8px -8px rgba(16, 17, 19, .18); }
 .table th:last-child { z-index: 3; }
+@media (min-width: 768px) {
+  .tableWrap { max-height: calc(100dvh - 260px); overflow-y: auto; }
+  .table th { position: sticky; top: 0; z-index: 2; background: var(--color-bg); }
+}
 .table tbody tr:hover { background: var(--color-bg-hover); }
 .table tbody tr:hover td:last-child { background: var(--color-bg-hover); }
 .identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
