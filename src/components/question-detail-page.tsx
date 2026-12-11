@@ -24,6 +24,7 @@ import { StandardRevisionReview } from "@/components/standard-revision-review";
 import type { ReviewBaseline, StandardContent } from "@/lib/standard-review";
 import styles from "./question-detail.module.css";
 import { ScenarioPlanSections, scenarioTeamNames, type ScenarioPlan } from "@/components/scenario-plan";
+import { ScenarioRunLauncher } from "@/components/scenario-run-launcher";
 
 type Question = { id: string; question: string; domainKey?: string | null; serviceKey?: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; applicableServices?: string[] | null; scenarioPlan?: ScenarioPlan | null };
 type Run = { runId: string; serviceLabel?: string; serviceKey: string; origin: string; status: string; scores?: ScoreSummaryValue | null; startedAt?: string | null };
@@ -426,7 +427,8 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
         {scenarioPlan ? <div className={styles.scenarioOverview}>
           <div className={styles.panelHead}><div><h2>场景目标</h2><p>{scenarioPlan.goal}</p></div></div>
           <p className={styles.scenarioCoverage}><strong>计划覆盖能力</strong> · {scenarioPlan.teamKeys.map(key => scenarioTeamNames[key] || key).join("、")}</p>
-          <ScenarioPlanSections plan={scenarioPlan} />
+          <ScenarioRunLauncher question={question} plan={scenarioPlan} />
+          <ScenarioPlanSections plan={scenarioPlan} showAcceptance={false} />
         </div> : editing ? <div className={styles.editBox}>
           {missing.length > 0 && <details className={styles.editReference}><summary>对照细则中的 {missing.length} 项条件</summary>
             <ul>{missing.map((item, index) => <li key={index}>{item}</li>)}</ul></details>}
@@ -462,7 +464,21 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
       </>}
     </section>}
 
-    {tab === "standards" && <section className={styles.panel} id={tabPanelId("question-detail", "standards")} role="tabpanel" aria-labelledby={tabButtonId("question-detail", "standards")}>
+    {tab === "standards" && scenarioPlan && <section className={styles.panel} id={tabPanelId("question-detail", "standards")} role="tabpanel" aria-labelledby={tabButtonId("question-detail", "standards")}>
+      <div className={styles.panelHead}><div><h2>多轮题验收标准</h2><p>与出题方案使用同一份验收要点，按轮次核对交付物。</p></div><Badge tone="info">用于场景评分</Badge></div>
+      <div className={styles.panelBody}>
+        <div className={styles.standard}>
+          <h3>整题目标</h3><p className={styles.notice}>{scenarioPlan.goal}</p>
+          {scenarioPlan.rounds.map((round, index) => <section key={index} className={styles.scenarioStandardRound}>
+            <h3>第 {index + 1} 轮</h3>
+            <p className={styles.notice}>交付物：{round.deliverable}</p>
+            <ol className={styles.standardList}>{round.acceptance.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}</ol>
+          </section>)}
+        </div>
+      </div>
+    </section>}
+
+    {tab === "standards" && !scenarioPlan && <section className={styles.panel} id={tabPanelId("question-detail", "standards")} role="tabpanel" aria-labelledby={tabButtonId("question-detail", "standards")}>
       <div className={styles.panelHead}>
         <div><h2>{moeQuestion ? "本题评分细则" : "测评标准"}</h2>
           {moeQuestion ? currentStandard && ["unsaved", "draft"].includes(currentStandard.state) && <p>{savedStandard?.state === "confirmed" ? "启用后替换当前细则，历史测评沿用原版本。" : "确认后用于专项评分。"}</p> : <p>供审阅，不自动用于评分。</p>}</div>

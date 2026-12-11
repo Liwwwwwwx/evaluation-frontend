@@ -57,6 +57,10 @@ function formatDate(value?: string | null) {
 }
 
 const serviceNames: Record<string, string> = { "mission-material": "Mission 主服务", advanced_research: "Mission 高级研究", literature: "文献检索", "literature-aircraft": "航空文献", alloy: "合金材料", synthesis: "合成制备", "new-material": "新材料", "new-material-rsi": "新材料 RSI", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI", "physics-moe": "Physics MoE" };
+function questionModeLabel(row: Pick<Question, "sourceType" | "openSetId">) {
+  if (row.sourceType === "scenario") return "多轮";
+  return "单轮";
+}
 export function QuestionBank({ initialSource = "all", initialSearch = "", initialDomain = "", initialTestSet = "", initialPage = 1 }: { initialSource?: Source; initialSearch?: string; initialDomain?: string; initialTestSet?: string; initialPage?: number }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -264,7 +268,7 @@ export function QuestionBank({ initialSource = "all", initialSearch = "", initia
             if (row.openSetId) {
               return <tr key={`open:${row.id}`}>
                 {canManage && <td className="col-check" />}
-                <td className="col-question"><Link className="row-question" href={detailHref(row)}>{row.question}</Link><div className="bank-row-meta">{row.testSet || "开放测试"}<i>·</i>{categoryLabel(row, serviceNames)}<i>·</i>{formatDate(row.createdAt)}</div></td>
+                <td className="col-question"><Link className="row-question" href={detailHref(row)}>{row.question}</Link><div className="bank-row-meta"><span className="bank-row-type">{questionModeLabel(row)}</span><i>·</i>{row.testSet || "开放测试"}<i>·</i>{categoryLabel(row, serviceNames)}<i>·</i>{formatDate(row.createdAt)}</div></td>
                 <td className="col-action" />
               </tr>;
             }
@@ -272,7 +276,7 @@ export function QuestionBank({ initialSource = "all", initialSearch = "", initia
             const title = isMoeQuestion(row) ? moeQuestionTitle(row.question, row.taskType) : row.question;
             return <tr key={key} className={checked ? "selected" : ""}>
               {canManage && <td className="col-check">{row.sourceType !== "scenario" && <Checkbox checked={checked} onChange={() => toggleRow(row)} aria-label={`选择题目：${title.slice(0, 24)}`} />}</td>}
-              <td className="col-question"><button type="button" className="row-question" title={title} onClick={() => openDetail(row)}>{title}</button><div className="bank-row-meta">{row.testSet || (row.serviceKey ? serviceNames[row.serviceKey] || row.serviceKey : "未归集")}<i>·</i>{categoryLabel(row, serviceNames)}<i>·</i>{formatDate(row.createdAt)}</div></td>
+              <td className="col-question"><button type="button" className="row-question" title={title} onClick={() => openDetail(row)}>{title}</button><div className="bank-row-meta"><span className="bank-row-type">{questionModeLabel(row)}</span><i>·</i>{row.testSet || (row.serviceKey ? serviceNames[row.serviceKey] || row.serviceKey : "未归集")}<i>·</i>{categoryLabel(row, serviceNames)}<i>·</i>{formatDate(row.createdAt)}</div></td>
               <td className="col-action">{row.sourceType === "scenario" ? null : <IconButton className="bank-row-more" label={`更多操作：${title.slice(0, 24)}`} aria-haspopup="menu" aria-expanded={rowMenu?.row === row} onClick={(event) => openRowMenu(event, row)}><Icon name="more" /></IconButton>}</td>
             </tr>;
           })}</tbody>

@@ -33,6 +33,7 @@ import { type UnifiedRunSnapshot } from "@/lib/unified-run-poll";
 import { watchLiveUnifiedRun } from "@/lib/unified-run-watch";
 import { isRunOutputActive, useFollowRunOutput } from "@/lib/use-follow-run-output";
 import { formatRunElapsed, formatRunTotalDuration, isTerminalRun, isUncertainRun, runStatusLabel, runTitle } from "@/lib/run-status";
+import { isScenarioRun, scenarioScoringProgress, scenarioTotalRounds, scenarioScoringForTurns, type ScenarioScoredTurn } from "@/lib/scenario-scoring";
 
 type Run = UnifiedRunSnapshot;
 const names: Record<string, string> = { "mission-material": "Mission 主服务", advanced_research: "Mission 高级研究", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI", alloy: "合金材料", literature: "文献检索", "literature-aircraft": "航空文献", synthesis: "合成制备", "new-material": "新材料", "new-material-rsi": "新材料 RSI", "physics-moe": "Physics MoE" };
@@ -96,6 +97,8 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const [questionOpen, setQuestionOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(56);
   const [followupActive, setFollowupActive] = useState(false);
+  const [scoreTurns, setScoreTurns] = useState<{ runId: string; turns: ScenarioScoredTurn[] | null } | null>(null);
+  const handleScoreTurns = useCallback((turns: ScenarioScoredTurn[] | null) => setScoreTurns({ runId, turns }), [runId]);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const lastFilesCount = useRef(0);
   const followupReported = useRef(false);
@@ -156,10 +159,13 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const conversation = native?.conversation && typeof native.conversation === "object" && !Array.isArray(native.conversation)
     ? native.conversation as Record<string, unknown> : null;
   const conversationScores = conversation?.scores;
-  const conversationScoring = conversation?.scoring && typeof conversation.scoring === "object" && !Array.isArray(conversation.scoring)
+  const storedConversationScoring = conversation?.scoring && typeof conversation.scoring === "object" && !Array.isArray(conversation.scoring)
     ? conversation.scoring as Record<string, unknown> : null;
+  const conversationScoring = isScenarioRun(run) ? scenarioScoringForTurns(storedConversationScoring, scoreTurns?.runId === runId ? scoreTurns.turns : null) : storedConversationScoring;
   const conversationRun = { ...(native || {}), scoring: conversationScoring, markdownSyntax: conversation?.markdownSyntax };
   const conversationError = typeof conversation?.error === "string" ? conversation.error : "";
+  const scenarioRun = isScenarioRun(run);
+  const scenarioProgress = scenarioScoringProgress(conversationScoring, scenarioTotalRounds(native));
   const productChat = evaluationMode(run.serviceKey) === "alpha";
   const showComposer = productChat && run.origin === "manual" && !run.batchId && !cleared &&
     (run.followupAuthorized !== false || run.canStopGeneration === true);
@@ -170,8 +176,9 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
   const ended = isTerminalRun(run.status);
   const reviewRecord = native?.review && typeof native.review === "object" && !Array.isArray(native.review) ? native.review as Record<string, unknown> : null;
   const reviewAvailable = !cleared && (ended || Boolean(reviewRecord));
-  const scoreTabsAvailable = Boolean(!cleared && ended && run.researchTurnsAvailable);
-  const activeScoreTab = scoreTabsAvailable && scoreTab === "conversation" ? "conversation" : "first";
+  const scoreTabsAvailable = Boolean(!cleared && ended && run.researchTurnsAvailable && !scenarioRun);
+  const activeScoreTab = scenarioRun || (scoreTabsAvailable && scoreTab === "conversation") ? "conversation" : "first";
+  const activeConversationScore = scenarioRun || activeScoreTab === "conversation";
   const canScoreConversation = run.canScoreConversation ?? run.canRescore;
   const stoppedFirstTurn = productChat && run.status === "cancelled" && run.canFollowUp;
   const workspaceTabs = [{ value: "score", label: "评分" },
@@ -183,7 +190,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
     <p className="run-score-note">{run.scoringUsage
       ? <>评分用量（两家评委合计{run.scoringUsage.calls ? `，共 ${run.scoringUsage.calls} 次调用` : ""}） {formatScoringTokens(run.scoringUsage)} token · 预估费用 {formatScoringCost(run.scoringUsage)}</>
       : "暂无评分用量记录"}</p>
-    {activeScoreTab === "conversation" && <p className="run-score-note">{conversationScoring?.inputVersion === "conversation-stages-v1" ? "按业务阶段验收，整体质量单独评分。" : conversationScores ? "此为旧版多轮评分；重新评分后按业务阶段验收。" : "按完整对话生成业务阶段验收标准。"}</p>}
+    {activeConversationScore && <p className="run-score-note">{scenarioRun ? "按场景各轮验收标准评分。" : conversationScoring?.inputVersion === "conversation-stages-v1" ? "按业务阶段验收，整体质量单独评分。" : conversationScores ? "此为旧版多轮评分；重新评分后按业务阶段验收。" : "按完整对话生成业务阶段验收标准。"}</p>}
   </>;
   const elapsed = liveActive ? formatRunElapsed(run.startedAt, now) : null;
   const answerStreaming = !uncertain && (run.status === "queued" || run.executionStatus === "running" || (!run.executionStatus && run.status === "running"));
@@ -209,7 +216,7 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
       {!productChat && run.canEnd && <EndRunButton runId={runId} onEnded={() => setRetry(value => value + 1)} />}
       {(!cleared || run.canRerun) && <MoreActions label="更多操作" variant="row">{closeMore => <>
           {!cleared && <div className="run-menu-group">
-            <button type="button" className="run-action-item" aria-haspopup="dialog" onClick={() => { closeMore(); setScoreDetailTab(activeScoreTab); setScoreDetailOpen(true); }}><RunActionIcon action="details" />评分详情</button>
+            <button type="button" className="run-action-item" aria-haspopup="dialog" onClick={() => { closeMore(); setScoreDetailTab(activeConversationScore ? "conversation" : "first"); setScoreDetailOpen(true); }}><RunActionIcon action="details" />评分详情</button>
             {run.comparisonAvailable && !productChat && <Link className="run-action-item" href={appendFrom(`/runs/${encodeURIComponent(runId)}/answer-comparison`, selfHref)} onClick={closeMore}><RunActionIcon action="compare" />对比模型回答</Link>}
           </div>}
           {run.canRerun && <div className="run-menu-group">
@@ -230,12 +237,12 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
       </button>
     </div></div>
     <div className="chat-scroll"><div className="chat-scroll-inner"><div className="run-layout run-layout-workspace" data-followups={showComposer || undefined} data-product-chat={productChat || undefined}>
-      <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={null} workspaceHost={workspaceHost} onFilesChange={handleFilesChange} onActivityChange={setFollowupActive} question={run.question} answer={run.answer} serviceName={serviceName} productActive={run.productActive === true}
+      <RunConversation key={runId} runId={runId} conversationRef={conversationRef} run={cleared ? null : run.run} filesHost={null} workspaceHost={workspaceHost} onFilesChange={handleFilesChange} onActivityChange={setFollowupActive} onTurnsChange={handleScoreTurns} question={run.question} answer={run.answer} serviceName={serviceName} productActive={run.productActive === true}
         canRetryFirst={run.canRetryFirst} retryingFirst={run.firstRetry?.status === "running"} onFirstRetry={accepted => {
           if (accepted) setRun(value => value?.runId === runId ? { ...value, firstRetry: { status: "running" } } : value);
           setRetry(value => value + 1);
         }}
-        available={run.researchTurnsAvailable} canSend={run.canFollowUp} canAttachFiles={run.canAttachFiles} productChat={productChat} showComposer={showComposer} waitingForFirstTurn={elapsedActive && !run.canFollowUp} firstGenerating={run.status === "running" && !uncertain} canStopGeneration={run.canStopGeneration}>
+        available={run.researchTurnsAvailable} canSend={run.canFollowUp} canAttachFiles={run.canAttachFiles} productChat={productChat} showComposer={showComposer} waitingForFirstTurn={elapsedActive && !run.canFollowUp} firstCompleted={["done", "scoring"].includes(run.status)} firstGenerating={run.status === "running" && !uncertain} canStopGeneration={run.canStopGeneration}>
         {firstRetryButton => <>{productChat ? <ProductChatQuestion question={run.question} files={readInputFilesFromRun(run.run)} /> : <div className={`run-question-wrap${run.question.length > 600 && !questionOpen ? " is-clamped" : ""}`}>
           <div className="run-question-head"><span>题目</span><RunCopyButton label="提问" getText={() => run.question} /></div>
           <p className="run-question">{run.question}</p>
@@ -281,53 +288,68 @@ export function UnifiedRunDetail({ runId, backHref = "/runs", backLabel = "返�
                 ariaLabel="评分范围" />
             </div>}
             {uncertain && <p className="run-score-note">这是已保存的运行快照，当前进程无法确认远端任务是否仍在执行，也无法结束它；已保存的内容仍可查看。</p>}
-            <div hidden={scoreTabsAvailable && activeScoreTab !== "first"}>
-              {run.persistenceError && <p role="alert" className="run-score-note">评分保存失败，当前仅显示内存结果，请稍后重试读取。</p>}
-              {run.scoreError && <p className="run-score-note">{run.scoreError}</p>}
-              {cleared ? <p className="run-score-note">本次评分已清除。</p> : uncertain && (["queued", "running"].includes(run.executionStatus || run.status) || !run.scores) ? <p className="run-score-note">当前没有可确认的评分结果。</p> : <UnifiedScores scores={run.scores} run={run.run} executionStatus={run.executionStatus} info={scoreInfo} />}
-            </div>
-            {scoreTabsAvailable && <div hidden={activeScoreTab !== "conversation"}>
+            {scenarioRun ? <div>
+              {!conversationScores && scenarioProgress && <p className="run-score-note">多轮评分 · {scenarioProgress.completedLabel} · {scenarioProgress.resultLabel}{scenarioProgress.partial && scenarioProgress.unassessedLabel ? `；${scenarioProgress.unassessedLabel}未测，整题未测完` : ""}</p>}
               {conversationError && <p className="run-score-note">{conversationError}</p>}
               {conversationScores
                 ? <UnifiedScores scores={conversationScores} run={conversationRun} executionStatus={run.executionStatus} info={scoreInfo} />
                 : <p className="run-score-note">还没有多轮评分。</p>}
-            </div>}
+            </div> : <>
+              <div hidden={scoreTabsAvailable && activeScoreTab !== "first"}>
+                {run.persistenceError && <p role="alert" className="run-score-note">评分保存失败，当前仅显示内存结果，请稍后重试读取。</p>}
+                {run.scoreError && <p className="run-score-note">{run.scoreError}</p>}
+                {cleared ? <p className="run-score-note">本次评分已清除。</p> : uncertain && (["queued", "running"].includes(run.executionStatus || run.status) || !run.scores) ? <p className="run-score-note">当前没有可确认的评分结果。</p> : <UnifiedScores scores={run.scores} run={run.run} executionStatus={run.executionStatus} info={scoreInfo} />}
+              </div>
+              {scoreTabsAvailable && <div hidden={activeScoreTab !== "conversation"}>
+                {conversationError && <p className="run-score-note">{conversationError}</p>}
+                {conversationScores
+                  ? <UnifiedScores scores={conversationScores} run={conversationRun} executionStatus={run.executionStatus} info={scoreInfo} />
+                  : <p className="run-score-note">还没有多轮评分。</p>}
+              </div>}
+            </>}
           </div>
         </div>
         <div ref={setWorkspaceHost} className="run-workspace-files" role="tabpanel" id={tabPanelId("run-workspace", "files")}
           aria-labelledby={tabButtonId("run-workspace", "files")} hidden={activePanelView !== "files"} />
-        {activePanelView === "score" && (reviewAvailable || (activeScoreTab === "first" ? run.canRescore : canScoreConversation)) && <div className="run-workspace-footer">
+        {activePanelView === "score" && (reviewAvailable || (activeConversationScore ? canScoreConversation : run.canRescore)) && <div className="run-workspace-footer">
           {reviewRecord && <p className="run-human-review-summary">人工复核 · {reviewDecisionLabels[String(reviewRecord.decision)] || "已记录"}</p>}
           <div className="run-workspace-action-slot run-workspace-review-actions">
             {reviewAvailable && <Button variant="secondary" aria-haspopup="dialog" onClick={() => setReviewOpen(true)}>人工复核</Button>}
-            {(activeScoreTab === "first" ? run.canRescore : canScoreConversation) && (activeScoreTab === "first"
+            {(activeConversationScore ? canScoreConversation : run.canRescore) && (!activeConversationScore
               ? <RescoreButton runId={runId} allowed={run.canRescore} label="重新评分" revision={scoringRevision}
                   className="run-workspace-primary" onRefresh={() => setRetry(value => value + 1)} />
               : <ConversationScoreButton runId={runId} allowed={Boolean(canScoreConversation)} busy={conversationPending}
-                  label={conversationScores ? "重新评分" : "多轮评分"} onRefresh={() => setRetry(value => value + 1)} />)}
+                  scenario={scenarioRun} label={conversationScores ? "重新评分" : "多轮评分"} onRefresh={() => setRetry(value => value + 1)} />)}
           </div>
         </div>}
       </aside>}
     </div>
     <Dialog open={scoreDetailOpen} onClose={() => setScoreDetailOpen(false)} title="评分详情" description="查看 AI 评委的分数、判断和依据"
       className="score-detail-dialog" footer={<Button variant="secondary" onClick={() => setScoreDetailOpen(false)}>关闭</Button>}>
-      <Tabs items={[{ value: "first", label: "单轮评分" }, { value: "conversation", label: "多轮评分" }]}
-        value={scoreDetailTab} onChange={(value) => setScoreDetailTab(value === "conversation" ? "conversation" : "first")}
-        ariaLabel="评分详情内容" idBase="score-detail" variant="underline" className="score-detail-tabs" />
-      <div role="tabpanel" id={tabPanelId("score-detail", "first")} aria-labelledby={tabButtonId("score-detail", "first")} hidden={scoreDetailTab !== "first"}>
-        <UnifiedScores scores={run.scores} run={run.run} executionStatus={run.executionStatus} expand />
-      </div>
-      <div role="tabpanel" id={tabPanelId("score-detail", "conversation")} aria-labelledby={tabButtonId("score-detail", "conversation")} hidden={scoreDetailTab !== "conversation"}>
+      {scenarioRun ? <div role="tabpanel" id={tabPanelId("score-detail", "conversation")} aria-label="多轮评分">
+        {!conversationScores && scenarioProgress && <p className="run-score-note">多轮评分 · {scenarioProgress.completedLabel} · {scenarioProgress.resultLabel}{scenarioProgress.partial && scenarioProgress.unassessedLabel ? `；${scenarioProgress.unassessedLabel}未测，整题未测完` : ""}</p>}
         {conversationScores
           ? <UnifiedScores scores={conversationScores} run={conversationRun} executionStatus={run.executionStatus} expand />
           : <p className="run-score-note">还没有多轮评分。</p>}
-      </div>
+      </div> : <>
+        <Tabs items={[{ value: "first", label: "单轮评分" }, { value: "conversation", label: "多轮评分" }]}
+          value={scoreDetailTab} onChange={(value) => setScoreDetailTab(value === "conversation" ? "conversation" : "first")}
+          ariaLabel="评分详情内容" idBase="score-detail" variant="underline" className="score-detail-tabs" />
+        <div role="tabpanel" id={tabPanelId("score-detail", "first")} aria-labelledby={tabButtonId("score-detail", "first")} hidden={scoreDetailTab !== "first"}>
+          <UnifiedScores scores={run.scores} run={run.run} executionStatus={run.executionStatus} expand />
+        </div>
+        <div role="tabpanel" id={tabPanelId("score-detail", "conversation")} aria-labelledby={tabButtonId("score-detail", "conversation")} hidden={scoreDetailTab !== "conversation"}>
+          {conversationScores
+            ? <UnifiedScores scores={conversationScores} run={conversationRun} executionStatus={run.executionStatus} expand />
+            : <p className="run-score-note">还没有多轮评分。</p>}
+        </div>
+      </>}
     </Dialog>
-    {reviewOpen && <HumanReviewDialog runId={runId} question={activeScoreTab === "conversation" && conversationScoring?.conversation ? ((conversationScoring.conversation as { rounds?: { round: number; question: string }[] }).rounds || []).map(item => `第 ${item.round} 轮：${item.question}`).join("\n\n") || run.question : run.question} review={native?.review} answer={run.answer}
-      scores={activeScoreTab === "conversation" ? conversationScores : run.scores}
-      run={activeScoreTab === "conversation" ? conversationRun : run.run}
-      scopeLabel={activeScoreTab === "conversation" ? "多轮评分" : "首轮评分"} canReview={Boolean(run.canRescore) && !cleared}
+    {reviewOpen && <HumanReviewDialog runId={runId} question={activeConversationScore && conversationScoring?.conversation ? ((conversationScoring.conversation as { rounds?: { round: number; question: string }[] }).rounds || []).map(item => `第 ${item.round} 轮：${item.question}`).join("\n\n") || run.question : run.question} review={native?.review} answer={run.answer}
+      scores={activeConversationScore ? conversationScores : run.scores}
+      run={activeConversationScore ? conversationRun : run.run}
+      scopeLabel={activeConversationScore ? "多轮评分" : "首轮评分"} canReview={Boolean(scenarioRun ? canScoreConversation : run.canRescore) && !cleared}
       specialty={Boolean(native?.moe)} onClose={() => setReviewOpen(false)} onReviewed={() => setRetry(value => value + 1)} />}
-    <RunExportDialog run={run} readError={error} open={exportOpen} onClose={() => setExportOpen(false)} />
+    <RunExportDialog run={scenarioRun ? { ...run, run: { ...native, conversation: { ...conversation, scoring: conversationScoring } } } : run} readError={error} open={exportOpen} onClose={() => setExportOpen(false)} />
   </div>;
 }

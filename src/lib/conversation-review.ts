@@ -20,6 +20,9 @@ export function conversationStages(scoringValue: unknown, scoresValue: unknown) 
 
 export function requirementSource(value: unknown) {
   const item = object(value); const change = object(item.supersededBy);
+  if (item.sourceType === "scenario" && Number.isInteger(item.planRound)) {
+    return `随题标准 · 计划第 ${item.planRound} 轮${Number.isInteger(item.sourceRound) ? `（对话第 ${item.sourceRound} 轮）` : ""}`;
+  }
   if (!Number.isInteger(item.sourceRound) || !text(item.sourceQuote)) return "";
   return `用户第 ${item.sourceRound} 轮：“${text(item.sourceQuote)}”${Number.isInteger(change.round) ? `；第 ${change.round} 轮变更：“${text(change.quote)}”` : ""}`;
 }

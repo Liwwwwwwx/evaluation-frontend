@@ -2,6 +2,7 @@ import { normalizeAnswerMarkdown } from "@/lib/answer-markdown";
 import { conversationMessages, conversationSegments, conversationTimeline, type ConversationSegment } from "@/lib/conversation-layout";
 import { record, records, text } from "@/lib/structured-results";
 import { type UnifiedRunSnapshot } from "@/lib/unified-run-poll";
+import { isScenarioRun, scenarioScoringProgress, scenarioTotalRounds } from "@/lib/scenario-scoring";
 import { imageCoverageLabel } from "@/lib/score-image-coverage";
 
 const scoreStates: Record<string, string> = { pending: "评分中", ready: "已完成", failed: "评分失败", unavailable: "未配置", absent: "无评分", partial: "部分完成", skipped: "不适用", unknown: "状态未知" };
@@ -158,7 +159,9 @@ export function buildRunRawAnswer(run: { answer?: string | null; run?: unknown; 
 
 export function buildRunMarkdown(run: UnifiedRunSnapshot, { readError = "" } = {}): string {
   const native = record(run.run);
-  const scores = record(run.scores);
+  const scenario = isScenarioRun(run);
+  const conversation = record(native?.conversation);
+  const scores = record(scenario ? conversation?.scores : run.scores);
   const address = serviceAddress(native?.serviceAddress);
   const addressNote = address && native?.serviceAddressSource === "configuration" ? "（当前配置）" : "";
   const lines = ["# 问题", "", run.question || "未记录题目。", "", "# 服务地址", "", `${address || "未记录。"}${addressNote}`, "", "# 正文内容", ""];
@@ -169,8 +172,11 @@ export function buildRunMarkdown(run: UnifiedRunSnapshot, { readError = "" } = {
 
   lines.push(buildRunAnswerMarkdown(run), "");
 
-  lines.push("# 评分", "");
-  if (run.scoreError) lines.push(`> 评分错误：${run.scoreError}`, "");
+  lines.push(scenario ? "# 多轮评分" : "# 评分", "");
+  const coverage = scenario ? scenarioScoringProgress(conversation?.scoring, scenarioTotalRounds(native)) : null;
+  if (coverage) lines.push(`${coverage.completedLabel} · ${coverage.resultLabel}${coverage.stale ? '；对话已更新，请重新评分' : ''}`, "");
+  const scoreError = scenario ? text(conversation?.error) : run.scoreError;
+  if (scoreError) lines.push(`> 评分错误：${scoreError}`, "");
   const entries = scores ? Object.entries(scores).filter(([key, value]) => Object.hasOwn(scoreNames, key) && record(value)) : [];
   if (!entries.length) lines.push(run.scoringStatus === "ready" ? "暂无评分。" : scoreStates[run.scoringStatus || ""] || "暂无评分。", "");
   else for (const [key, value] of entries) lines.push(...modelReport(scoreNames[key] || key, value));

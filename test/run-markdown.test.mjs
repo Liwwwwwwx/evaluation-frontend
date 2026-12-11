@@ -16,6 +16,21 @@ function source(path) {
   const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`; cache.set(path, url); return url;
 }
 const { buildRunMarkdown, runMarkdownFilename } = await import(source('../src/lib/run-markdown.ts'));
+
+test('场景报告只导出多轮结果，不把旧首轮分数当成新结果', () => {
+  const scene = { runId: 'scene', question: '场景首问', answer: '首轮回答', questionSourceType: 'scenario',
+    scores: { deepSeekScore: { status: 'ready', quality: { total: 99 } } },
+    run: { scenario: { totalRounds: 4 } } };
+  const before = buildRunMarkdown(scene);
+  assert.match(before, /# 多轮评分/);
+  assert.match(before, /已测 0\/4 轮/);
+  assert.doesNotMatch(before, /99/);
+  scene.run.conversation = { scores: { deepSeekScore: { status: 'ready', quality: { total: 70 } } }, scoring: { rubric: { scenario: { version: 'scenario-acceptance-v1', totalRounds: 4, assessedRounds: [1,2], completedRounds: [1,2], resultScope: 'partial' } } } };
+  const after = buildRunMarkdown(scene);
+  assert.match(after, /已测 2\/4 轮 · 阶段结果/);
+  assert.match(after, /70/);
+  assert.doesNotMatch(after, /99/);
+});
 const run = { runId: 'run-123', serviceKey: 'mission-material', question: '如何设计导热材料？', status: 'done', executionStatus: 'succeeded', scoringStatus: 'ready',
   answer: '[start]先分析需求。\n\n再给出方案。\n\n$$R=d/k$$[end]', answerTruncated: false, origin: 'manual', questionId: 'q1', datasetVersion: 'v1', error: null, scoreError: null,
   run: { verdict: 'partial', serviceAddress: 'ws://example.com:1234/start?token=secret', details: { progress: [{ text: '需求分析' }], result: { formula: 'AlN', api_key: 'do-not-export', token: 'hidden-token' }, displayEvents: [

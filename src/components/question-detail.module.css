@@ -105,8 +105,13 @@
 .conditionActions span { color: var(--color-fg-muted); font-size: 13px; }
 .deleteText { margin: 0 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.scenarioPage .panel { display: block; }
-.scenarioPage .panelBody { overflow: visible; }
+.scenarioPage { overflow: hidden; }
+.scenarioPage .panel { display: block; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: 24px; padding-inline-end: 16px; scrollbar-gutter: stable; }
+.scenarioPage .panelBody { overflow: visible; margin-bottom: 0; }
+.scenarioPage .panel > * + * { margin-top: 14px; }
+.scenarioPage .tableWrap { overflow-x: auto; }
+.scenarioPage :global(.scenario-run-preview pre) { max-height: none; overflow: visible; }
+.scenarioStandardRound { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--color-border); }
 .scenarioOverview { display: grid; gap: 14px; }
 .scenarioCoverage { margin: 0; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
 .scenarioCoverage strong { color: var(--color-fg); font-weight: 600; }

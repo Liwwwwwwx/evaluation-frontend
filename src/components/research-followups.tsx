@@ -1,10 +1,11 @@
 "use client";
 
+import { useAuth } from "@/components/auth-gate";
 import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { App } from "antd";
 import { AnswerWaiting } from "@/components/answer-waiting";
 import { describeError } from "@/lib/error-message";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ReviewForm } from "@/components/run-service-details";
 import { ResultArtifacts, TurnFilesList } from "@/components/result-artifacts";
 import { FollowupDraftContext } from "@/components/conversation-blocks";
@@ -16,12 +17,17 @@ import { useComposerFiles } from "./use-composer-files";
 import { ProductChatQuestion } from "@/components/product-chat-question";
 import { RunCopyButton } from "@/components/run-copy-button";
 import { RunInputFileChips, RunInputFilePicker } from "@/components/run-input-file-picker";
-import { Button, ConfirmDialog, InlineAlert, StatusDot } from "@/components/ui";
-import { ArrowUpIcon, RunActionIcon, StopIcon } from "@/components/ui/icons";
+import { Button, Checkbox, ConfirmDialog, InlineAlert, StatusDot } from "@/components/ui";
+import { ArrowUpIcon, CloseIcon, RunActionIcon, StopIcon } from "@/components/ui/icons";
 import { createRequestKey } from "@/lib/request-key";
 import { formatRunElapsed, formatRunTotalDuration } from "@/lib/run-status";
 import { attachmentSelection, readInputFiles, type RunInputFile } from "@/lib/run-input-files";
 import styles from "./research-followups.module.css";
+import type { ScenarioPlan, ScenarioRound } from "./scenario-plan";
+import { scenarioRoundQuestion, prepareScenarioRoundFiles } from "@/lib/scenario-run";
+import { scenarioRoundToPrepare } from "@/lib/scenario-progress";
+import { isScenarioFillKey, isScenarioSpaceInput } from "@/lib/scenario-composer";
+import type { ScenarioScoredTurn } from "@/lib/scenario-scoring";
 
 type Turn = {
   id: string;
@@ -96,13 +102,16 @@ type Props = {
   showComposer: boolean;
   waitingForFirstTurn: boolean;
   firstGenerating: boolean;
+  firstCompleted?: boolean;
   canStopGeneration?: boolean;
   productChat?: boolean;
   productActive?: boolean;
   onActivityChange?: (active: boolean) => void;
+  onTurnsChange?: (turns: ScenarioScoredTurn[] | null) => void;
 };
 
-export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, onActivityChange, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, canStopGeneration, productChat, productActive, canRetryFirst, retryingFirst, onFirstRetry }: Props) {
+export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, onActivityChange, onTurnsChange, runId, conversationRef, children, serviceName, question, answer, available, canSend, canAttachFiles, showComposer, waitingForFirstTurn, firstGenerating, firstCompleted, canStopGeneration, productChat, productActive, canRetryFirst, retryingFirst, onFirstRetry }: Props) {
+  const { user } = useAuth();
   const url = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}/turns`;
   const inputId = useId();
   const { message } = App.useApp();
@@ -112,6 +121,32 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
   const [stoppedBlockedTurnId, setStoppedBlockedTurnId] = useState<string | null>(null);
   const [activeStopped, setActiveStopped] = useState(false);
   const [draft, setDraft] = useState("");
+  const [inputFocused, setInputFocused] = useState(false);
+  const [touchInput, setTouchInput] = useState(false);
+  const composing = useRef(false);
+  const roundLoadLock = useRef(false);
+  const [loadingRound, setLoadingRound] = useState(false);
+  const [loadedRound, setLoadedRound] = useState<number | null>(null);
+  const [confirmedRound, setConfirmedRound] = useState<number | null>(null);
+  const roundLoadContext = useRef<{ key: string; ready: boolean } | null>(null);
+  const scenario = (run as { scenario?: { plan?: ScenarioPlan } } | null)?.scenario?.plan;
+  const loadScenarioRound = useCallback(async (round: ScenarioRound, index: number) => {
+    const context = roundLoadContext.current;
+    if (roundLoadLock.current || !context?.ready) return;
+    roundLoadLock.current = true;
+    setLoadingRound(true);
+    try {
+      const text = scenarioRoundQuestion(round);
+      if (text.length > 2000) throw new Error("本轮题面及内联输入超过追问上限，请先在题库调整输入。");
+      if (round.inputs.some(input => input.kind === "attachment") && !canAttachFiles) throw new Error("当前服务无法接收本轮附件");
+      const attached = await prepareScenarioRoundFiles(round, user.id || "");
+      // 附件准备期间切换会话、开始运行或编辑了输入时，不能覆盖新内容。
+      if (roundLoadContext.current?.key !== context.key || !roundLoadContext.current.ready) return;
+      setDraft(text); setFiles(attached); setLoadedRound(index);
+      setConfirmedRound(null);
+    } catch (error) { void message.error(describeError(error, "本轮输入准备失败")); }
+    finally { roundLoadLock.current = false; setLoadingRound(false); }
+  }, [canAttachFiles, message, user.id]);
   const [files, setFiles] = useState<RunInputFile[]>([]);
   const [loadError, setLoadError] = useState("");
   const [sending, setSending] = useState(false);
@@ -132,11 +167,26 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
   const generatingTurn = (firstGenerating || retryingFirst) ? "first" : turns?.find(turn => turn.status === "running")?.id;
   const followupBusy = Boolean(runningAny || sending || (acting.startsWith("retry:") && acting !== "retry:first-answer"));
   useEffect(() => { onActivityChange?.(followupBusy); }, [followupBusy, onActivityChange]);
+  useEffect(() => { onTurnsChange?.(turns); }, [turns, onTurnsChange]);
   const stopping = !!generatingTurn && (stopRequestedFor === generatingTurn || acting.startsWith("stop:"));
   const atBottom = useRef(true);
   const draftError = draft.trim().length > 2000 ? "追问最多 2000 个字符，请精简后发送。" : "";
-  const { uploading, onPaste } = useComposerFiles(files, setFiles, !!canAttachFiles, sending || productBusy || !canSend);
-  const canSubmit = !uploading && showComposer && !productBusy && available && canSend && turns !== null && !loadError && !sending && !acting &&
+  const { uploading, onPaste } = useComposerFiles(files, setFiles, !!canAttachFiles, loadingRound || sending || productBusy || !canSend);
+  const nextRoundIndex = scenario ? scenarioRoundToPrepare(scenario, turns, Boolean(firstCompleted)) : null;
+  const roundReady = nextRoundIndex !== null && showComposer && !!available && !!canSend && !loadError && !firstGenerating && !waitingForFirstTurn && !retryingFirst && !runningAny && !sending && !acting && !productBusy && !uploading && draft.length === 0 && files.length === 0 && loadedRound === null;
+  const roundKey = `${runId}:${user.id}:${nextRoundIndex}`;
+  useLayoutEffect(() => {
+    roundLoadContext.current = { key: roundKey, ready: roundReady };
+    return () => { roundLoadContext.current = null; };
+  }, [roundKey, roundReady]);
+  const showRoundShortcut = inputFocused && roundReady && !loadingRound;
+  function fillNextRound() {
+    if (showRoundShortcut && scenario && nextRoundIndex !== null && !composing.current) {
+      void loadScenarioRound(scenario.rounds[nextRoundIndex], nextRoundIndex);
+    }
+  }
+  const runtimeInputs = loadedRound !== null ? scenario?.rounds[loadedRound]?.inputs.filter(input => input.kind === "runtime") || [] : [];
+  const canSubmit = (!runtimeInputs.length || confirmedRound === loadedRound) && !loadingRound && !uploading && showComposer && !productBusy && available && canSend && turns !== null && !loadError && !sending && !acting &&
     !runningAny && !retryingFirst && (!files.length || canAttachFiles) && !draftError && Boolean(draft.trim());
 
   useEffect(() => {
@@ -155,7 +205,7 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
           request.current = null;
           setDraft(value => value.trim() === pending.question ? "" : value);
           setFiles(value => JSON.stringify({ question: pending.question, ...attachmentSelection(value) }) === pending.payload ? [] : value);
-
+          setLoadedRound(null);
         }
         if (rows.some(turn => turn.status === "running")) timer = setTimeout(load, 2000);
       } catch (reason) {
@@ -193,6 +243,7 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
   }, [conversationRef, lastTurnId]);
 
   function fillDraft(prompt: string) {
+    setLoadedRound(null);
     setDraft(prompt);
 
     inputRef.current?.focus();
@@ -225,6 +276,7 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
       setTurns(rows);
       setDraft("");
       setFiles([]);
+      setLoadedRound(null);
       request.current = null;
     } catch (reason) {
       if (!controller.signal.aborted) void message.error({ key: "send-followup", content: describeError(reason, "追问发送失败") });
@@ -439,20 +491,50 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
       </FollowupDraftContext.Provider>
     {showComposer && <div className={styles.footer}>
       {readFailure}
+      {runtimeInputs.length > 0 && <div className="scenario-conversation-guide">
+        <ul className="scenario-next-inputs">{runtimeInputs.map((input, index) => <li key={index}>{input.description}</li>)}</ul>
+        <Checkbox checked={confirmedRound === loadedRound} onChange={() => setConfirmedRound(confirmedRound === loadedRound ? null : loadedRound)}
+          label="设备、数据或服务已就绪" disabled={sending} />
+      </div>}
       <form onSubmit={event => { event.preventDefault(); void submit(); }}>
-        <RunInputFileChips files={files} disabled={sending || uploading} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
+        <RunInputFileChips files={files} disabled={loadingRound || sending || uploading || loadedRound !== null} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
         <label className="sr-only" htmlFor={inputId}>继续追问</label>
         <div className={styles.entry}>
-          {canAttachFiles && <RunInputFilePicker compact nativeUpload={productChat} files={files} onChange={setFiles} disabled={sending || uploading} />}
-          <textarea onPaste={onPaste} ref={inputRef} id={inputId} value={draft} maxLength={2000} rows={1} readOnly={sending || productBusy || (!waitingForFirstTurn && !canSend)} enterKeyHint="send"
-            aria-describedby={draftError ? `${inputId}-error` : undefined}
-            placeholder={productBusy ? "上一条产品任务仍在执行，请先停止…" : canSend ? "继续追问…" : waitingForFirstTurn ? "首轮完成后可发送追问…" : "当前对话无法继续追问"}
-            onChange={event => { setDraft(event.target.value); }}
+          <div className={styles.entryText} data-loaded={loadedRound !== null || undefined}>
+          <textarea onPaste={loadedRound === null ? onPaste : undefined} ref={inputRef} id={inputId} value={draft} maxLength={2000} rows={1} readOnly={loadingRound || loadedRound !== null || sending || productBusy || (!waitingForFirstTurn && !canSend)} enterKeyHint="send"
+            aria-describedby={draftError ? `${inputId}-error` : showRoundShortcut || loadingRound ? `${inputId}-round-hint` : undefined}
+            aria-keyshortcuts={showRoundShortcut ? touchInput ? "Space Tab" : "Tab" : undefined}
+            placeholder={showRoundShortcut ? "" : productBusy ? "上一条产品任务仍在执行，请先停止…" : canSend ? "继续追问…" : waitingForFirstTurn ? "首轮完成后可发送追问…" : "当前对话无法继续追问"}
+            onFocus={() => { setInputFocused(true); setTouchInput(window.matchMedia("(hover: none) and (pointer: coarse)").matches); }}
+            onBlur={() => setInputFocused(false)}
+            onCompositionStart={() => { composing.current = true; }}
+            onCompositionEnd={() => { composing.current = false; }}
+            onChange={event => {
+              if (showRoundShortcut && touchInput && !composing.current && isScenarioSpaceInput(event.nativeEvent as InputEvent, event.target.value)) {
+                fillNextRound();
+                return;
+              }
+              setDraft(event.target.value);
+            }}
             onKeyDown={event => {
+              if (showRoundShortcut && !composing.current && isScenarioFillKey(event.nativeEvent, touchInput)) {
+                event.preventDefault();
+                fillNextRound();
+                return;
+              }
               if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
               event.preventDefault();
               void submit();
             }} />
+          {showRoundShortcut && scenario && nextRoundIndex !== null && <div className={styles.roundGhost} aria-hidden="true">
+            <span>{scenarioRoundQuestion(scenario.rounds[nextRoundIndex])}</span>
+            <kbd>{touchInput ? "空格" : "Tab"}</kbd>
+          </div>}
+          {loadedRound !== null && <button type="button" className={styles.clearRound} aria-label="清空本轮问题" title="清空，改为自由追问" disabled={sending}
+            onClick={() => { setDraft(""); setFiles([]); setLoadedRound(null); inputRef.current?.focus(); }}><CloseIcon /></button>}
+          </div>
+          <div className={styles.entryTools} role="group" aria-label="提问操作">
+          {canAttachFiles && <RunInputFilePicker compact nativeUpload={productChat} files={files} onChange={setFiles} disabled={loadingRound || sending || uploading || loadedRound !== null} />}
           {generatingTurn || productBusy ? <Button type="button" variant="icon" className={styles.send}
             aria-label={productBusy ? "停止上一条任务" : "停止生成"} title={productBusy ? "停止上一条任务" : "停止生成"}
             aria-busy={productBusy ? acting === "stop:active" : stopping || undefined}
@@ -462,12 +544,16 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
               {productBusy ? (acting === "stop:active" ? <span className="eval-spinner" /> : <StopIcon />) : stopping ? <span className="eval-spinner" /> : <StopIcon />}
             </span>
           </Button> : <Button type="submit" variant="icon" className={styles.send} aria-label="发送追问" title="发送追问"
-            aria-busy={sending || undefined} disabled={!canSubmit}>
+            aria-busy={sending || uploading || loadingRound || undefined} disabled={!canSubmit}>
             <span className={styles.sendIcon} aria-hidden="true">
-              {sending || uploading ? <span className="eval-spinner" /> : <ArrowUpIcon />}
+              {sending || uploading || loadingRound ? <span className="eval-spinner" /> : <ArrowUpIcon />}
             </span>
           </Button>}
+          </div>
         </div>
+        {(showRoundShortcut || loadingRound) && <span id={`${inputId}-round-hint`} className="sr-only" role="status">
+          {loadingRound ? "正在准备下一轮问题和附件" : `按${touchInput ? "空格" : "Tab"}填入第 ${nextRoundIndex! + 1} 轮问题，确认后发送`}
+        </span>}
         {draftError && <p id={`${inputId}-error`} className={styles.sendError} role="alert">{draftError}</p>}
       </form>
     </div>}

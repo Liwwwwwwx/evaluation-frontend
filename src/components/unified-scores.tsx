@@ -9,6 +9,7 @@ import { StatusDot } from "@/components/ui/status";
 import { ConversationStageSummary } from "@/components/conversation-stage-summary";
 import { requirementSource } from "@/lib/conversation-review";
 import { imageCoverageLabel } from "@/lib/score-image-coverage";
+import { scenarioScoringCoverage, scenarioScoringProgress, scenarioTotalRounds } from "@/lib/scenario-scoring";
 
 type RecordValue = Record<string, unknown>;
 type Tone = "info" | "warning" | "danger" | "neutral";
@@ -687,6 +688,7 @@ function CriteriaView({ scoring, judges, requirements, criteria, storedRequireme
   scoring: RecordValue | null; judges: JudgeData[]; requirements: RecordValue[]; criteria: RecordValue[]; storedRequirements: boolean; onBack: () => void;
 }) {
   const rubric = object(scoring?.rubric); const rule = object(scoring?.ruleSnapshot); const config = object(rule?.config);
+  const scenario = scenarioScoringCoverage(scoring);
   const weights = object(config?.weights);
   const hasRule = !!rule && (!!text(rule.name) || !!config);
   const pending = judges.some(judge => judge.statusKey === "pending");
@@ -694,6 +696,11 @@ function CriteriaView({ scoring, judges, requirements, criteria, storedRequireme
   return <div className="score-criteria-view">
     <div className="score-view-head"><BackButton onClick={onBack}>返回评分</BackButton><h2>本次评判标准</h2></div>
     <p className="score-view-intro">两家模型独立评分，不取平均；百分制只表示回答质量，不代表科学真实性。</p>
+    {scenario && <section className="score-criteria-block"><h4>随题验收标准</h4>
+      <p>采用运行开始时保存的场景计划。本次 {scenario.completedLabel}，共 {scenario.total} 轮。</p>
+      {scenario.partial ? <p>{scenario.unassessedLabel ? `${scenario.unassessedLabel}未测，不纳入本次判定。` : "仍有轮次未完成，保留阶段结果。"}</p> : <p>全部计划轮次已完成，本次为整题结果。</p>}
+      {scenario.stale && <p>对话已更新，请重新评分。</p>}
+    </section>}
     {hasRule && <section className="score-criteria-block">
       <h4>本轮评分规则<em>{text(rule?.name)}{rule?.id === "builtin-v1" ? " · 内置规则" : typeof rule?.version === "number" ? ` · 版本 ${rule.version}` : ""}</em></h4>
       {criteria.length === 0 && weights && <p>原始权重：{[["可读性", weights.readability], ["专业性", weights.professionalism], ["图文辅助", weights.visualAids]].filter(([, value]) => typeof value === "number" && Number.isFinite(value)).map(([label, value]) => `${label} ${value}%`).join(" · ")}。图文不适用时，其余维度按比例分配。</p>}
@@ -738,7 +745,7 @@ function CriteriaView({ scoring, judges, requirements, criteria, storedRequireme
     {criteria.length === 0 && typeof rubric?.visualAidsApplicable === "boolean" && <section className="score-criteria-block">
       <p>图文辅助：{rubric.visualAidsApplicable ? "适用" : "不适用"}{text(rubric.visualAidsReason) && ` — ${text(rubric.visualAidsReason)}`}</p>
     </section>}
-    <p className="score-view-foot">题目要求由模型提取，评委判断未做独立科学核验。</p>
+    <p className="score-view-foot">{scenario ? "验收要求来自随题标准；额外追问按用户原文核对。" : "题目要求由模型提取，"}评委判断未做独立科学核验。</p>
   </div>;
 }
 
@@ -892,6 +899,8 @@ function ScoreReport({ judges, scoring, run, intro, info, rawScores }: {
   judges: JudgeData[]; scoring: RecordValue | null; run: RecordValue | null; intro?: string; info?: ReactNode; rawScores?: unknown;
 }) {
   const stageReview = object(scoring?.rubric)?.conversationVersion === "conversation-stages-v1";
+  const scenario = scenarioScoringProgress(scoring, scenarioTotalRounds(run));
+  const legacyScenario = !scenarioScoringCoverage(scoring) && (scenarioTotalRounds(run) !== null || !!object(object(run?.scenario)?.plan)) && judges.some(judge => judge.ready);
   const firstKey = judges[0]?.key || "deepSeekScore";
   const [view, setView] = useState<"score" | "criteria" | "fixed">("score");
   const [fixedJudgeKey, setFixedJudgeKey] = useState(firstKey);
@@ -932,13 +941,15 @@ function ScoreReport({ judges, scoring, run, intro, info, rawScores }: {
   return <div className="score-report" ref={rootRef}>
     <div className="score-view" hidden={view !== "score"}>
       {intro && <p className="score-report-intro">{intro}</p>}
+      {scenario && !legacyScenario && <p className="score-report-note">采用随题验收标准 · {scenario.completedLabel} · {scenario.resultLabel}{scenario.partial && scenario.unassessedLabel ? `；${scenario.unassessedLabel}未测，整题未测完` : ""}{scenario.stale ? "；对话已更新，请重新评分" : ""}</p>}
+      {legacyScenario && <p className="score-report-note">这份旧评分尚未采用随题验收标准，请重新评分。</p>}
       <section className="score-chapter">
         <div className="score-chapter-head"><span className="score-chapter-no">01</span><h3>结论</h3><em>两家独立评分，不取平均</em></div>
         <div className="score-verdict">
           <div className="score-total-pair">{judges.map(judge => judge.ready && judge.score !== null
             ? <span className="score-total" key={judge.key}><span>{judge.name}</span><strong>{judge.score}</strong><span>/ 100</span></span>
             : <span className="score-total is-empty" key={judge.key}><span>{judge.name}</span><span>{judge.statusText}</span></span>)}</div>
-          {taskLine && <p className="score-verdict-line">任务完成度 · {taskLine}</p>}
+          {taskLine && <p className="score-verdict-line">{scenario?.partial ? "本次范围完成度" : "任务完成度"} · {taskLine}</p>}
           {qualificationLine && <p className="score-verdict-line">内容判定 · {qualificationLine}{passScores.length === 1 ? ` · 合格线 ${passScores[0]} 分` : passScores.length > 1 ? ` · 合格线 ${passScores.join(" / ")} 分` : ""}</p>}
           {truncated && <p className="score-report-note">输入不完整 · 分数仅供参考</p>}
           {needsReview && <p className="score-review-flag"><StatusTag status="issue" label="存在评判分歧或证据疑点 · 需要复核" /></p>}
@@ -965,7 +976,7 @@ function ScoreReport({ judges, scoring, run, intro, info, rawScores }: {
         {requirements.list.length > 0 ? <>
           {stageReview ? <ConversationStageSummary scoring={scoring} scores={rawScores} />
             : <RequirementsTable requirements={requirements.list} judges={judges} />}
-          <p className="score-chapter-note">{requirements.stored ? "要求由模型提取，评委判断未做独立科学核验。" : "根据本轮已保存的评委结果展示，可能不完整。"}</p>
+          <p className="score-chapter-note">{scenario ? "按随题标准核对已执行轮次，未测轮次不计为失败。" : requirements.stored ? "要求由模型提取，评委判断未做独立科学核验。" : "根据本轮已保存的评委结果展示，可能不完整。"}</p>
         </> : criteria.length > 0 ? <CriteriaTable criteria={criteria} judges={judges} /> : <p className="score-report-note">本次记录未保存题目要求。</p>}
       </section>
       <section className="score-chapter">

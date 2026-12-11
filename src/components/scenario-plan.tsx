@@ -23,7 +23,7 @@ function inputSource(input: ScenarioInput) {
 
 const toneOf = (index: number) => String((index % 6) + 1);
 
-export function ScenarioPlanSections({ plan, disabled = false }: { plan: ScenarioPlan; disabled?: boolean }) {
+export function ScenarioPlanSections({ plan, disabled = false, showAcceptance = true }: { plan: ScenarioPlan; disabled?: boolean; showAcceptance?: boolean }) {
   const prefix = useId().replace(/:/g, '');
   const [active, setActive] = useState(0);
   function jump(index: number) {
@@ -54,8 +54,8 @@ export function ScenarioPlanSections({ plan, disabled = false }: { plan: Scenari
           {input.kind === "attachment" && input.filename && input.content && <button type="button" className="text-button" disabled={disabled} onClick={() => void downloadScenarioAttachment(input.filename!, input.content!)}>下载 {input.filename}</button>}
           {input.kind === "inline" && input.content && <pre className="scenario-inline-content">{input.content}</pre>}
         </li>)}</ul>
-        <p className="scenario-round-label">验收要点</p>
-        <ul className="scenario-round-list">{round.acceptance.map(item => <li key={item}>{item}</li>)}</ul>
+        {showAcceptance && <><p className="scenario-round-label">验收要点</p>
+        <ul className="scenario-round-list">{round.acceptance.map(item => <li key={item}>{item}</li>)}</ul></>}
         <p className="scenario-round-teams">覆盖：{round.teamKeys.map(key => scenarioTeamNames[key] || key).join("、")}</p>
       </div>
     </details>)}
