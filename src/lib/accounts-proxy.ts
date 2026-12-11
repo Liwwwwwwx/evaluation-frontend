@@ -1,3 +1,4 @@
+import { BodyReadError, readLimitedBody } from "@/lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
 import { backendOrigin } from "@/lib/evaluation-auth-proxy";
 
@@ -13,10 +14,12 @@ export async function proxyAccounts(request: NextRequest, path: string, maxBodyB
     headers.set("Origin", origin);
     if (request.method !== "DELETE") {
       if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return NextResponse.json({ error: { code: "INVALID_CONTENT_TYPE", message: "请求格式无效" } }, { status: 415 });
-      const size = Number(request.headers.get("content-length") || 0);
-      if (size > maxBodyBytes) return NextResponse.json({ error: { code: "REQUEST_TOO_LARGE", message: "请求内容过大" } }, { status: 413 });
-      body = await request.text();
-      if (Buffer.byteLength(body) > maxBodyBytes) return NextResponse.json({ error: { code: "REQUEST_TOO_LARGE", message: "请求内容过大" } }, { status: 413 });
+      try {
+        body = await readLimitedBody(request, maxBodyBytes);
+      } catch (error) {
+        if (error instanceof BodyReadError) return NextResponse.json({ error: { code: error.code, message: error.message } }, { status: error.status });
+        throw error;
+      }
       headers.set("Content-Type", "application/json");
     }
   }

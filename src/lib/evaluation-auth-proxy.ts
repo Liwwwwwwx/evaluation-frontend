@@ -1,3 +1,4 @@
+import { BodyReadError, readLimitedBody } from "@/lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
 
 const sessionCookie = "evaluation_session";
@@ -22,10 +23,13 @@ export async function proxyEvaluationAuth(request: NextRequest, action: "login" 
   let body: string | undefined;
   if (action === "login") {
     try {
-      const input = await request.json();
+      const input = JSON.parse(await readLimitedBody(request, 8 * 1024));
       if (typeof input.username !== "string" || !input.username.trim() || input.username.length > 100 || typeof input.password !== "string" || !input.password || input.password.length > 100 || (input.totpCode !== undefined && (typeof input.totpCode !== "string" || input.totpCode.length > 100))) throw new Error();
       body = JSON.stringify({ username: input.username, password: input.password, rememberMe: input.rememberMe === true, totpCode: input.totpCode });
-    } catch { return NextResponse.json({ ok: false, error: { code: "INVALID_INPUT", message: "请输入有效的用户名和密码" } }, { status: 400 }); }
+    } catch (error) {
+      if (error instanceof BodyReadError) return NextResponse.json({ ok: false, error: { code: error.code, message: error.message } }, { status: error.status });
+      return NextResponse.json({ ok: false, error: { code: "INVALID_INPUT", message: "请输入有效的用户名和密码" } }, { status: 400 });
+    }
   }
   try {
     const session = request.cookies.get(sessionCookie)?.value;

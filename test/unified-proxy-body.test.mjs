@@ -1,18 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
-import { createRequire } from 'node:module';
+import { loadProxy, NextRequest } from './helpers/load-proxy.mjs';
 
-const require = createRequire(import.meta.url);
-const { NextRequest } = require('next/server');
-const output = ts.transpileModule(fs.readFileSync(new URL('../src/lib/unified-evaluation-proxy.ts', import.meta.url), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const mod = { exports: {} };
-new Function('require', 'module', 'exports', output)(name => name === '@/lib/evaluation-auth-proxy'
-  ? { backendOrigin: () => 'http://127.0.0.1:7716' } : require(name), mod, mod.exports);
-const { proxyUnified } = mod.exports;
+const { proxyUnified } = loadProxy('lib/unified-evaluation-proxy');
+
 const path = '/api/evaluation/unified/runs';
 const request = (body, headers = {}, signal) => new NextRequest(`http://localhost:6714${path}`, {
   method: 'POST', headers: { authorization: 'Bearer fake-token', 'content-type': 'application/json', ...headers },

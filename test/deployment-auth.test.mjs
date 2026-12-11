@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const { NextRequest } = require('next/server');
-const output = ts.transpileModule(fs.readFileSync(new URL('../src/lib/evaluation-auth-proxy.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-const mod = { exports: {} };
-new Function('require', 'module', 'exports', output)(require, mod, mod.exports);
-const { backendOrigin, proxyEvaluationAuth } = mod.exports;
+import { loadProxy, NextRequest } from './helpers/load-proxy.mjs';
+
+const { backendOrigin, proxyEvaluationAuth } = loadProxy('lib/evaluation-auth-proxy');
+
 test('生产代理仅允许回环 HTTP，HTTP Cookie 需要显式配置且同源校验保留', async t => {
   const previous = { ...process.env }; const originalFetch = globalThis.fetch;
   t.after(() => { process.env = previous; globalThis.fetch = originalFetch; });
