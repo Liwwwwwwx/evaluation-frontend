@@ -24,4 +24,10 @@ test('题库代理转发测试集列表与筛选参数', async t => {
   assert.equal(requests[1].url.searchParams.get('testSet'), '材料研发测试案例集');
   assert.equal(requests[1].url.searchParams.get('source'), 'fixed');
   assert.equal(requests[1].url.searchParams.has('ignored'), false);
+  await GET(request('/api/question-bank/questions?catalog=all&categories=1&category=:advanced_research&search=abc&offset=20'), params('questions'));
+  assert.equal(requests[2].url.searchParams.get('catalog'), 'all');
+  assert.equal(requests[2].url.searchParams.get('categories'), '1');
+  assert.equal(requests[2].url.searchParams.get('category'), ':advanced_research');
+  assert.equal(requests[2].url.searchParams.get('search'), 'abc');
+  assert.equal(requests[2].url.searchParams.get('offset'), '20');
 });

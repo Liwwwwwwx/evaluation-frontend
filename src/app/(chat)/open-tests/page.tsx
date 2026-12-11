@@ -1,5 +1,5 @@
-import { OpenTestHome } from "@/components/open-tests";
+import { redirect } from "next/navigation";
 
 export default function OpenTestsPage() {
-  return <OpenTestHome />;
+  redirect("/batches?source=open&tab=batches");
 }

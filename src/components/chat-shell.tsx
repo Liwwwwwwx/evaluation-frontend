@@ -103,6 +103,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
   preview?: boolean;
 }) {
   const pathname = usePathname();
+  const inQuestionLibrary = ["/question-bank", "/moe", "/open-tests"].some(path => pathname === path || pathname.startsWith(path + "/"));
   const groups: { label: string; items: HistoryItem[] }[] = [];
   for (const item of items) {
     const label = groupLabel(item.startedAt);
@@ -173,10 +174,8 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
 
       <div className="chat-foot">
         <Link className={`chat-foot-link${pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") || pathname.startsWith("/daily-reports") ? " active" : ""}`} href={preview ? "/preview/batches" : "/batches"} aria-current={pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") || pathname.startsWith("/daily-reports") ? "page" : undefined} onClick={onNavigate}><Icon name="layers" />测评批次</Link>
-        {!preview && <Link className={`chat-foot-link${pathname === "/moe" || pathname.startsWith("/moe/") ? " active" : ""}`} href="/moe" aria-current={pathname === "/moe" || pathname.startsWith("/moe/") ? "page" : undefined} onClick={onNavigate}><Icon name="layers" />MOE 专项</Link>}
         <Link className={`chat-foot-link${pathname === "/runs" || pathname.startsWith("/runs/") ? " active" : ""}`} href="/runs" aria-current={pathname === "/runs" || pathname.startsWith("/runs/") ? "page" : undefined} onClick={onNavigate}><Icon name="clock" />运行记录</Link>
-        <Link className={`chat-foot-link${pathname.startsWith("/question-bank") ? " active" : ""}`} href="/question-bank" aria-current={pathname.startsWith("/question-bank") ? "page" : undefined} onClick={onNavigate}><Icon name="book" />题库</Link>
-        <Link className={`chat-foot-link${pathname.startsWith("/open-tests") ? " active" : ""}`} href="/open-tests" aria-current={pathname.startsWith("/open-tests") ? "page" : undefined} onClick={onNavigate}><Icon name="flask" />开放式测试</Link>
+        <Link className={`chat-foot-link${inQuestionLibrary ? " active" : ""}`} href="/question-bank" aria-current={inQuestionLibrary ? "page" : undefined} onClick={onNavigate}><Icon name="book" />题库</Link>
         {!preview && <div className="chat-account"><AccountMenu showName onNavigate={onNavigate} /></div>}
       </div>
     </>

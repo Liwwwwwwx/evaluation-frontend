@@ -105,6 +105,12 @@
 .conditionActions span { color: var(--color-fg-muted); font-size: 13px; }
 .deleteText { margin: 0 0 12px; padding: 12px; border-radius: var(--radius-sm); background: var(--color-bg-subtle); font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.scenarioPage .panel { display: block; }
+.scenarioPage .panelBody { overflow: visible; }
+.scenarioOverview { display: grid; gap: 14px; }
+.scenarioCoverage { margin: 0; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
+.scenarioCoverage strong { color: var(--color-fg); font-weight: 600; }
+
 @media (max-width: 900px) {
   .page { padding: 0 24px; }
   .header { padding-top: 24px; }

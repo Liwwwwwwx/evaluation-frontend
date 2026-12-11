@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Switch } from "antd";
-import { Button, Dialog, EmptyState, InlineAlert, Select, Textarea } from "@/components/ui";
+import { BackLink, Button, Dialog, EmptyState, InlineAlert, Select, Textarea } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { describeError } from "@/lib/error-message";
 import styles from "./open-tests.module.css";
@@ -95,13 +95,14 @@ export function OpenTestHome() {
   }, []);
   if (setId) return <OpenTestDetail setId={setId} />;
   return <section className={styles.page}>
+    <BackLink href="/question-bank">返回题库</BackLink>
     {error && <InlineAlert tone="danger">{error}</InlineAlert>}
     {loading && !error && <p className={styles.muted} role="status">正在读取测试集…</p>}
     {!loading && !error && <EmptyState title="还没有开放式测试集" description="执行导入脚本后可在这里看到题库。" />}
   </section>;
 }
 
-export function OpenTestDetail({ setId }: { setId: string }) {
+export function OpenTestDetail({ setId, questionId, backHref = "/question-bank" }: { setId: string; questionId?: string; backHref?: string }) {
   const router = useRouter();
   const { user } = useAuth();
   const legacyWrite = Boolean(user.permissions?.includes("team-services:write") && !user.evaluationAccess);
@@ -240,6 +241,10 @@ export function OpenTestDetail({ setId }: { setId: string }) {
     } catch (reason) { showMessage("error", describeError(reason, "更新参与状态失败")); } finally { setBusy(false); }
   }
 
+  useEffect(() => {
+    if (questionId && !loading) document.getElementById(`open-question-${questionId}`)?.focus({ preventScroll: false });
+  }, [questionId, loading]);
+
   if (loading && !set) return <section className={styles.page}><p className={styles.muted} role="status">正在读取测试集…</p></section>;
   if (!set) return <section className={styles.page}><InlineAlert tone="danger">{error || "测试集不存在"}</InlineAlert></section>;
 
@@ -248,7 +253,7 @@ export function OpenTestDetail({ setId }: { setId: string }) {
   return <section className={styles.page}>
     <header className={styles.head}>
       <div>
-        <h1>{set.name}</h1>
+        <div className="question-library-heading"><BackLink href={backHref}>{questionId ? "返回全部题目" : "返回题库"}</BackLink><h1>{set.name}</h1></div>
         <p>{set.description || "暂无说明"}</p>
         <span className={styles.headMeta}>{enabledCount} 题参与整批 · 共 {questions.length} 题 · Mission 高级研究</span>
       </div>
@@ -265,7 +270,7 @@ export function OpenTestDetail({ setId }: { setId: string }) {
         {questions.map(question => {
           const item = batch?.items.find(entry => entry.questionId === question.id);
           const enabled = question.enabled !== false;
-          return <article key={question.id} className={styles.questionCard} data-disabled={enabled ? undefined : true}>
+          return <article id={`open-question-${question.id}`} tabIndex={-1} key={question.id} className={styles.questionCard} data-disabled={enabled ? undefined : true}>
             <div className={styles.questionHead}>
               <span className={styles.ordinal}>{question.ordinal}</span>
               <strong className={styles.scenario}>{question.scenario || "未命名场景"}</strong>

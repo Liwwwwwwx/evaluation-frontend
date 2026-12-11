@@ -23,8 +23,9 @@ import { backLabel } from "@/lib/navigation";
 import { StandardRevisionReview } from "@/components/standard-revision-review";
 import type { ReviewBaseline, StandardContent } from "@/lib/standard-review";
 import styles from "./question-detail.module.css";
+import { ScenarioPlanSections, scenarioTeamNames, type ScenarioPlan } from "@/components/scenario-plan";
 
-type Question = { id: string; question: string; domainKey?: string | null; serviceKey?: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; applicableServices?: string[] | null };
+type Question = { id: string; question: string; domainKey?: string | null; serviceKey?: string | null; criteria?: unknown; sourceType: string; datasetVersion: string; createdAt?: string | null; testSet?: string | null; applicableServices?: string[] | null; scenarioPlan?: ScenarioPlan | null };
 type Run = { runId: string; serviceLabel?: string; serviceKey: string; origin: string; status: string; scores?: ScoreSummaryValue | null; startedAt?: string | null };
 type StandardItem = { id: string; reviewBaseline?: ReviewBaseline | null; state: "unsaved" | "draft" | "confirmed" | "superseded"; question?: string; content: StandardContent; model?: string | null; createdAt: string; confirmedAt?: string | null };
 
@@ -63,6 +64,15 @@ function formatDate(value?: string | null) {
   if (Number.isNaN(date.getTime())) return "—";
   return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
 }
+
+function questionKind(question: Question) {
+  if (question.sourceType === "scenario") return "多轮场景题";
+  if (question.sourceType === "open-test") return "开放题";
+  if (isMoeQuestion(question)) return "MOE 专项";
+  return question.sourceType === "random" ? "随机题" : "固定题";
+}
+
+
 
 function StandardItemHeading({ title, label, source }: { title: string; label?: string; source?: string | null }) {
   const heading = <span className={styles.itemTitle}>{label && <small>{label}</small>}<strong>{title}</strong></span>;
@@ -236,7 +246,8 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
   }
 
   async function prepareEvaluation() {
-    if (!question || !canEvaluateQuestion(user.evaluationAccess, question)) return;
+    if (!question || !["fixed", "random"].includes(question.sourceType) || !canEvaluateQuestion(user.evaluationAccess, question)) return;
+    if (isMoeQuestion(question)) { router.push("/moe"); return; }
     setActionError("");
     if (sessionStorage.getItem("evaluation-unified-pending")) { setActionError("上次提交结果尚未确认，请先返回测评页面处理。"); return; }
     try {
@@ -373,13 +384,18 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
     router.push(`/standards?returnTo=${encodeURIComponent(`${selfHref}&tab=standards`)}`);
   }
 
-  return <main className={styles.page} aria-labelledby="question-detail-title">
+  const scenarioPlan = question.sourceType === "scenario" && question.scenarioPlan ? question.scenarioPlan : null;
+  const singleRunnable = !scenarioPlan && ["fixed", "random"].includes(question.sourceType) && canEvaluateQuestion(user.evaluationAccess, question);
+
+  return <main className={`${styles.page}${scenarioPlan ? ` ${styles.scenarioPage}` : ""}`} aria-labelledby="question-detail-title">
     <header className={styles.header}>
       <div>
-        <div className={styles.titleRow}><h1 id="question-detail-title" title={moeQuestion ? question.question : "题目详情"}>{moeQuestion ? moeQuestionTitle(question.question, confirmedTopic) : "题目详情"}</h1>{!moeQuestion && <Badge tone="info">{question.sourceType === "random" ? "随机题" : "固定题"}</Badge>}</div>
-        {moeQuestion ? <p>{[domains[question.domainKey || ""], question.testSet].filter(Boolean).join(" · ")}</p> : <p>{domains[question.domainKey || ""] || "未分类"}{question.serviceKey && <> · 绑定服务 {serviceNames[question.serviceKey] || question.serviceKey}</>}{question.testSet && <> · {question.testSet}</>} · 数据集版本 {question.datasetVersion} · 题目 ID <span className={styles.mono}>{question.id}</span> · 创建 {formatDate(question.createdAt)}</p>}
+        <div className={styles.titleRow}><h1 id="question-detail-title" title={scenarioPlan ? scenarioPlan.title || question.question : moeQuestion ? question.question : "题目详情"}>{scenarioPlan ? scenarioPlan.title || question.question : moeQuestion ? moeQuestionTitle(question.question, confirmedTopic) : "题目详情"}</h1><Badge tone="info">{questionKind(question)}</Badge></div>
+        {moeQuestion ? <p>{[domains[question.domainKey || ""], question.testSet].filter(Boolean).join(" · ")}</p> : <p>{domains[question.domainKey || ""] || "未分类"}{question.serviceKey && <> · 绑定服务 {serviceNames[question.serviceKey] || question.serviceKey}</>}{question.testSet && <> · {question.testSet}</>}{scenarioPlan && <> · {scenarioPlan.rounds.length} 轮</>} · 数据集版本 {question.datasetVersion} · 题目 ID <span className={styles.mono}>{question.id}</span> · 创建 {formatDate(question.createdAt)}</p>}
       </div>
-      <div className={styles.actions}><BackLink href={backHref}>{backLabel(backHref, "返回题库")}</BackLink></div>
+      <div className={styles.actions}>
+        <BackLink href={backHref}>{backLabel(backHref, "返回题库")}</BackLink>
+      </div>
     </header>
 
       {actionError && <div className={styles.alerts}><InlineAlert tone="danger">{actionError}</InlineAlert></div>}
@@ -390,36 +406,40 @@ export function QuestionDetailPage({ questionId, datasetVersion, initialTab = "q
 
     {tab === "question" && <section className={styles.panel} id={tabPanelId("question-detail", "question")} role="tabpanel" aria-labelledby={tabButtonId("question-detail", "question")}>
       <div className={styles.questionToolbar}>
-        <span className={styles.eyebrow}>题目原文</span>
-        <MoreActions label="题目操作">{close => <>
+        <span className={styles.eyebrow}>{scenarioPlan ? "场景方案" : "题目原文"}</span>
+        {(!scenarioPlan || canManage) && <MoreActions label="题目操作">{close => <>
           <div className="run-menu-group">
-            {moeQuestion ? canRunMoe ? <MoeSingleRunButton inDetailMenu questionId={question.id} datasetVersion={question.datasetVersion}
+            {!scenarioPlan && (moeQuestion ? canRunMoe ? <MoeSingleRunButton inDetailMenu questionId={question.id} datasetVersion={question.datasetVersion}
               title={moeQuestionTitle(question.question, confirmedTopic)} from={selfHref} disabledReason={matchingStandard ? undefined : "请先确认这道题的评分细则"} />
               : <Link className="run-action-item" href="/moe" onClick={close}><RunActionIcon action="rerun" />前往 MOE 专项</Link>
-              : !question.criteria && canEvaluateQuestion(user.evaluationAccess, question) &&
-                <button type="button" className="run-action-item" onClick={() => { close(); void prepareEvaluation(); }}><RunActionIcon action="rerun" />单题测评</button>}
-            <button type="button" className="run-action-item" onClick={() => { close(); void copyQuestion(); }}><RunActionIcon action="copy" />复制</button>
-            {canManage && <button type="button" className="run-action-item" onClick={() => { close(); editQuestionText(); }}><RunActionIcon action="edit" />编辑</button>}
+              : singleRunnable &&
+                <button type="button" className="run-action-item" onClick={() => { close(); void prepareEvaluation(); }}><RunActionIcon action="rerun" />单题测评</button>)}
+            {!scenarioPlan && <button type="button" className="run-action-item" onClick={() => { close(); void copyQuestion(); }}><RunActionIcon action="copy" />复制</button>}
+            {canManage && !scenarioPlan && <button type="button" className="run-action-item" onClick={() => { close(); editQuestionText(); }}><RunActionIcon action="edit" />编辑</button>}
           </div>
           {canManage && <div className="run-menu-group">
             <button type="button" className="run-action-item run-action-danger" aria-haspopup="dialog" onClick={() => { close(); setDeleteError(""); setDeleteOpen(true); }}><RunActionIcon action="disable" />停用</button>
           </div>}
-        </>}</MoreActions>
+        </>}</MoreActions>}
       </div>
       <div className={styles.panelBody}>
-        {editing ? <div className={styles.editBox}>
+        {scenarioPlan ? <div className={styles.scenarioOverview}>
+          <div className={styles.panelHead}><div><h2>场景目标</h2><p>{scenarioPlan.goal}</p></div></div>
+          <p className={styles.scenarioCoverage}><strong>计划覆盖能力</strong> · {scenarioPlan.teamKeys.map(key => scenarioTeamNames[key] || key).join("、")}</p>
+          <ScenarioPlanSections plan={scenarioPlan} />
+        </div> : editing ? <div className={styles.editBox}>
           {missing.length > 0 && <details className={styles.editReference}><summary>对照细则中的 {missing.length} 项条件</summary>
             <ul>{missing.map((item, index) => <li key={index}>{item}</li>)}</ul></details>}
           <Textarea autoFocus className={styles.questionEditor} rows={14} label="题目内容" value={editText} onChange={(event) => setEditText(event.target.value)} maxLength={questionEditLimit(question)} disabled={editBusy} />
           <div className={styles.actions}><Button variant="secondary" size="sm" disabled={editBusy} onClick={() => setEditing(false)}>取消</Button><Button variant="primary" size="sm" loading={editBusy} onClick={() => void saveEdit()}>保存修改</Button></div>
         </div> : <p className={styles.questionText}>{question.question}</p>}
-        {question.criteria ? <InlineAlert tone="warning">该题带旧版专属评分规则，当前单题测评暂不支持，请选择无专属规则的题目。</InlineAlert> : null}
+        {!scenarioPlan && question.criteria ? <InlineAlert tone="warning">该题带旧版专属评分规则，当前单题测评暂不支持，请选择无专属规则的题目。</InlineAlert> : null}
       </div>
     </section>}
 
     {tab === "records" && <section className={styles.panel} id={tabPanelId("question-detail", "records")} role="tabpanel" aria-labelledby={tabButtonId("question-detail", "records")}>
       <div className={styles.panelHead}><div><h2>测评记录</h2><p>该题在当前版本下的最近运行</p></div><span>{runs?.total || 0} 条</span></div>
-      {runsError ? <EmptyState compact state="error" title="无法读取测评记录" description={runsError} action={<RetryReadButton variant="secondary" size="sm" onClick={() => setRunsRetry((value) => value + 1)}>重试</RetryReadButton>} /> : !runs ? <EmptyState compact state="loading" title="正在读取测评记录…" /> : runs.items.length === 0 ? <EmptyState compact state="empty" title="暂无测评记录" description="完成一次测评后，记录会显示在这里。" action={!question.criteria && canEvaluateQuestion(user.evaluationAccess, question) ? <Button variant="secondary" size="sm" onClick={() => void prepareEvaluation()}>{isMoeQuestion(question) ? "前往 MOE 专项" : "使用这道题测评"}</Button> : undefined} /> : <>
+      {runsError ? <EmptyState compact state="error" title="无法读取测评记录" description={runsError} action={<RetryReadButton variant="secondary" size="sm" onClick={() => setRunsRetry((value) => value + 1)}>重试</RetryReadButton>} /> : !runs ? <EmptyState compact state="loading" title="正在读取测评记录…" /> : runs.items.length === 0 ? <EmptyState compact state="empty" title="暂无测评记录" description="完成一次测评后，记录会显示在这里。" action={singleRunnable ? <Button variant="secondary" size="sm" onClick={() => void prepareEvaluation()}>{isMoeQuestion(question) ? "前往 MOE 专项" : "使用这道题测评"}</Button> : undefined} /> : <>
         <div key={runs.page} className={styles.tableWrap} role="region" aria-label="测评记录列表" tabIndex={0}
           onScroll={event => event.currentTarget.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover()}>
           <table className={styles.table}>

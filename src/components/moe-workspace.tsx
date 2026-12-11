@@ -2,11 +2,9 @@
 
 import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useActionMessage } from "@/components/ui/action-message";
-import { explainError, MoeRequestError, request, post, useData } from "@/lib/moe-client";
-import { usePendingApprovalCount } from "@/lib/moe-pending-count";
+import { explainError, MoeRequestError, post, useData } from "@/lib/moe-client";
 import { RescoreButton } from "@/components/rescore-button";
 import { formatJudgeScore } from "@/components/score-inline";
-import { MoePendingBadge } from "@/components/moe-pending-badge";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -50,9 +48,6 @@ type BatchDetail = Batch & {
   counts: Record<"total" | "new" | "retry" | "passed" | "below" | "failed" | "unscored" | "cancelled" | "pending", number>;
   items: Array<{ questionId: string; datasetVersion: string; question: string; taskType?: string | null; reason: "new" | "retry"; previousScore: number | null; judges?: { deepSeekScore?: JudgeSummary; qwenScore?: JudgeSummary } | null; outcome: Outcome }>;
 };
-type ProposalRecord = { eventId: string; questionId: string; datasetVersion: string; batchId: string | null; kind: string;
-  proposalId: string; status: string; submittedBy: string | null; createdAt: string; question: string | null };
-type ProposalList = { page: number; hasNext: boolean; items: ProposalRecord[] };
 type Draft = { question: string; domainKey?: string };
 type ExtractResult = { cases: ExtractedCase[]; model: string | null; document: { filename: string; characters: number } };
 
@@ -71,9 +66,6 @@ const labels: Record<string, string> = { passed: "已达标", below: "未达标"
   not_run: "待派发", queued: "排队中", running: "运行中", scoring: "评分中", cancelled: "已取消" };
 const reviewLabels: Record<string, string> = { accepted: "已复核·采信", passed: "已复核·达标", below: "已复核·未达标", retest: "人工复核·已标记需要重测", standard_issue: "人工复核·已标记标准有误" };
 const modeLabels: Record<string, string> = { model_inference: "模型直接推理", code_execution: "写代码执行", model_training: "训练模型", mixed: "推理与代码/训练混合", unclear: "无法判断" };
-const recordStatusLabels: Record<string, string> = { submitted: "待审批", approved: "已批准", rejected: "已拒绝",
-  dispatched: "已派发", queued: "排队中", training: "训练中", report_review: "待验收", fused: "候选通过",
-  published: "已发布", rolled_back: "已回滚" };
 function belowCauseText(outcome: Outcome) {
   if (outcome.cause === "score") return `低于合格线${typeof outcome.passScore === "number" ? `（${outcome.passScore} 分）` : ""}。`;
   if (outcome.cause === "critical") return "关键要求未全部满足。";
@@ -232,7 +224,7 @@ function QuestionCard({ item, data, ownPath, reload }: { item: Question; data: C
     </div>
   </li>
   <ConfirmDialog open={stopOpen} onClose={() => { if (!stopping) setStopOpen(false); }} onConfirm={() => void stopQuestion()}
-    title="停用这道题？" description="停用后题目不再出现在 MOE 题库，也不再参与评测；历史运行、评分、细则和训练记录会保留。"
+    title="停用这道题？" description="停用后题目不再出现在 MOE 题库，也不再参与评测；历史运行、评分和细则会保留。"
     hint="此操作无法通过本页面撤销" danger busy={stopping} confirmLabel={stopping ? "停用中…" : "停用"}>
     {stopError && <InlineAlert tone="danger">{stopError}</InlineAlert>}
   </ConfirmDialog>
@@ -389,14 +381,6 @@ function RoundOverview({ data, from, onUpload, onSettings, onLaunch }: {
   </section>;
 }
 
-function ApprovalQueueLink() {
-  const count = usePendingApprovalCount();
-  return <Link href="/moe/approvals" className={styles.approvalLink}>
-    提案审批<MoePendingBadge count={count} />
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>
-  </Link>;
-}
-
 export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { view: "questions" | "history"; page: number; historyPage: number; autoUpload?: boolean }) {
   const router = useRouter();
   const ownPath = workspaceHref(view, page, historyPage);
@@ -406,10 +390,6 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
   const showMessage = useActionMessage();
   const [actionError, setActionError] = useState("");
   const [launching, setLaunching] = useState(false);
-  const [records, setRecords] = useState<ProposalList | null>(null);
-  const [recordsOpen, setRecordsOpen] = useState(false);
-  const [recordsBusy, setRecordsBusy] = useState(false);
-  const [recordsError, setRecordsError] = useState("");
   const requestKey = useRef("");
   useEffect(() => {
     let notice = "";
@@ -426,25 +406,6 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
   }, [autoUpload, router, view, page, historyPage]);
   const { data, error } = useData<Catalog>(listQuery({ page, historyPage, history: view === "history" ? "all" : undefined }), refresh, pollCatalog);
   const reload = () => setRefresh(value => value + 1);
-  async function openRecords(page = 1) {
-    setRecordsOpen(true); setRecordsBusy(true); setRecordsError("");
-    try {
-      if (page === 1) {
-        try { await post("/evolution-proposals", {}); } catch { /* 刷新状态不可用时仍展示本地记录。 */ }
-      }
-      setRecords(await request<ProposalList>(`/evolution-proposals?page=${page}`));
-    } catch (reason) { setRecordsError(explainError(reason)); }
-    finally { setRecordsBusy(false); }
-  }
-  async function refreshRecords() {
-    if (recordsBusy) return;
-    setRecordsBusy(true); setRecordsError("");
-    try {
-      await post("/evolution-proposals", {});
-      setRecords(await request<ProposalList>(`/evolution-proposals?page=${records?.page || 1}`));
-    } catch (reason) { setRecordsError(explainError(reason)); }
-    finally { setRecordsBusy(false); }
-  }
   async function launch() {
     setLaunching(true);
     setActionError("");
@@ -474,7 +435,7 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
   };
   return <div className={styles.workspace}>
     <header className={styles.header}>
-      <div><div className={styles.headingLinks}><h1>MOE 专项</h1>{data?.canManage && <ApprovalQueueLink />}</div>
+      <div><div className={styles.headingLinks}><BackLink href="/question-bank">返回题库</BackLink><h1>MOE 专项</h1></div>
         {data?.storageReady && <p className={styles.byline}>Physics MoE 作答 · {data.model} 评分</p>}</div>
       {data?.storageReady && <Tabs items={views} value={view} onChange={tab => navigate(tab)} variant="segmented" idBase="moe" ariaLabel="MOE 专项视图" />}
     </header>
@@ -500,7 +461,6 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
           <p className={styles.schedule}>{config.nightly ? `夜间计划每天 ${config.time}（北京时间）${data.automaticAvailable ? "开始" : " · 本地自动调度已关闭"}` : "夜间测评未启用"}</p>
           <div className={styles.actions}>
             {data.canManage && !setupPrimary && <Button variant="ghost" size="sm" onClick={() => openDialog("settings")}>专项设置</Button>}
-            {data.canManage && <Button variant="ghost" size="sm" onClick={() => void openRecords(1)}>训练提交记录</Button>}
             <Button variant="ghost" size="sm" onClick={reload}>刷新题库</Button>
           </div>
         </div>
@@ -524,17 +484,6 @@ export function MoeWorkspace({ view, page, historyPage, autoUpload = false }: { 
         </div>}
       </>}
       </div>
-      {recordsOpen && <Dialog open onClose={() => setRecordsOpen(false)} title="训练提交记录"
-        description="保留本站以往提交的记录。打开提案可查看 MoE 当前阶段。"
-        footer={<><Button variant="secondary" disabled={recordsBusy} onClick={() => void refreshRecords()}>{recordsBusy ? "刷新中…" : "刷新状态"}</Button><Button variant="secondary" disabled={!records || records.page <= 1 || recordsBusy} onClick={() => void openRecords((records?.page || 1) - 1)}>上一页</Button><Button variant="secondary" disabled={!records?.hasNext || recordsBusy} onClick={() => void openRecords((records?.page || 1) + 1)}>下一页</Button><Button variant="secondary" onClick={() => setRecordsOpen(false)}>关闭</Button></>}>
-        {recordsError && <InlineAlert tone="danger">{recordsError}</InlineAlert>}
-        {recordsBusy && !records && <EmptyState state="loading" compact title="正在读取提交记录…" />}
-        {records?.items.length ? <ul className={styles.recordsList}>{records.items.map(record => <li className={styles.recordRow} key={record.eventId}>
-          <div className={styles.recordHead}><strong>{moeQuestionTitle(record.question || record.questionId)}</strong><span className={styles.muted}>{recordStatusLabels[record.status] || record.status}</span></div>
-          <p className={styles.muted}>{formatDateTime(record.createdAt)} · {record.kind === "new_physics" ? "新增专家" : record.kind === "model_quality" ? "微调" : record.kind} · <Link href={`/moe/approvals?proposal=${encodeURIComponent(record.proposalId)}`}>查看提案 {record.proposalId}</Link></p>
-          {record.status === "published" && <div><Button variant="secondary" size="sm" href={questionHref({ questionId: record.questionId, datasetVersion: record.datasetVersion }, "/moe")}>查看题目并重测</Button></div>}
-        </li>)}</ul> : !recordsBusy && <EmptyState state="empty" title="还没有训练提交记录"  />}
-      </Dialog>}
       {dialog === "import" && <ImportDialog data={data} onClose={() => setDialog(null)} onRecognized={() => { setDialog(null); router.push("/moe/import"); }} onSaved={(count, note) => { showMessage("success", note || `已上传 ${count} 道题，请在题目行打开「准备细则」。`); setDialog(null); navigate("questions", 1); reload(); }} />}
       {dialog === "settings" && <SettingsDialog data={data} onClose={() => setDialog(null)} onSaved={() => { showMessage("success", "专项设置已保存。"); setDialog(null); reload(); }} />}
       {dialog === "launch" && <ConfirmDialog open title="开始本轮测评？" description={`Physics MoE 将作答，${data.model} 按逐题细则评分。预计 ${data.queued} 道，以启动时的名单为准。`}
