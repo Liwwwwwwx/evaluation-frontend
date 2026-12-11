@@ -4,7 +4,7 @@ import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Checkbox, ConfirmDialog, EmptyState, IconButton, InlineAlert, Pagination, Select, useActionMessage } from "@/components/ui";
+import { Button, ConfirmDialog, EmptyState, IconButton, InlineAlert, Pagination, Select, useActionMessage } from "@/components/ui";
 import { questionDomains as domains } from "@/lib/question-domains";
 import { copyText } from "@/lib/clipboard";
 import { listQuery } from "@/lib/navigation";
@@ -71,7 +71,6 @@ export function QuestionBank({ initialSource = "all", initialSearch = "", initia
   const [input, setInput] = useState(initialSearch); const [search, setSearch] = useState(initialSearch.trim()); const [page, setPage] = useState(Math.max(0, initialPage - 1)); const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(true); const [error, setError] = useState("");
   const [write, setWrite] = useState(false); const [permissionReady, setPermissionReady] = useState(false); const [permissionError, setPermissionError] = useState("");
-  const [selected, setSelected] = useState<Record<string, Question>>({});
   const [confirmRows, setConfirmRows] = useState<Question[]>([]); const [deleting, setDeleting] = useState<{ done: number; total: number } | null>(null); const [deleteError, setDeleteError] = useState("");
   const showMessage = useActionMessage();
   const [aiOpen, setAiOpen] = useState(false);
@@ -105,11 +104,9 @@ export function QuestionBank({ initialSource = "all", initialSearch = "", initia
     finally { if (request === requestId.current) setLoading(false); }
   }, [source, areaFilter, testSet, search, page]);
   useEffect(() => { if (!permissionReady) return; const activeRequest = requestId; const timeout = setTimeout(() => void load(), 0); return () => { clearTimeout(timeout); activeRequest.current++; }; }, [load, permissionReady, tick]);
-  useEffect(() => { setSelected({}); }, [source, areaFilter, testSet, search, page]);
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const canManage = write;
-  const selectedRows = Object.values(selected);
   const listHref = `/question-bank${listQuery({ source: source === "all" ? undefined : source, q: search, domain: areaFilter, testSet, page: page > 0 ? page + 1 : undefined })}`;
   useEffect(() => {
     if (typeof window !== "undefined") window.history.replaceState(null, "", listHref);
@@ -132,7 +129,6 @@ export function QuestionBank({ initialSource = "all", initialSearch = "", initia
     setRowMenu(null);
     if (restoreFocus) trigger?.focus();
   }
-  function toggleRow(row: Question) { setSelected((current) => { const next = { ...current }; const key = rowKey(row); if (Object.hasOwn(next, key)) delete next[key]; else next[key] = row; return next; }); }
   function clearFilters() { setInput(""); setSearch(""); setAreaFilter(""); setTestSet(""); setPage(0); }
   const firstSearch = useRef(true);
   useEffect(() => {
@@ -185,8 +181,6 @@ export function QuestionBank({ initialSource = "all", initialSearch = "", initia
       catch (err) { failed.push({ row: target[index], message: getMessage(err) }); }
       setDeleting({ done: index + 1, total: target.length });
     }
-    const removedKeys = target.filter((row) => !failed.some((item) => rowKey(item.row) === rowKey(row))).map(rowKey);
-    setSelected((current) => { const next = { ...current }; removedKeys.forEach((key) => delete next[key]); return next; });
     setDeleting(null);
     if (!failed.length) {
       setConfirmRows([]);
@@ -252,30 +246,26 @@ export function QuestionBank({ initialSource = "all", initialSearch = "", initia
     <div className="bank-source-panel">
     {permissionError && <InlineAlert tone="danger">{permissionError}</InlineAlert>}
 
-    {selectedRows.length > 0 && <div className="selection-bar" role="status">
-      <span>已选 {selectedRows.length} 条</span>
-      <div><Button type="button" variant="ghost" size="sm" onClick={() => setSelected({})}>取消选择</Button><button type="button" className="text-danger-button" onClick={() => askDelete(selectedRows)}>删除</button></div>
-    </div>}
-
     {!permissionReady && <EmptyState state="loading" title="正在检查访问权限…" />}
     {permissionReady && loading && <EmptyState state="loading" title="正在加载题目…" />}
     {permissionReady && !loading && error && <EmptyState state="error" title={error} action={<RetryReadButton variant="secondary" onClick={() => void load()}>重试</RetryReadButton>} />}
     {permissionReady && !loading && !error && (rows.length > 0
       ? <div className="bank-table-wrap bank-list-wrap">
         <table className="bank-table bank-list-table" aria-label="题目列表">
-          <colgroup>{canManage && <col className="col-check" />}<col /><col className="col-action" /></colgroup>
-          <tbody>{rows.map((row) => {
+          <colgroup><col className="col-index" /><col /><col className="col-action" /></colgroup>
+          <tbody>{rows.map((row, index) => {
+            const number = page * pageSize + index + 1;
             if (row.openSetId) {
               return <tr key={`open:${row.id}`}>
-                {canManage && <td className="col-check" />}
+                <td className="col-index" aria-label={`序号 ${number}`}>{number}</td>
                 <td className="col-question"><Link className="row-question" href={detailHref(row)}>{row.question}</Link><div className="bank-row-meta"><span className="bank-row-type">{questionModeLabel(row)}</span><i>·</i>{row.testSet || "开放测试"}<i>·</i>{categoryLabel(row, serviceNames)}<i>·</i>{formatDate(row.createdAt)}</div></td>
                 <td className="col-action" />
               </tr>;
             }
-            const key = rowKey(row); const checked = Object.hasOwn(selected, key);
+            const key = rowKey(row);
             const title = isMoeQuestion(row) ? moeQuestionTitle(row.question, row.taskType) : row.question;
-            return <tr key={key} className={checked ? "selected" : ""}>
-              {canManage && <td className="col-check">{row.sourceType !== "scenario" && <Checkbox checked={checked} onChange={() => toggleRow(row)} aria-label={`选择题目：${title.slice(0, 24)}`} />}</td>}
+            return <tr key={key}>
+              <td className="col-index" aria-label={`序号 ${number}`}>{number}</td>
               <td className="col-question"><button type="button" className="row-question" title={title} onClick={() => openDetail(row)}>{title}</button><div className="bank-row-meta"><span className="bank-row-type">{questionModeLabel(row)}</span><i>·</i>{row.testSet || (row.serviceKey ? serviceNames[row.serviceKey] || row.serviceKey : "未归集")}<i>·</i>{categoryLabel(row, serviceNames)}<i>·</i>{formatDate(row.createdAt)}</div></td>
               <td className="col-action">{row.sourceType === "scenario" ? null : <IconButton className="bank-row-more" label={`更多操作：${title.slice(0, 24)}`} aria-haspopup="menu" aria-expanded={rowMenu?.row === row} onClick={(event) => openRowMenu(event, row)}><Icon name="more" /></IconButton>}</td>
             </tr>;

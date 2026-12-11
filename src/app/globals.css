@@ -2090,7 +2090,7 @@ dialog.score-detail-dialog { width: min(1120px, calc(100% - 32px)); }
 .bank-list-table { width: 100%; min-width: 0; }
 .bank-list-table thead { display: none; }
 .bank-list-table td { height: auto; min-height: 78px; padding: 14px 8px; border-bottom: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent); vertical-align: middle; }
-.bank-list-table .col-check { width: 40px; }
+.bank-list-table .col-index { width: 44px; color: var(--color-fg-muted); font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
 .bank-list-table .col-action { width: 48px; text-align: right; }
 .bank-list-table td:last-child { position: static; background: transparent; box-shadow: none; }
 .bank-list-table tbody tr:hover td:last-child { background: transparent; }
@@ -2107,7 +2107,7 @@ dialog.score-detail-dialog { width: min(1120px, calc(100% - 32px)); }
   .bank-chips-spacer { display: none; }
   .bank-chips .select { flex: none; }
   .bank-list-table td { padding: 12px 4px; }
-  .bank-list-table .col-check { width: 30px; }
+  .bank-list-table .col-index { width: 36px; }
   .bank-row-meta { white-space: normal; }
   .bank-head-meta { gap: 10px; }
 }
