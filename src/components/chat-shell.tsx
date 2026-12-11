@@ -30,7 +30,7 @@ type HistoryItem = {
   quality?: { status?: string | null } | null;
 };
 
-type IconName = "plus" | "grid" | "book" | "clock" | "layers" | "flask" | "menu" | "close";
+type IconName = "plus" | "grid" | "book" | "clock" | "layers" | "menu" | "close";
 
 function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, ReactNode> = {
@@ -39,7 +39,6 @@ function Icon({ name }: { name: IconName }) {
     book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z" /><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20" /></>,
     clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3 2" /></>,
     layers: <><path d="m12 3 8 4.5-8 4.5-8-4.5z" /><path d="m4 12 8 4.5 8-4.5" /><path d="m4 16.5 8 4.5 8-4.5" /></>,
-    flask: <><path d="M9 3h6" /><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3" /></>,
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
     close: <path d="m6 6 12 12M18 6 6 18" />,
   };
@@ -62,7 +61,6 @@ function sectionTitle(pathname: string) {
   if (pathname.startsWith("/daily-reports")) return "测评日报";
   if (pathname.startsWith("/batches") || pathname.startsWith("/preview/batches")) return "测评批次";
   if (pathname.startsWith("/question-bank")) return "题库";
-  if (pathname.startsWith("/open-tests")) return "开放式测试";
   if (pathname === "/scoring-usage") return "评分用量";
   if (pathname === "/service-profile") return "服务画像";
   if (pathname === "/accounts") return "用户管理";
@@ -103,7 +101,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
   preview?: boolean;
 }) {
   const pathname = usePathname();
-  const inQuestionLibrary = ["/question-bank", "/moe", "/open-tests"].some(path => pathname === path || pathname.startsWith(path + "/"));
+  const inQuestionLibrary = ["/question-bank", "/moe"].some(path => pathname === path || pathname.startsWith(path + "/"));
   const groups: { label: string; items: HistoryItem[] }[] = [];
   for (const item of items) {
     const label = groupLabel(item.startedAt);
