@@ -179,7 +179,9 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
     roundLoadContext.current = { key: roundKey, ready: roundReady };
     return () => { roundLoadContext.current = null; };
   }, [roundKey, roundReady]);
-  const showRoundShortcut = inputFocused && roundReady && !loadingRound;
+  const showRoundPreview = roundReady && !loadingRound;
+  const showRoundShortcut = inputFocused && showRoundPreview;
+  const composerRound = loadedRound ?? (showRoundPreview || loadingRound ? nextRoundIndex : null);
   function fillNextRound() {
     if (showRoundShortcut && scenario && nextRoundIndex !== null && !composing.current) {
       void loadScenarioRound(scenario.rounds[nextRoundIndex], nextRoundIndex);
@@ -500,11 +502,14 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
         <RunInputFileChips files={files} disabled={loadingRound || sending || uploading || loadedRound !== null} onRemove={id => setFiles(value => value.filter(file => file.id !== id))} />
         <label className="sr-only" htmlFor={inputId}>继续追问</label>
         <div className={styles.entry}>
+          {scenario && composerRound !== null && <div id={`${inputId}-round-label`} className={styles.roundLabel}>
+            第 {composerRound + 1} / {scenario.rounds.length} 轮
+          </div>}
           <div className={styles.entryText} data-loaded={loadedRound !== null || undefined}>
           <textarea onPaste={loadedRound === null ? onPaste : undefined} ref={inputRef} id={inputId} value={draft} maxLength={2000} rows={1} readOnly={loadingRound || loadedRound !== null || sending || productBusy || (!waitingForFirstTurn && !canSend)} enterKeyHint="send"
-            aria-describedby={draftError ? `${inputId}-error` : showRoundShortcut || loadingRound ? `${inputId}-round-hint` : undefined}
+            aria-describedby={[composerRound !== null ? `${inputId}-round-label` : "", draftError ? `${inputId}-error` : showRoundPreview || loadingRound ? `${inputId}-round-hint` : ""].filter(Boolean).join(" ") || undefined}
             aria-keyshortcuts={showRoundShortcut ? touchInput ? "Space Tab" : "Tab" : undefined}
-            placeholder={showRoundShortcut ? "" : productBusy ? "上一条产品任务仍在执行，请先停止…" : canSend ? "继续追问…" : waitingForFirstTurn ? "首轮完成后可发送追问…" : "当前对话无法继续追问"}
+            placeholder={showRoundPreview ? "" : productBusy ? "上一条产品任务仍在执行，请先停止…" : canSend ? "继续追问…" : waitingForFirstTurn ? "首轮完成后可发送追问…" : "当前对话无法继续追问"}
             onFocus={() => { setInputFocused(true); setTouchInput(window.matchMedia("(hover: none) and (pointer: coarse)").matches); }}
             onBlur={() => setInputFocused(false)}
             onCompositionStart={() => { composing.current = true; }}
@@ -526,9 +531,9 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
               event.preventDefault();
               void submit();
             }} />
-          {showRoundShortcut && scenario && nextRoundIndex !== null && <div className={styles.roundGhost} aria-hidden="true">
+          {showRoundPreview && scenario && nextRoundIndex !== null && <div className={styles.roundGhost} aria-hidden="true">
             <span>{scenarioRoundQuestion(scenario.rounds[nextRoundIndex])}</span>
-            <kbd>{touchInput ? "空格" : "Tab"}</kbd>
+            {showRoundShortcut && <kbd>{touchInput ? "空格" : "Tab"}</kbd>}
           </div>}
           {loadedRound !== null && <button type="button" className={styles.clearRound} aria-label="清空本轮问题" title="清空，改为自由追问" disabled={sending}
             onClick={() => { setDraft(""); setFiles([]); setLoadedRound(null); inputRef.current?.focus(); }}><CloseIcon /></button>}
@@ -551,7 +556,7 @@ export function RunConversation({ run, filesHost, workspaceHost, onFilesChange, 
           </Button>}
           </div>
         </div>
-        {(showRoundShortcut || loadingRound) && <span id={`${inputId}-round-hint`} className="sr-only" role="status">
+        {(showRoundPreview || loadingRound) && <span id={`${inputId}-round-hint`} className="sr-only" role="status">
           {loadingRound ? "正在准备下一轮问题和附件" : `按${touchInput ? "空格" : "Tab"}填入第 ${nextRoundIndex! + 1} 轮问题，确认后发送`}
         </span>}
         {draftError && <p id={`${inputId}-error`} className={styles.sendError} role="alert">{draftError}</p>}

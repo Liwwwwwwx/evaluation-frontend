@@ -70,6 +70,15 @@
 
 .entryText { display: grid; position: relative; min-width: 0; }
 
+.roundLabel {
+  padding: 0 4px 4px;
+  color: var(--color-fg-muted);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 .roundGhost {
   grid-area: 1 / 1;
   display: flex;
