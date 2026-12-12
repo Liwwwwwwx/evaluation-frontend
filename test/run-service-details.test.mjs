@@ -1,46 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-const sourceCache = new Map();
-// 样式导入替换为空对象桩：渲染断言只关心结构，不关心 CSS 模块。
-const cssStub = `data:text/javascript;base64,${Buffer.from('export default {}').toString('base64')}`;
-// next/link 无法从 data: 模块按包导出解析；被测组件不渲染链接按钮，用空组件桩替代。
-const linkStub = `data:text/javascript;base64,${Buffer.from('export default () => null').toString('base64')}`;
-function resolveModule(base, specifier) {
-  for (const suffix of ['.tsx', '.ts', '/index.ts']) {
-    const candidate = new URL(specifier + suffix, base);
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-function loadSource(relative) {
-  const file = new URL(relative, import.meta.url);
-  if (sourceCache.has(file.href)) return sourceCache.get(file.href);
-  const source = fs.readFileSync(file, 'utf8');
-  const compiled = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
-    if (specifier.endsWith('.css')) return `from "${cssStub}"`;
-    if (specifier === 'next/link') return `from "${linkStub}"`;
-    if (specifier.startsWith('@/')) {
-      const resolved = resolveModule(new URL('../src/', import.meta.url), specifier.slice(2));
-      if (!resolved) throw new Error(`无法解析 ${specifier}`);
-      return `from "${loadSource(resolved.href)}"`;
-    }
-    if (specifier.startsWith('.')) {
-      const resolved = resolveModule(file, specifier);
-      if (!resolved) throw new Error(`无法从 ${file.href} 解析 ${specifier}`);
-      return `from "${loadSource(resolved.href)}"`;
-    }
-    return `from "${import.meta.resolve(specifier)}"`;
-  });
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-  sourceCache.set(file.href, url); return url;
-}
-const { RunServiceDetails } = await import(loadSource('../src/components/run-service-details.tsx'));
+const { RunServiceDetails } = await importSource('../src/components/run-service-details.tsx');
 const render = (details, props = {}) => renderToStaticMarkup(React.createElement(RunServiceDetails, { run: { details }, runId: 'test', ...props }));
 
 test('服务执行错误和求解交付问题按实际情况展示', () => {
@@ -73,7 +37,7 @@ test('确认表单不把服务建议预填为用户答复，只在可答复时�
 });
 
 test('产物链接拒绝脚本、凭据和HTML注入，结构化内容按文本展示', async () => {
-  const { ResultArtifacts, TurnFilesList } = await import(loadSource('../src/components/result-artifacts.tsx'));
+  const { ResultArtifacts, TurnFilesList } = await importSource('../src/components/result-artifacts.tsx');
   const details = { artifacts: [{ name: '<script>危险</script>', url: 'https://example.com/model.glb' }, { url: 'javascript:alert(1)' }, { url: 'https://user:password@example.com/a' }], result: { message: '<img src=x onerror=alert(1)>' } };
   const renderFiles = (run, turns = []) => renderToStaticMarkup(React.createElement(ResultArtifacts, { run, turns, runId: 'test', headerHost: null },
     [1, 2, 3].map(round => React.createElement(TurnFilesList, { key: round, round }))));
@@ -99,8 +63,8 @@ test('未提供快照和采集截断分别提示，合成候选来自阶段帧',
 });
 
 test('各模块正文的同一对象使用稳定的文件入口，保留外链和其他版本', async () => {
-  const { ResultArtifacts, TurnFilesList } = await import(loadSource('../src/components/result-artifacts.tsx'));
-  const { AnswerMarkdown } = await import(loadSource('../src/components/answer-markdown.tsx'));
+  const { ResultArtifacts, TurnFilesList } = await importSource('../src/components/result-artifacts.tsx');
+  const { AnswerMarkdown } = await importSource('../src/components/answer-markdown.tsx');
   for (const path of ['jupyterfile-shell/moe/same-task', 'jupyterfile-science-evaluation/agent_outputs/task-1', 'materials-literature-results/agent_outputs/task-hash/file-hash']) {
     const object = `https://www.science42.tech/minio/${path}/plot.png`;
     const original = object + '?Expires=1&Signature=fixture&versionId=1';
@@ -119,8 +83,8 @@ test('各模块正文的同一对象使用稳定的文件入口，保留外链�
 });
 
 test('HTML 文件链接直接嵌入预览而不是裸下载', async () => {
-  const { ResultArtifacts } = await import(loadSource('../src/components/result-artifacts.tsx'));
-  const { AnswerMarkdown } = await import(loadSource('../src/components/answer-markdown.tsx'));
+  const { ResultArtifacts } = await importSource('../src/components/result-artifacts.tsx');
+  const { AnswerMarkdown } = await importSource('../src/components/answer-markdown.tsx');
   const url = 'https://www.science42.tech/minio/jupyterfile-science-evaluation/agent_outputs/task-1/report.html';
   const run = { taskId: 'task-1', details: { artifacts: [{ name: 'report.html', url }] } };
   const html = renderToStaticMarkup(React.createElement(ResultArtifacts, { run, runId: 'run-1', turns: [], headerHost: null }, React.createElement(AnswerMarkdown, { content: `[report.html](${url})` })));
@@ -130,7 +94,7 @@ test('HTML 文件链接直接嵌入预览而不是裸下载', async () => {
 });
 
 test('分享页沿用对话和评分布局，只呈现同一分享授权的文件和图片', async () => {
-  const { SharedRunContent } = await import(loadSource('../src/components/shared-run.tsx'));
+  const { SharedRunContent } = await importSource('../src/components/shared-run.tsx');
   const shareId = '11111111-1111-4111-8111-111111111111';
   const turnId = '22222222-2222-4222-8222-222222222222';
   const root = `/api/evaluation/unified/shared-runs/${shareId}`;
@@ -152,14 +116,6 @@ test('分享页沿用对话和评分布局，只呈现同一分享授权的文�
   assert.ok(html.includes(`href="${root}/turns/${turnId}/artifacts/0" download="结果.txt"`));
   assert.doesNotMatch(html,/href="[^"]*example\.test|src="[^"]*example\.test|重新测评|重新评分|新建测评/);
   assert.ok(!html.includes(`href="${root.replace(shareId,turnId)}/artifacts/1"`));
-});
-
-const { RunServiceInfo } = await import(loadSource('../src/components/run-service-info.tsx'));
-test('运行信息展示服务与地址，并区分当前配置和未记录，地址不泄露认证参数', () => {
-  const info = run => renderToStaticMarkup(React.createElement(RunServiceInfo, { serviceName: '新材料', run }));
-  const html = info({ serviceAddress: 'ws://user:password@example.com:1115/start?token=secret#key', serviceAddressSource: 'configuration' });
-  assert.match(html, /新材料/); assert.match(html, /服务地址（当前配置）/); assert.match(html, /ws:\/\/example.com:1115\/start/);
-  assert.doesNotMatch(html, /password|secret|token=|#key/); assert.match(info(null), /未记录/);
 });
 
 test('自动继续明确标注系统答复，不显示人工表单或将发送失败算作已答复', () => {
@@ -197,8 +153,8 @@ test('协议追问即使自动答复也保留问题供查看', () => {
   for (const value of ['请补充温度','温度是多少','假设为室温']) assert.ok(html.includes(value), value);
 });
 
-const { resultCandidates, compositionSummary, scalar } = await import(loadSource('../src/lib/structured-results.ts'));
-const { StructuredValue } = await import(loadSource('../src/components/structured-value.tsx'));
+const { resultCandidates, compositionSummary, scalar } = await importSource('../src/lib/structured-results.ts');
+const { StructuredValue } = await importSource('../src/components/structured-value.tsx');
 
 test('合金预测值保留零、负数、单位和来源，组成基准不转换', () => {
   const [row] = resultCandidates({ all_candidates: [{ candidate_id: 'ALU1', composition_wt_percent: { Al: 95, Cu: 5, Mg: 0 }, predicted_properties: { uts_MPa: { mean: 0, unit: 'MPa', source: 'model-v1' }, expansion: { value: -2, unit: 'ppm/K' } } }] }, []);

@@ -279,7 +279,7 @@ export function UnifiedRunList({ initialQuery = "", initialService = "", initial
         moeTarget={canRunMoe && run.serviceKey === "physics-moe" && run.questionId && run.datasetVersion ? { questionId: run.questionId, datasetVersion: run.datasetVersion } : undefined}
         onRescored={() => { setRetry(value => value + 1); }}>
         {close => <div className="run-menu-group">
-          {reviewHref && <Link className="run-action-item" href={reviewHref} onClick={close}><RunActionIcon action="details" />处理复核</Link>}
+          {reviewHref && <Link className="run-action-item" href={reviewHref} onClick={close}><RunActionIcon action="details" />人工复核</Link>}
           {run.comparisonGroupId && <Link className="run-action-item" href={appendFrom(`/compare/${encodeURIComponent(run.comparisonGroupId)}`, listHref)} onClick={close}><RunActionIcon action="compare" />查看双服务对比</Link>}
           <button type="button" className="run-action-item" onClick={() => { close(); void copyQuestion(run); }}><RunActionIcon action="copy" />复制题目</button>
           <button type="button" className="run-action-item" onClick={() => { close(); void exportRawAnswer(run); }}><RunActionIcon action="export" />导出原始内容</button>

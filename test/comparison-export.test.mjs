@@ -1,21 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import ts from "typescript";
+import { importSource } from './load-source.mjs';
 
-const cache = new Map();
-function source(path) {
-  if (cache.has(path)) return cache.get(path);
-  const compiled = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
-    if (!specifier.startsWith("@/")) return `from "${import.meta.resolve(specifier)}"`;
-    const base = "../src/" + specifier.slice(2);
-    const relative = fs.existsSync(new URL(base + ".tsx", import.meta.url)) ? base + ".tsx" : base + ".ts";
-    return `from "${source(relative)}"`;
-  });
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`; cache.set(path, url); return url;
-}
-const { buildServiceMarkdown, buildComparisonMarkdown, comparisonServiceFilename, comparisonOverviewFilename } = await import(source("../src/lib/comparison-export.ts"));
+const { buildServiceMarkdown, buildComparisonMarkdown, comparisonServiceFilename, comparisonOverviewFilename } = await importSource("../src/lib/comparison-export.ts");
 
 function requirement(id, requirement, status, note = "") {
   return { id, requirement, status, critical: true, note };
@@ -148,4 +135,25 @@ test("回答导出保留科学不等式、代码和团队最终交付", () => {
   assert.match(md, /const check = a < b && b > c/);
   assert.match(md, /团队交付结果/);
   assert.match(md, /最终结论/);
+});
+
+test("页面和导出的对比结论遵循相同的评委、分差与截断规则", async () => {
+  const { comparisonVerdict, comparisonRequirementRows, commonGapLabels } = await importSource("../src/lib/comparison-summary.ts");
+  const sample = structuredClone(comparison);
+  const [left, right] = sample.runs;
+  const check = expected => {
+    assert.equal(comparisonVerdict(left, right, false).title, expected);
+    assert.ok(buildComparisonMarkdown(sample).includes(expected));
+  };
+  check("材料 RSI 总分领先，但双方都未合格");
+  right.scores.qwenScore.quality.total = 1;
+  check("两家评委总分结论不一致");
+  right.scores.deepSeekScore.quality.total = left.scores.deepSeekScore.quality.total;
+  right.scores.qwenScore.quality.total = left.scores.qwenScore.quality.total;
+  check("两家评委总分持平");
+  right.answerTruncated = true;
+  check("评分暂不可比较");
+  const rows = comparisonRequirementRows(left, right, "deepSeekScore", false);
+  assert.ok(rows.length && rows.every(row => row.winner === "不可比" && !row.same));
+  assert.deepEqual(commonGapLabels(rows, false), []);
 });

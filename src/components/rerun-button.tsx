@@ -6,6 +6,7 @@ import { App, message } from "antd";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "@/components/ui";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 import { requestRerun, type MoeRerunTarget } from "@/lib/rerun-request";
 
 export function RerunButton({ runId, allowed, preservesOutput, moeTarget, disabledReason, onSelect, onCreated }: { runId: string; allowed?: boolean; preservesOutput: boolean; moeTarget?: MoeRerunTarget; disabledReason?: string; onSelect?: () => void; onCreated: (id: string) => void }) {
@@ -13,7 +14,7 @@ export function RerunButton({ runId, allowed, preservesOutput, moeTarget, disabl
   const [busy, setBusy] = useState(false);
   const { message: pageMessage } = App.useApp();
   const host = useRef<HTMLDivElement>(null);
-  const [dialogMessage, holder] = message.useMessage({ top: 24, getContainer: () => host.current || document.body });
+  const [dialogMessage, holder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => host.current || document.body });
   async function submit() {
     if (busy) return;
     setBusy(true); dialogMessage.destroy();

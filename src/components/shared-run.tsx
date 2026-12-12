@@ -11,12 +11,14 @@ import { Button, EmptyState, ScopeSwitch, Tabs, tabButtonId, tabPanelId } from "
 import { serviceLabel } from "@/lib/batch-types";
 import { evaluationMode, evaluationServiceCatalog, historicalServiceLabels } from "@/lib/evaluation-services";
 import { formatRunTotalDuration, runStatusLabel } from "@/lib/run-status";
+import { scenarioScoringProgress, scenarioTotalRounds, scenarioScoringForTurns } from "@/lib/scenario-scoring";
 import layout from "./shared-daily-report.module.css";
 import styles from "./shared-run.module.css";
 
 type SharedDetails = { displayEvents?: Record<string, unknown>[]; productMessages?: Record<string, unknown>[] };
 type Result = {
   question: string; serviceKey: string; status: string; answer: string; truncated: boolean;
+  questionSourceType?: string; scenario?: unknown;
   sections: { title: string; content: string }[]; scores: ScoreSummaryValue; expiresAt: string;
   startedAt?: string | null; finishedAt?: string | null;
   artifacts?: SharedArtifact[];
@@ -41,8 +43,12 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
   const [panelView, setPanelView] = useState<"score" | "files">("score");
   const [fileCount, setFileCount] = useState(0);
   const [workspaceHost, setWorkspaceHost] = useState<HTMLDivElement | null>(null);
-  const scoreTabsAvailable = turns.length > 0 || Boolean(result.conversation);
-  const activeScoreTab = scoreTabsAvailable && scoreTab === "conversation" ? "conversation" : "first";
+  const scenarioRun = result.questionSourceType === "scenario" || Boolean(result.scenario)
+    || Boolean(scenarioScoringProgress(result.conversation?.scoring));
+  const scenarioProgress = scenarioScoringProgress(result.conversation?.scoring, scenarioTotalRounds(result));
+  const conversationScoring = scenarioRun ? scenarioScoringForTurns(result.conversation?.scoring, turns) : result.conversation?.scoring;
+  const scoreTabsAvailable = !scenarioRun && (turns.length > 0 || Boolean(result.conversation));
+  const activeScoreTab = scenarioRun || (scoreTabsAvailable && scoreTab === "conversation") ? "conversation" : "first";
   const workspaceTabs = [{ value: "score", label: "评分" },
     ...(fileCount > 0 ? [{ value: "files", label: <>文件 <span className="run-workspace-count">{fileCount}</span></> }] : [])];
   const activePanelView = panelView === "files" && fileCount > 0 ? "files" : "score";
@@ -97,19 +103,26 @@ export function SharedRunContent({ shareId, result }: { shareId: string; result:
                 ariaLabel="评分范围" />
             </div>}
             {duration && <p className="run-score-note">总耗时 {duration}</p>}
-            <div hidden={scoreTabsAvailable && activeScoreTab !== "first"}>
-              {result.scoreDetails
-                ? <UnifiedScores scores={result.scoreDetails.scores} run={{ scoring: result.scoreDetails.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
-                : result.status === "error" && !Object.keys(result.scores || {}).length
-                  ? <p className="run-score-note">本轮执行失败，未生成评分。</p>
-                  : <ScoreSummary scores={result.scores} />}
-            </div>
-            {scoreTabsAvailable && <div hidden={activeScoreTab !== "conversation"}>
-              <p className="run-score-note">按整段多轮对话评分，沿用首轮评判标准。</p>
+            {scenarioRun ? <div>
+              {!result.conversation && scenarioProgress && <p className="run-score-note">多轮评分 · {scenarioProgress.completedLabel} · {scenarioProgress.resultLabel}{scenarioProgress.partial && scenarioProgress.unassessedLabel ? `；${scenarioProgress.unassessedLabel}未测，整题未测完` : ""}</p>}
               {result.conversation
-                ? <UnifiedScores scores={result.conversation.scores} run={{ scoring: result.conversation.scoring || result.scoreDetails?.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
+                ? <UnifiedScores scores={result.conversation.scores} run={{ scoring: conversationScoring, scenario: result.scenario }} executionStatus={result.status === "error" ? "failed" : undefined} />
                 : <p className="run-score-note">还没有多轮评分。</p>}
-            </div>}
+            </div> : <>
+              <div hidden={scoreTabsAvailable && activeScoreTab !== "first"}>
+                {result.scoreDetails
+                  ? <UnifiedScores scores={result.scoreDetails.scores} run={{ scoring: result.scoreDetails.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
+                  : result.status === "error" && !Object.keys(result.scores || {}).length
+                    ? <p className="run-score-note">本轮执行失败，未生成评分。</p>
+                    : <ScoreSummary scores={result.scores} />}
+              </div>
+              {scoreTabsAvailable && <div hidden={activeScoreTab !== "conversation"}>
+                <p className="run-score-note">按整段多轮对话评分，沿用首轮评判标准。</p>
+                {result.conversation
+                  ? <UnifiedScores scores={result.conversation.scores} run={{ scoring: result.conversation.scoring || result.scoreDetails?.scoring }} executionStatus={result.status === "error" ? "failed" : undefined} />
+                  : <p className="run-score-note">还没有多轮评分。</p>}
+              </div>}
+            </>}
           </div>
         </div>
         <div ref={setWorkspaceHost} className="run-workspace-files" role="tabpanel" id={tabPanelId("share-workspace", "files")}

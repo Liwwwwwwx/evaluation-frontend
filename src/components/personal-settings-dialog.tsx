@@ -2,6 +2,7 @@
 
 import { ThemeSelect } from "./theme-controls";
 import { message } from "antd";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 import { useEffect, useRef, useId, useState } from "react";
 import { Button, Dialog, InlineAlert, Input, Tabs, tabButtonId, tabPanelId } from "@/components/ui";
 
@@ -25,7 +26,7 @@ export function PersonalSettingsDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const host = useRef<HTMLDivElement>(null);
-  const [feedback, holder] = message.useMessage({ top: 24, getContainer: () => host.current || document.body });
+  const [feedback, holder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => host.current || document.body });
 
   useEffect(() => {
     if (!showAccount || binding) return;
@@ -56,7 +57,7 @@ export function PersonalSettingsDialog({ onClose }: { onClose: () => void }) {
     : binding?.hasDefault ? "当前使用平台默认账号。" : "使用 ALPHA 产品测评前，请先绑定账号。";
   return <Dialog open title="个人设置" onClose={onClose} busy={busy}
     footerStart={showAccount && (binding?.account || binding?.needsRebind) && <Button variant="ghost" disabled={busy} onClick={() => void update(true)}>解除绑定</Button>}
-    footer={<><Button onClick={onClose} disabled={busy}>关闭</Button>{showAccount && <Button variant="primary" form={form} type="submit" disabled={!binding || busy || !account.trim() || !password}>验证并保存</Button>}</>}>
+    footer={<><Button onClick={onClose} disabled={busy}>关闭</Button>{showAccount && <Button variant="primary" form={form} type="submit" loading={busy} disabled={!binding || busy || !account.trim() || !password}>验证并保存</Button>}</>}>
     <div ref={host}>{holder}</div>
     <Tabs ariaLabel="个人设置" idBase={form} value={tab} onChange={setTab}
       items={[{ value: "appearance", label: "外观", disabled: busy }, { value: "account", label: "ALPHA 产品账号" }]} />

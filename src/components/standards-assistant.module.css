@@ -2,7 +2,7 @@
 
 .stepper { flex: none; display: flex; align-items: center; margin: 0 0 18px; }
 .step { display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: transparent; color: var(--color-fg-muted); font: inherit; font-size: 12.5px; line-height: 18px; white-space: nowrap; cursor: pointer; }
-.stepDot { width: 28px; height: 28px; display: grid; place-items: center; flex: none; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-bg-surface); color: var(--color-fg-muted); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stepDot { width: 28px; height: 28px; display: grid; place-items: center; flex: none; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-bg-surface); color: var(--color-fg-muted); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .stepDot svg { width: 12px; height: 12px; }
 .step.done .stepDot { border-color: color-mix(in srgb, var(--color-success) 30%, var(--color-border)); background: color-mix(in srgb, var(--color-success) 9%, var(--color-bg-surface)); color: var(--color-success); }
 .step.active { color: var(--color-fg); font-weight: 600; }
@@ -20,10 +20,9 @@
 .selectedMeta, .meta { margin: 0; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
 .questionInput { width: 100%; min-height: 140px; resize: vertical; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-elevated); color: var(--color-fg); font: inherit; font-size: 14px; line-height: 1.7; outline: none; }
 .questionInput::placeholder { color: var(--color-fg-placeholder); opacity: 1; }
-.questionInput:focus { border-color: color-mix(in srgb, var(--color-accent) 36%, var(--color-border)); }
 .hint, .tiny, .muted { color: var(--color-fg-muted); font-size: 12px; line-height: 18px; }
 .hint { margin: 0; }
-.tiny { font-size: 11.5px; }
+.tiny { font-size: 12px; }
 .muted { margin: 0; }
 
 .reviewSheet { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
@@ -48,7 +47,7 @@
 .judgeLine { display: grid; gap: 2px; }
 .judgeLine b { color: var(--color-fg); font-size: 12px; font-weight: 600; }
 .sourceLine { padding-top: 4px; border-top: 1px dashed var(--color-border); }
-.tag { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--color-accent) 9%, transparent); color: var(--color-accent); font-size: 10.5px; line-height: 20px; font-weight: 600; }
+.tag { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--color-accent) 9%, transparent); color: var(--color-accent); font-size: 12px; line-height: 20px; font-weight: 600; }
 .missingList { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--color-fg-muted); font-size: 12.5px; line-height: 19px; }
 .editFields { display: grid; gap: 10px; }
 .editFields label { display: grid; gap: 6px; color: var(--color-fg-muted); font-size: 12px; }
@@ -60,8 +59,8 @@
 .counter { margin-right: auto; color: var(--color-fg-muted); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .alerts { flex: none; display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--color-border); }
 .error { margin: 0; color: var(--color-danger); font-size: 13px; line-height: 20px; }
-.versionRow { display: flex; align-items: center; gap: 6px; color: var(--color-fg-muted); font-size: 11.5px; }
-.versionRow select { min-height: 30px; max-width: 240px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-surface); color: var(--color-fg); font: inherit; font-size: 11.5px; }
+.versionRow { display: flex; align-items: center; gap: 6px; color: var(--color-fg-muted); font-size: 12px; }
+.versionRow select { min-height: 30px; max-width: 240px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-surface); color: var(--color-fg); font: inherit; font-size: 12px; }
 .emptyStep { flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; }
 
 .picker { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
@@ -83,7 +82,7 @@
 @media (max-width: 767px) {
   .page { padding: 16px 16px 0; }
   .stepper { overflow-x: auto; padding-bottom: 4px; }
-  .step { font-size: 11.5px; }
+  .step { font-size: 12px; }
   .stepLine { min-width: 12px; margin: 0 8px; }
   .inputSheet { padding: 16px; border-radius: var(--radius-md); }
   .questionInput { min-height: 200px; }

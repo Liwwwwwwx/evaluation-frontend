@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { WorkspaceManagementNav } from "./workspace-management";
 import { AccountMenu } from "@/components/workspace";
-import { Button, Dialog, InlineAlert, Input } from "@/components/ui";
+import { Button, Dialog, IconButton, InlineAlert, Input } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { appendFrom } from "@/lib/navigation";
 import { isUncertainRun, runStatusLabel } from "@/lib/run-status";
@@ -24,12 +24,13 @@ type HistoryItem = {
   title?: string | null;
   status: string;
   recoveryState?: string;
+  researchActive?: boolean;
   startedAt: string | null;
   comparisonGroupId?: string | null;
   quality?: { status?: string | null } | null;
 };
 
-type IconName = "plus" | "grid" | "book" | "clock" | "layers" | "flask" | "menu" | "close";
+type IconName = "plus" | "grid" | "book" | "clock" | "layers" | "menu" | "close";
 
 function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, ReactNode> = {
@@ -38,7 +39,6 @@ function Icon({ name }: { name: IconName }) {
     book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z" /><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20" /></>,
     clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3 2" /></>,
     layers: <><path d="m12 3 8 4.5-8 4.5-8-4.5z" /><path d="m4 12 8 4.5 8-4.5" /><path d="m4 16.5 8 4.5 8-4.5" /></>,
-    flask: <><path d="M9 3h6" /><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3" /></>,
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
     close: <path d="m6 6 12 12M18 6 6 18" />,
   };
@@ -61,7 +61,6 @@ function sectionTitle(pathname: string) {
   if (pathname.startsWith("/daily-reports")) return "测评日报";
   if (pathname.startsWith("/batches") || pathname.startsWith("/preview/batches")) return "测评批次";
   if (pathname.startsWith("/question-bank")) return "题库";
-  if (pathname.startsWith("/open-tests")) return "开放式测试";
   if (pathname === "/scoring-usage") return "评分用量";
   if (pathname === "/service-profile") return "服务画像";
   if (pathname === "/accounts") return "用户管理";
@@ -102,6 +101,7 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
   preview?: boolean;
 }) {
   const pathname = usePathname();
+  const inQuestionLibrary = ["/question-bank", "/moe"].some(path => pathname === path || pathname.startsWith(path + "/"));
   const groups: { label: string; items: HistoryItem[] }[] = [];
   for (const item of items) {
     const label = groupLabel(item.startedAt);
@@ -143,20 +143,21 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
             <div key={group.label}>
               <p className="chat-group-label">{group.label}</p>
               {group.items.map((item) => {
-                const uncertain = isUncertainRun(item.status, item.recoveryState);
-                const activeLabel = uncertain ? "状态待确认" : activeStatusLabels[item.status];
+                const uncertain = !item.researchActive && isUncertainRun(item.status, item.recoveryState);
+                const displayStatus = item.researchActive ? "running" : uncertain ? "unknown" : item.status;
+                const activeLabel = item.researchActive ? "正在追问" : uncertain ? "状态待确认" : activeStatusLabels[item.status];
                 const terminalLabel = activeLabel ? "" : runStatusLabel(item.status);
                 const service = serviceLabels(item.serviceKey, item.serviceLabel);
-                return <div key={item.id} className={`chat-item-row${item.id === activeId ? " active" : ""}`} data-running={!uncertain && item.status === "running" ? "true" : undefined}>
+                return <div key={item.id} className={`chat-item-row${item.id === activeId ? " active" : ""}`} data-running={displayStatus === "running" ? "true" : undefined}>
                   <Link
                     className="chat-item"
                     href={`/runs/${item.id}`}
                     title={`${item.title || item.question} · ${service.full}`}
                     onClick={onNavigate}
                   >
-                    <span className={statusClass(uncertain ? "unknown" : item.status)} />
+                    <span className={statusClass(displayStatus)} />
                     <span className="chat-item-content">
-                      <span className="chat-item-title-line"><span className="chat-item-text">{item.title || item.question}</span>{activeLabel && <span className="chat-item-status" data-status={uncertain ? "unknown" : item.status}><span className="chat-item-status-dot" aria-hidden="true" />{activeLabel}</span>}</span>
+                      <span className="chat-item-title-line"><span className="chat-item-text">{item.title || item.question}</span>{activeLabel && <span className="chat-item-status" data-status={displayStatus}><span className="chat-item-status-dot" aria-hidden="true" />{activeLabel}</span>}</span>
                       <span className="chat-item-service" title={`${service.full}${terminalLabel ? ` · ${terminalLabel}` : ""}`}>{service.short}{terminalLabel ? ` · ${terminalLabel}` : ""}</span>
                     </span>
                   </Link>
@@ -171,11 +172,8 @@ export function SidebarBody({ items, error, activeId, onNavigate, onManage, canM
 
       <div className="chat-foot">
         <Link className={`chat-foot-link${pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") || pathname.startsWith("/daily-reports") ? " active" : ""}`} href={preview ? "/preview/batches" : "/batches"} aria-current={pathname.startsWith("/batches") || pathname.startsWith("/preview/batches") || pathname.startsWith("/daily-reports") ? "page" : undefined} onClick={onNavigate}><Icon name="layers" />测评批次</Link>
-        {!preview && <Link className={`chat-foot-link${pathname === "/moe" || pathname.startsWith("/moe/") ? " active" : ""}`} href="/moe" aria-current={pathname === "/moe" || pathname.startsWith("/moe/") ? "page" : undefined} onClick={onNavigate}><Icon name="layers" />MOE 专项</Link>}
         <Link className={`chat-foot-link${pathname === "/runs" || pathname.startsWith("/runs/") ? " active" : ""}`} href="/runs" aria-current={pathname === "/runs" || pathname.startsWith("/runs/") ? "page" : undefined} onClick={onNavigate}><Icon name="clock" />运行记录</Link>
-        <Link className={`chat-foot-link${pathname.startsWith("/question-bank") ? " active" : ""}`} href="/question-bank" aria-current={pathname.startsWith("/question-bank") ? "page" : undefined} onClick={onNavigate}><Icon name="book" />题库</Link>
-        <Link className={`chat-foot-link${pathname.startsWith("/open-tests") ? " active" : ""}`} href="/open-tests" aria-current={pathname.startsWith("/open-tests") ? "page" : undefined} onClick={onNavigate}><Icon name="flask" />开放式测试</Link>
-        <Link className={`chat-foot-link${pathname === "/standards" || pathname === "/scoring-rules" ? " active" : ""}`} href="/standards" aria-current={pathname === "/standards" || pathname === "/scoring-rules" ? "page" : undefined} onClick={onNavigate}><Icon name="grid" />测评助手</Link>
+        <Link className={`chat-foot-link${inQuestionLibrary ? " active" : ""}`} href="/question-bank" aria-current={inQuestionLibrary ? "page" : undefined} onClick={onNavigate}><Icon name="book" />题库</Link>
         {!preview && <div className="chat-account"><AccountMenu showName onNavigate={onNavigate} /></div>}
       </div>
     </>
@@ -217,7 +215,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
       const timeout = setTimeout(() => controller.abort(), 15000);
       fetch("/api/evaluation/unified/history", { cache: "no-store", signal: controller.signal })
         .then(async (response) => { if (response.status === 404 || response.status === 503) { const fallback = await fetch("/api/evaluation/unified/runs?origin=manual&page=1&pageSize=50", { cache: "no-store", signal: controller.signal }); if (!fallback.ok) throw new Error("加载失败"); return { ...await fallback.json(), storageReady: false, canManage: false }; } if (!response.ok) throw new Error("加载失败"); return response.json(); })
-        .then((value) => { if (active && request === historyRequest.current) { if (!Array.isArray(value.items)) throw new Error("格式异常"); const next = value.items.map((item: { runId: string; serviceKey?: string | null; serviceLabel?: string; question: string; title?: string | null; status: string; recoveryState?: string; startedAt: string | null; comparisonGroupId?: string | null }) => ({ id: item.runId, serviceLabel: item.serviceLabel, serviceKey: typeof item.serviceKey === "string" ? item.serviceKey : null, question: item.question, title: item.title, status: item.status, recoveryState: item.recoveryState, startedAt: item.startedAt, comparisonGroupId: item.comparisonGroupId })); setItems(mergeHistoryStatuses(next, statusUpdates.current, sequence)); for (const [id, update] of statusUpdates.current) if (update.sequence <= sequence) statusUpdates.current.delete(id); setHistoryReady(value.storageReady === true); setCanManageHistory(value.canManage === true); setHistoryError(""); } })
+        .then((value) => { if (active && request === historyRequest.current) { if (!Array.isArray(value.items)) throw new Error("格式异常"); const next = value.items.map((item: { runId: string; serviceKey?: string | null; serviceLabel?: string; question: string; title?: string | null; status: string; recoveryState?: string; researchActive?: boolean; startedAt: string | null; comparisonGroupId?: string | null }) => ({ id: item.runId, serviceLabel: item.serviceLabel, serviceKey: typeof item.serviceKey === "string" ? item.serviceKey : null, question: item.question, title: item.title, status: item.status, recoveryState: item.recoveryState, researchActive: item.researchActive === true, startedAt: item.startedAt, comparisonGroupId: item.comparisonGroupId })); setItems(mergeHistoryStatuses(next, statusUpdates.current, sequence)); for (const [id, update] of statusUpdates.current) if (update.sequence <= sequence) statusUpdates.current.delete(id); setHistoryReady(value.storageReady === true); setCanManageHistory(value.canManage === true); setHistoryError(""); } })
         .catch(() => { if (active && request === historyRequest.current) setHistoryError("无法读取对话记录，请稍后重试。"); })
         .finally(() => { clearTimeout(timeout); pending.delete(controller); });
     };
@@ -225,9 +223,10 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
     const onStatus = (event: Event) => {
       const detail = (event as CustomEvent).detail;
       if (!detail || typeof detail.runId !== "string" || typeof detail.status !== "string") return;
-      const update = { status: detail.status, recoveryState: typeof detail.recoveryState === "string" ? detail.recoveryState : undefined, sequence: ++historySequence.current };
+      const update = { status: detail.status, recoveryState: typeof detail.recoveryState === "string" ? detail.recoveryState : undefined,
+        researchActive: detail.researchActive === true, sequence: ++historySequence.current };
       statusUpdates.current.set(detail.runId, update);
-      setItems(current => current.map(item => item.id === detail.runId ? { ...item, status: update.status, recoveryState: update.recoveryState } : item));
+      setItems(current => current.map(item => item.id === detail.runId ? { ...item, status: update.status, recoveryState: update.recoveryState, researchActive: update.researchActive } : item));
     };
     const timer = setInterval(() => { if (!pending.size && document.visibilityState === "visible" && historyItems.current.some(item => ["queued", "running", "scoring"].includes(item.status))) load(); }, 5000);
     const onVisible = () => { if (document.visibilityState === "visible") load(); };
@@ -293,7 +292,7 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
       </aside>
 
       <dialog className="chat-drawer" ref={drawer} onClose={() => { releaseDrawerMessages.current?.(); releaseDrawerMessages.current = null; }} aria-label="运行历史" onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
-        <button type="button" className="chat-drawer-close icon-button" aria-label="关闭运行历史" onClick={closeDrawer}><Icon name="close" /></button>
+        <IconButton className="chat-drawer-close" label="关闭运行历史" onClick={closeDrawer}><Icon name="close" /></IconButton>
         <div className="chat-sidebar">
           <SidebarBody items={items} error={historyError} activeId={activeId} onNavigate={closeDrawer} onManage={manage} canManage={canManageHistory} storageReady={historyReady} preview={preview} />
         </div>
@@ -306,9 +305,9 @@ export function ChatShell({ children, preview = false }: { children: ReactNode; 
 
       <div className="chat-main">
         <div className="chat-mobilebar">
-          <button type="button" className="icon-button" aria-label="打开运行历史" onClick={openDrawer}>
+          <IconButton label="打开运行历史" onClick={openDrawer}>
             <Icon name="menu" />
-          </button>
+          </IconButton>
           <span>{title}</span>
         </div>
         {!preview && <WorkspaceManagementNav pathname={pathname} />}

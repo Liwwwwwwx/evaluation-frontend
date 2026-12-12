@@ -3,8 +3,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { clearAssistantDrafts } from "@/lib/assistant-draft";
+import type { EvaluationAccess } from "@/lib/evaluation-access";
 
-type User = { id?: string; username?: string; name?: string; nickName?: string | null; permissions?: string[]; canManageAccounts?: boolean };
+type User = { id?: string; username?: string; name?: string; nickName?: string | null; permissions?: string[]; canManageAccounts?: boolean; evaluationAccess?: EvaluationAccess };
 type AuthValue = { user: User; logout: () => void; exiting: boolean; error: string };
 const AuthContext = createContext<AuthValue | null>(null);
 

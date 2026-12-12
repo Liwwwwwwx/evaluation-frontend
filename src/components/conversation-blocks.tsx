@@ -110,10 +110,19 @@ export function TeamOutputBlock({ event, live, uncertain = false, plain = false,
   const settled = status === "running" && !live;
   const streaming = status === "running" && live;
   const [expanded, setExpanded] = useState(true);
+  const [now, setNow] = useState(() => Date.now());
+  const [startedAt] = useState(() => Date.now());
+  useEffect(() => {
+    if (!streaming) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [streaming]);
   const team = event.team && typeof event.team === "object" ? event.team as Event : {};
   const teamName = (text(team.name) || "未命名团队").replace(/\(/g, "（").replace(/\)/g, "）");
   const body = ended && typeof event.content === "string" ? event.content : text(event.delta);
-  const elapsed = typeof event.elapsed_s === "number" && Number.isFinite(event.elapsed_s) ? ` · ${Math.round(event.elapsed_s)} 秒` : "";
+  const liveElapsed = streaming ? Math.max(0, Math.floor((now - startedAt) / 1000)) : null;
+  const elapsedSeconds = typeof event.elapsed_s === "number" && Number.isFinite(event.elapsed_s) ? Math.round(event.elapsed_s) : liveElapsed;
+  const elapsed = elapsedSeconds !== null ? ` · ${elapsedSeconds} 秒` : "";
   const callSeq = typeof event.call_seq === "number" && event.call_seq > 1 ? ` · 第 ${event.call_seq} 次` : "";
   const label = settled ? (uncertain ? "状态待确认" : "已结束") : status === "running" ? "生成中" : statusNames[status] || "状态未知";
   return <section className={`conversation-output${streaming ? " is-live" : ""}${plain ? " is-plain" : ""}`} aria-label="团队输出">

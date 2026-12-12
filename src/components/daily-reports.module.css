@@ -20,8 +20,8 @@
 .emailToggle { display: flex !important; grid-auto-flow: column; align-items: center; justify-content: start; gap: 8px !important; color: var(--color-fg) !important; }
 .emailFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .emailFoot p { margin: 0; max-width: 620px; }
-@media (max-width: 700px) { .emailGrid { grid-template-columns: 1fr; } }
-.reading { max-width: 832px; }
+@media (max-width: 767px) { .emailGrid { grid-template-columns: 1fr; } }
+.reading { max-width: 768px; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
 .headerActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 .header h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; }
@@ -44,17 +44,16 @@
 .reportLink:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .reportHead { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
 .reportHead strong { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -.005em; font-variant-numeric: tabular-nums; }
-.reportState { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border: 1px solid var(--batch-line); border-radius: var(--radius-full); background: var(--batch-tool); color: var(--color-fg-muted); font-size: 11px; line-height: 20px; font-weight: 600; text-align: right; }
+.reportState { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border: 1px solid var(--batch-line); border-radius: var(--radius-full); background: var(--batch-tool); color: var(--color-fg-muted); font-size: 12px; line-height: 20px; font-weight: 600; text-align: right; }
 .reportState i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-fg-subtle); }
 .reportState[data-state="ready"] i { background: var(--color-success); }
 .reportState[data-state="generating"] i { background: var(--color-info); }
 .reportState[data-state="failed"] i { background: var(--color-danger); }
-.reportStats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; margin-top: 8px; padding-top: 15px; border-top: 1px solid var(--batch-line); color: var(--color-fg-muted); font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.reportStats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; margin-top: 8px; padding-top: 15px; border-top: 1px solid var(--batch-line); color: var(--color-fg-muted); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .reportStats b { margin-right: 3px; color: var(--color-fg); font-size: 19px; line-height: 26px; font-weight: 600; letter-spacing: -.01em; }
 .reportFoot { display: flex; align-items: center; justify-content: flex-end; min-height: 32px; margin-top: 8px; }
 .reportFoot > a, .reportFoot > button { position: relative; z-index: 2; pointer-events: auto; }
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
-.back { display: inline-block; min-height: 44px; color: var(--color-fg-muted); font-size: 13px; }
 .report { margin-top: 24px; }
 .report :global(table) { min-width: 560px; }
 .report :global(th) { white-space: nowrap; }

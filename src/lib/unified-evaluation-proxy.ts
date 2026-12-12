@@ -1,5 +1,27 @@
+import { BodyReadError, readLimitedBody } from "@/lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
+import { gzipSync } from "node:zlib";
 import { backendOrigin } from "@/lib/evaluation-auth-proxy";
+
+const COMPRESS_MIN_BYTES = 1024;
+
+type RunAction = "answer-comparison" | "conversation-score" | "end" | "reply" | "review" | "review-ai" | "score" | "turns";
+
+export function runAction(action: RunAction) {
+  return async (request: NextRequest, { params }: { params: Promise<{ runId: string }> }) => {
+    const { runId } = await params;
+    if (!/^[a-f0-9-]{36}$/i.test(runId)) {
+      // 人工与 AI 复核调用方读取结构化错误，其余入口读取字符串。
+      const message = "运行 ID 不正确";
+      const error = action === "review" || action === "review-ai"
+        ? { ok: false, error: { code: "INVALID_RUN", message } }
+        : { error: message };
+      return NextResponse.json(error, { status: 400 });
+    }
+    const path = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}/${action}`;
+    return proxyUnified(request, path, action === "review-ai" ? { maxBodyBytes: 2 * 1024 * 1024 } : undefined);
+  };
+}
 
 export async function proxyUnified(request: NextRequest, path: string, options: {maxBodyBytes?: number} = {}) {
   // 受信服务端带 Authorization 调用时原样透传，由测评后端做最终鉴权；
@@ -21,8 +43,12 @@ export async function proxyUnified(request: NextRequest, path: string, options: 
       if (!/^[\x21-\x7e]{1,128}$/.test(key)) return NextResponse.json({ error: "幂等键无效" }, { status: 400 });
     }
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return NextResponse.json({ error: "请求格式无效" }, { status: 415 });
-    body = await request.text();
-    if (Buffer.byteLength(body) > (options.maxBodyBytes || 16 * 1024)) return NextResponse.json({ error: "请求内容过大" }, { status: 413 });
+    try {
+      body = await readLimitedBody(request, options.maxBodyBytes || 16 * 1024);
+    } catch (error) {
+      if (error instanceof BodyReadError) return NextResponse.json({ error: error.message }, { status: error.status });
+      throw error;
+    }
     if (!authorization) headers.set("Origin", origin);
     headers.set("Content-Type", "application/json");
     if (!authorization) headers.set("Idempotency-Key", request.headers.get("Idempotency-Key") || "");
@@ -35,8 +61,23 @@ export async function proxyUnified(request: NextRequest, path: string, options: 
   }
   try {
     const upstream = await fetch(new URL(path, backendOrigin()), { method: request.method, headers, body, cache: "no-store", redirect: "error", signal: request.signal });
-    const responseHeaders = new Headers({ "Content-Type": upstream.headers.get("content-type") || "application/json", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
+    const contentType = upstream.headers.get("content-type") || "application/json";
+    const responseHeaders = new Headers({ "Content-Type": contentType, "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
     for (const name of ["Content-Disposition", "Content-Security-Policy", "X-Content-Type-Options"]) { const value = upstream.headers.get(name); if (value) responseHeaders.set(name, value); }
+    const stream = path.endsWith("/events") || contentType.toLowerCase().includes("text/event-stream");
+    const gzip = !stream && request.method !== "HEAD" && /application\/json/i.test(contentType)
+      && /\bgzip\b/i.test(request.headers.get("accept-encoding") || "");
+    if (gzip) {
+      const body = Buffer.from(await upstream.arrayBuffer());
+      if (body.length >= COMPRESS_MIN_BYTES) {
+        const compressed = gzipSync(body);
+        responseHeaders.set("Content-Encoding", "gzip");
+        responseHeaders.set("Vary", "Accept-Encoding");
+        responseHeaders.set("Content-Length", String(compressed.length));
+        return new Response(compressed, { status: upstream.status, headers: responseHeaders });
+      }
+      return new Response(body, { status: upstream.status, headers: responseHeaders });
+    }
     return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
-  } catch { return NextResponse.json({ error: "无法连接独立测评服务，请稍后重试。" }, { status: 503 }); }
+  } catch { return NextResponse.json({ error: "测评服务暂时不可用，请稍后重试。" }, { status: 503 }); }
 }

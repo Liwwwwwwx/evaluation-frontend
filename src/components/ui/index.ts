@@ -1,4 +1,5 @@
-export { Button, ButtonLink } from "./button";
+export { Button } from "./button";
+export { IconButton } from "./icon-button";
 export { BackButton, BackLink } from "./back-link";
 export { Checkbox, Input, Textarea } from "./form-controls";
 export { Select, type SelectOption } from "./select";

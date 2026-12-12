@@ -20,10 +20,6 @@ export function CloseIcon(props: SVGProps<SVGSVGElement>) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="m6 6 12 12M18 6 6 18" /></svg>;
 }
 
-export function CheckIcon(props: SVGProps<SVGSVGElement>) {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="m5 12 4 4L19 6" /></svg>;
-}
-
 export function AlertIcon(props: SVGProps<SVGSVGElement>) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M12 8v5" /><path d="M12 16.5h.01" /><circle cx="12" cy="12" r="8.5" /></svg>;
 }
@@ -49,6 +45,9 @@ const runActionSymbols = {
   delete: <><path d="M4 7h16M9 7V5h6v2M6.5 7l.9 13h9.2l.9-13M10.5 11v5.5m3-5.5v5.5" /></>,
   disable: <><circle cx="12" cy="12" r="9" /><path d="m6 6 12 12" /></>,
   export: <path d="M12 4v11m-4-4 4 4 4-4M5 20h14" />,
+  external: <><path d="M14 4h6v6" /><path d="M20 4 11 13" /><path d="M19 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" /></>,
+  expand: <><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" /></>,
+  collapse: <><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5" /></>,
 };
 
 export function RunActionIcon({ action }: { action: keyof typeof runActionSymbols }) {

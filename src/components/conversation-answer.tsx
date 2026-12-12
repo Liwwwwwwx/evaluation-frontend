@@ -14,7 +14,7 @@ function eventBody(event: Record<string, unknown>) {
 
 const APPENDIX_TITLES = new Set(["公式附录", "参考来源"]);
 
-function splitAppendices(markdown: string) {
+function splitAppendices(markdown: string, includeEmpty = false) {
   const lines = markdown.split("\n");
   const found: { index: number; title: string }[] = [];
   let fence = "";
@@ -34,23 +34,22 @@ function splitAppendices(markdown: string) {
   const appendices = found.map((item, position) => {
     const end = position + 1 < found.length ? found[position + 1].index : lines.length;
     return { title: item.title, body: lines.slice(item.index + 1, end).join("\n").trim() };
-  }).filter((item) => item.body);
+  }).filter((item) => includeEmpty || item.body);
   if (!appendices.length) return null;
   return { prefix, appendices };
 }
 
 function FinalBody({ content, streaming, readOnlyShare = false }: { content: string; streaming: boolean; readOnlyShare?: boolean }) {
-  if (streaming) return <AnswerMarkdown content={content} streaming readOnlyShare={readOnlyShare} />;
-  const split = splitAppendices(content);
-  if (!split) return <AnswerMarkdown content={content} readOnlyShare={readOnlyShare} />;
+  const split = splitAppendices(content, streaming);
+  if (!split) return <AnswerMarkdown content={content} streaming={streaming} readOnlyShare={readOnlyShare} />;
   return <>
-    {split.prefix && <AnswerMarkdown content={split.prefix} readOnlyShare={readOnlyShare} />}
+    {split.prefix && <AnswerMarkdown content={split.prefix} streaming={streaming && !split.appendices.length} readOnlyShare={readOnlyShare} />}
     {split.appendices.map((appendix, index) => <details className="conversation-appendix" key={`${appendix.title}:${index}`}>
       <summary className="conversation-appendix-head">
         <span className="conversation-appendix-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
         <span className="conversation-appendix-title">{appendix.title}</span>
       </summary>
-      <div className="conversation-appendix-body"><AnswerMarkdown content={appendix.body} readOnlyShare={readOnlyShare} /></div>
+      <div className="conversation-appendix-body"><AnswerMarkdown content={appendix.body} streaming={streaming && index === split.appendices.length - 1} readOnlyShare={readOnlyShare} /></div>
     </details>)}
   </>;
 }

@@ -20,7 +20,11 @@ export function ArtifactStlPreview({ src }: { src: string }) {
         // @ts-expect-error three examples have no type declarations in this project
         const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js");
         const response = await fetch(src, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error();
+        if (!response.ok) {
+          const detail = await response.json().catch(() => null);
+          const message = typeof detail?.error === "string" ? detail.error : detail?.error?.message;
+          throw new Error(typeof message === "string" && message ? message : "模型文件读取失败，请下载原文件查看。");
+        }
         const buffer = await response.arrayBuffer();
         if (buffer.byteLength > 20 * 1024 * 1024) throw new Error("模型超过 20 MiB 预览上限，请下载查看。");
         if (controller.signal.aborted || !container.current) return;
@@ -49,7 +53,11 @@ export function ArtifactStlPreview({ src }: { src: string }) {
         const animate = () => { controls.update(); renderer.render(scene, camera); frame = requestAnimationFrame(animate); }; animate();
         dispose = () => { cancelAnimationFrame(frame); observer.disconnect(); controls.dispose(); geometry.dispose(); material.dispose(); renderer.dispose(); renderer.domElement.remove(); };
         setReady(true);
-      } catch (err) { if (!controller.signal.aborted) setError(err instanceof Error && err.message.includes("上限") ? err.message : "模型预览失败，请下载原文件查看。"); }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const message = err instanceof Error ? err.message : "";
+        setError(/[\u4e00-\u9fa5]/.test(message) ? message : "模型预览失败，请下载原文件查看。");
+      }
     })();
     return () => { controller.abort(); dispose(); };
   }, [src]);

@@ -3,57 +3,94 @@
 import { RetryReadButton } from "@/components/ui/retry-read-button";
 import { useEffect, useState } from "react";
 import { Button, ConfirmDialog, Dialog, EmptyState, InlineAlert, Pagination } from "@/components/ui";
-import { createRequestKey } from "@/lib/request-key";
+import { changeScheme, fetchSchemeCatalog } from "@/lib/batch-api";
+import {
+  capsOf, effectiveConcurrency, schemePermissions, schemeServices, totalOf,
+  type Scheme, type SchemeAction, type SchemeList,
+} from "@/lib/batch-scheme";
 import { describeError } from "@/lib/error-message";
 import { previewSchemeCatalog } from "@/lib/batch-preview";
 import { formatDateTime } from "@/components/batch-ui";
 import { serviceLabel } from "@/lib/batch-types";
 import styles from "./batches.module.css";
 
-type SchemeConfig = { services: Record<string, number>; rsiManufacturingCount?: number; compareAlloyAlpha?: boolean; compareSynthesisAlpha?: boolean; concurrency?: Record<string, number> };
-type Scheme = { id: string; name: string; version: number; createdBy: string | null; isNightly: boolean; updatedAt: string; config: SchemeConfig };
-type Catalog = { items: Scheme[]; userId: string; canManage: boolean; canSetNightly: boolean; canRun: boolean; storageReady: boolean; nightly: { name: string; version: number } | null; nightlyEnabled: boolean | null; defaultConfig?: SchemeConfig; serviceLabels?: Record<string, string>; concurrencyCaps?: Record<string, number> | null };
-const serviceNames: Record<string, string> = { "mission-material": "Mission 主服务", advanced_research: "Mission 高级研究", literature: "文献检索", "literature-aircraft": "航空文献", "new-material": "新材料", "new-material-rsi": "新材料 RSI", "alpha-rsi": "材料配比 RSI", "alpha-combined-rsi": "配比+制备 RSI" };
-const serviceOrder = Object.keys(serviceNames);
 const PAGE_SIZE = 8;
+type Change = { action: "remove" | "setNightly"; item: Scheme };
+type SchemeActions = {
+  onOpen: (action: SchemeAction, id?: string) => void;
+  onHistory: (id: string, name: string) => void;
+};
 
-function schemeServices(item: Scheme) {
-  const entries = Object.entries(item.config.services);
-  if ((item.config.rsiManufacturingCount || 0) > 0 && !entries.some(([key]) => key === "alpha-combined-rsi")) entries.push(["alpha-combined-rsi", 0]);
-  return entries
-    .filter(([key, count]) => count > 0 || (key === "alpha-combined-rsi" && (item.config.rsiManufacturingCount || 0) > 0))
-    .sort(([a], [b]) => serviceOrder.indexOf(a) - serviceOrder.indexOf(b));
+type SchemeCardProps = SchemeActions & {
+  item: Scheme;
+  catalog: SchemeList;
+  onDetail: (item: Scheme) => void;
+  onChange: (change: Change) => void;
+};
+
+function SchemeCard({ item, catalog, onDetail, onChange, onOpen, onHistory }: SchemeCardProps) {
+  const builtin = item.id === "builtin-nightly";
+  const permissions = schemePermissions(item, catalog);
+  const owner = builtin ? "系统内置" : permissions.own ? "个人" : item.createdBy ? "其他成员" : "未知";
+  const count = schemeServices(item.config).length;
+  return <li className={item.isNightly ? `${styles.schemeCard} ${styles.schemeCardNightly}` : styles.schemeCard}
+    aria-label={item.isNightly ? "夜间执行方案" : undefined}>
+    <div className={styles.schemeCardHead}>
+      <div className={styles.schemeTitle}>
+        <strong>{item.name}</strong>
+        {item.isNightly && <span className={styles.schemeNightly}>夜间执行</span>}
+      </div>
+      <span className={styles.schemeOwner}>{owner}</span>
+    </div>
+    <span className={styles.schemeMeta}>{builtin ? `内置默认 · ${count} 个服务 · 未指定方案时使用` : `v${item.version} · ${count} 个服务 · 更新 ${formatDateTime(item.updatedAt)}`}</span>
+    <div className={styles.schemeStats}>
+      <span className={styles.schemeStat}><b>{count}</b><span>服务</span></span>
+      <span className={styles.schemeStat}><b>{totalOf(item.config)}</b><span>计划次数</span></span>
+    </div>
+    <div className={styles.schemeActions}>
+      <Button size="sm" variant="secondary" onClick={() => onDetail(item)}>配置明细</Button>
+      {builtin && catalog.canSetNightly && <Button size="sm" variant="secondary" onClick={() => onOpen("editDefault")}>编辑</Button>}
+      {!builtin && <>
+        <span className={styles.schemeActionSpacer} />
+        <Button size="sm" variant="secondary" onClick={() => onHistory(item.id, item.name)}>执行记录</Button>
+        {permissions.launch && <Button size="sm" variant="secondary" onClick={() => onOpen("launch", item.id)}>发起测评</Button>}
+        {(permissions.edit || permissions.setNightly) && <details data-popover="" className={styles.schemeMore}>
+          <summary>更多</summary>
+          <div className={styles.schemeMoreMenu} onClick={event => event.currentTarget.closest("details")?.removeAttribute("open")}>
+            {permissions.edit && <button type="button" onClick={() => onOpen("edit", item.id)}>编辑</button>}
+            {permissions.setNightly && <button type="button" onClick={() => onChange({ action: "setNightly", item })}>设为夜间</button>}
+            {permissions.edit && <button type="button" disabled={!permissions.remove} title={item.isNightly ? "请先由管理员切换夜间配置" : undefined}
+              onClick={() => onChange({ action: "remove", item })}>删除</button>}
+          </div>
+        </details>}
+      </>}
+    </div>
+  </li>;
 }
 
-function schemeTotal(item: Scheme) {
-  return schemeServices(item).reduce((sum, [, count]) => sum + count, 0) + (item.config.rsiManufacturingCount || 0);
-}
-
-export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }: { refresh: number; onOpen: (action: "create" | "edit" | "editDefault" | "launch", id?: string) => void; onHistory: (id: string, name: string) => void; preview?: boolean }) {
-  const [catalog, setCatalog] = useState<Catalog | null>(preview ? previewSchemeCatalog : null);
+export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }: SchemeActions & { refresh: number; preview?: boolean }) {
+  const [catalog, setCatalog] = useState<SchemeList | null>(preview ? previewSchemeCatalog : null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [pending, setPending] = useState<{ action: "remove" | "setNightly"; item: Scheme } | null>(null);
+  const [pending, setPending] = useState<Change | null>(null);
   const [detail, setDetail] = useState<Scheme | null>(null);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (preview) return;
     const controller = new AbortController();
-    fetch("/api/evaluation/unified/batch-schemes", { cache: "no-store", signal: controller.signal }).then(async response => {
-      const value = await response.json(); if (!response.ok) throw new Error(value.error?.message || "读取配置失败");
-      if (!("nightlyEnabled" in value) || !Array.isArray(value.items)) throw new Error("后端版本尚未更新，暂无法管理个人批次配置。");
-      return value as Catalog;
-    }).then(value => { setCatalog(value); setError(""); }).catch(err => { if (!controller.signal.aborted) setError(describeError(err, "读取配置失败")); });
+    fetchSchemeCatalog(controller.signal).then(value => {
+      if (!controller.signal.aborted) { setCatalog(value); setError(""); }
+    }).catch(err => {
+      if (!controller.signal.aborted) setError(describeError(err, "读取配置失败"));
+    });
     return () => controller.abort();
   }, [preview, refresh, retry]);
   async function confirm() {
     if (!pending) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/evaluation/unified/batch-schemes", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ action: pending.action, id: pending.item.id, version: pending.item.version }) });
-      const value = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(value.error?.message || "操作失败");
+      await changeScheme(pending.action, pending.item);
       setPending(null); setRetry(value => value + 1);
     } catch (err) { setError(describeError(err, "操作失败")); setPending(null); }
     finally { setBusy(false); }
@@ -65,11 +102,11 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
   const nightlyState = catalog?.nightlyEnabled === null ? "状态待确认" : catalog?.nightlyEnabled ? "已开启" : "未开启";
   const nightlyConfig = catalog?.storageReady ? catalog?.nightly ? `${catalog.nightly.name} v${catalog.nightly.version}` : "内置默认配置" : "待确认";
   // 夜间实际使用的方案可能未显式指定：此时展示内置默认配置，避免管理员看不到夜间在跑什么。
-  const nightlyScheme = catalog?.nightly ? catalog.items.find(item => item.isNightly) || null : null;
-  const nightlyCard: { name: string; version: number; item: Scheme | null; builtin: boolean } | null = !catalog ? null : catalog.nightly
-    ? { name: catalog.nightly.name, version: catalog.nightly.version, item: nightlyScheme, builtin: false }
-    : { name: "内置默认配置", version: 0, builtin: true, item: catalog.defaultConfig ? { id: "builtin-nightly", name: "内置默认配置", version: 0, createdBy: null, isNightly: true, updatedAt: "", config: catalog.defaultConfig } : null };
-  const nightlyItem = nightlyCard?.item || null;
+  const nightlyItem: Scheme | undefined = catalog?.nightly
+    ? catalog.items.find(item => item.isNightly && (!catalog.nightly?.id || item.id === catalog.nightly.id))
+    : catalog?.defaultConfig && { id: "builtin-nightly", name: "内置默认配置", version: 0, createdBy: null, isNightly: true, updatedAt: "", config: catalog.defaultConfig };
+  const visible = nightlyItem ? [nightlyItem, ...schemeItems] : schemeItems;
+  const caps = capsOf(catalog);
 
   return <div className={styles.schemeManagement}>
     {error && <InlineAlert tone="danger" action={<RetryReadButton size="sm" onClick={() => setRetry(value => value + 1)}>重试</RetryReadButton>}>{error}</InlineAlert>}
@@ -80,78 +117,23 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
           <span className={styles.schemeStatusDot} data-on={catalog.nightlyEnabled === true ? "true" : catalog.nightlyEnabled === false ? "false" : "unknown"} />
           夜间调度{nightlyState}{catalog.storageReady ? ` · ${nightlyConfig}` : ""}
         </span>
-        {catalog.canManage && <Button className={styles.schemeCreate} variant="primary" onClick={() => onOpen("create")}>新建批次配置</Button>}
+        {catalog.storageReady && catalog.canManage && <Button className={styles.schemeCreate} variant="primary" onClick={() => onOpen("create")}>新建批次配置</Button>}
       </div>
       {!catalog.storageReady ? <InlineAlert tone="warning">批次配置管理尚未完成数据库迁移。</InlineAlert> : <>
         <div className={styles.schemeListArea}>
         {!gridItems.length && <EmptyState state="empty" title="暂无批次配置" description="创建配置后可以重复发起测评。" />}
-        {(nightlyCard || schemeItems.length > 0) && <ul className={styles.schemeGrid}>
-          {nightlyCard && <li className={`${styles.schemeCard} ${styles.schemeCardNightly}`} aria-label="夜间执行方案">
+        <ul className={styles.schemeGrid}>
+          {!nightlyItem && catalog.nightly && <li className={`${styles.schemeCard} ${styles.schemeCardNightly}`} aria-label="夜间执行方案">
             <div className={styles.schemeCardHead}>
               <div className={styles.schemeTitle}>
-                <strong>{nightlyCard.name}</strong>
-                <span className={styles.schemeNightly}>夜间执行</span>
+                <strong>{catalog.nightly.name}</strong><span className={styles.schemeNightly}>夜间执行</span>
               </div>
-              <span className={styles.schemeOwner}>{nightlyCard.builtin || nightlyItem?.name === "内置默认配置" ? "系统内置" : nightlyItem?.createdBy === catalog.userId ? "个人" : nightlyItem?.createdBy ? "其他成员" : "未知"}</span>
             </div>
-            {nightlyItem ? <>
-              <span className={styles.schemeMeta}>{nightlyCard.builtin ? `内置默认 · ${schemeServices(nightlyItem).length} 个服务 · 未指定方案时使用` : `v${nightlyItem.version} · ${schemeServices(nightlyItem).length} 个服务 · 更新 ${formatDateTime(nightlyItem.updatedAt)}`}</span>
-              <div className={styles.schemeStats}>
-                <span className={styles.schemeStat}><b>{schemeServices(nightlyItem).length}</b><span>服务</span></span>
-                <span className={styles.schemeStat}><b>{schemeTotal(nightlyItem)}</b><span>计划次数</span></span>
-              </div>
-              <div className={styles.schemeActions}>
-                <Button size="sm" variant="secondary" onClick={() => setDetail(nightlyItem)}>配置明细</Button>
-                {nightlyCard.builtin && catalog.canSetNightly && <Button size="sm" variant="secondary" onClick={() => onOpen("editDefault")}>编辑</Button>}
-                {!nightlyCard.builtin && <>
-                  <span className={styles.schemeActionSpacer} />
-                  <Button size="sm" variant="secondary" onClick={() => onHistory(nightlyItem.id, nightlyItem.name)}>执行记录</Button>
-                  {nightlyItem.createdBy === catalog.userId && catalog.canRun && <Button size="sm" variant="secondary" onClick={() => onOpen("launch", nightlyItem.id)}>发起测评</Button>}
-                  {nightlyItem.createdBy === catalog.userId && catalog.canManage && <details data-popover="" className={styles.schemeMore}>
-                    <summary>更多</summary>
-                    <div className={styles.schemeMoreMenu}>
-                      <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onOpen("edit", nightlyItem.id); }}>编辑</button>
-                      <button type="button" disabled title="请先由管理员切换夜间配置" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setPending({ action: "remove", item: nightlyItem }); }}>删除</button>
-                    </div>
-                  </details>}
-                </>}
-              </div>
-            </> : <span className={styles.schemeMeta}>v{nightlyCard.version} · 由管理员维护，当前账号无权查看该方案明细。</span>}
+            <span className={styles.schemeMeta}>v{catalog.nightly.version} · 由管理员维护，当前账号无权查看该方案明细。</span>
           </li>}
-          {schemeItems.map(item => {
-            const own = item.createdBy === catalog.userId;
-            const services = schemeServices(item);
-            const showMore = Boolean((own && catalog.canManage) || (catalog.canSetNightly && !item.isNightly));
-            return <li key={item.id} className={styles.schemeCard}>
-              <div className={styles.schemeCardHead}>
-                <div className={styles.schemeTitle}>
-                  <strong>{item.name}</strong>
-                  {item.isNightly && <span className={styles.schemeNightly}>夜间配置</span>}
-                </div>
-                <span className={styles.schemeOwner}>{own ? "个人" : item.createdBy ? "其他成员" : "未知"}</span>
-              </div>
-              <span className={styles.schemeMeta}>v{item.version} · {services.length} 个服务 · 更新 {formatDateTime(item.updatedAt)}</span>
-              <div className={styles.schemeStats}>
-                <span className={styles.schemeStat}><b>{services.length}</b><span>服务</span></span>
-                <span className={styles.schemeStat}><b>{schemeTotal(item)}</b><span>计划次数</span></span>
-              </div>
-              <div className={styles.schemeActions}>
-                <Button size="sm" variant="secondary" onClick={() => setDetail(item)}>配置明细</Button>
-                <span className={styles.schemeActionSpacer} />
-                <Button size="sm" variant="secondary" onClick={() => onHistory(item.id, item.name)}>执行记录</Button>
-                {own && catalog.canRun && <Button size="sm" variant="secondary" onClick={() => onOpen("launch", item.id)}>发起测评</Button>}
-                {showMore && <details data-popover="" className={styles.schemeMore}>
-                  <summary>更多</summary>
-                  <div className={styles.schemeMoreMenu}>
-                    {own && catalog.canManage && <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onOpen("edit", item.id); }}>编辑</button>}
-                    {catalog.canSetNightly && !item.isNightly && <button type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setPending({ action: "setNightly", item }); }}>设为夜间</button>}
-                    {own && catalog.canManage && <button type="button" disabled={item.isNightly} title={item.isNightly ? "请先由管理员切换夜间配置" : undefined} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setPending({ action: "remove", item }); }}>删除</button>}
-                  </div>
-                </details>}
-              </div>
-            </li>;
-          })}
-        </ul>}
+          {visible.map(item => <SchemeCard key={item.id} item={item} catalog={catalog}
+            onOpen={onOpen} onHistory={onHistory} onDetail={setDetail} onChange={setPending} />)}
+        </ul>
         </div>
         <Pagination page={schemePage} pages={schemePages} total={gridItems.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
       </>}
@@ -174,10 +156,10 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
           <table className={styles.detailTable}>
             <caption className="sr-only">各服务题量与并发上限</caption>
             <thead><tr><th>服务</th><th>题数</th><th>并发</th></tr></thead>
-            <tbody>{schemeServices(detail).map(([key, count]) => <tr key={key}>
+            <tbody>{schemeServices(detail.config).map(key => <tr key={key}>
               <th scope="row">{catalog?.serviceLabels?.[key] || serviceLabel(key)}{key === "alpha-combined-rsi" ? "（配比题）" : ""}</th>
-              <td>{count}</td>
-              <td>{detail.config.concurrency?.[key] ?? catalog?.concurrencyCaps?.[key] ?? 5}</td>
+              <td>{detail.config.services[key] ?? 0}</td>
+              <td>{effectiveConcurrency(detail.config, caps, key)}</td>
             </tr>)}
               {(detail.config.rsiManufacturingCount || 0) > 0 && <tr><th scope="row">配比+制备 RSI（制备专项）</th><td>{detail.config.rsiManufacturingCount}</td><td>与 1109 共用</td></tr>}
             </tbody>
@@ -187,7 +169,7 @@ export function BatchSchemesList({ refresh, onOpen, onHistory, preview = false }
         <section className={styles.detailSection}>
           <h3>运行</h3>
           <div className={styles.detailRows}>
-            <div className={styles.detailRow}><span>预计运行</span><b>{schemeTotal(detail)} 次</b></div>
+            <div className={styles.detailRow}><span>预计运行</span><b>{totalOf(detail.config)} 次</b></div>
           </div>
         </section>
       </div>}

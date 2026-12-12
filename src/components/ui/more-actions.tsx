@@ -1,7 +1,11 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import uiStyles from "./ui.module.css";
+import { IconButton } from "./icon-button";
+
+function MoreDots() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>;
+}
 
 export function MoreActions({ label, onOpen, children, variant }: { label: string; variant?: "row"; onOpen?: () => void; children: (close: () => void) => ReactNode }) {
   const moreId = useId();
@@ -10,10 +14,11 @@ export function MoreActions({ label, onOpen, children, variant }: { label: strin
     document.getElementById(moreId)?.hidePopover();
     document.getElementById(triggerId)?.focus();
   }
+  const trigger = variant === "row"
+    ? <button id={triggerId} type="button" className="run-action-button" popoverTarget={moreId} title={label} aria-label={label}><MoreDots /></button>
+    : <IconButton id={triggerId} label={label} popoverTarget={moreId}><MoreDots /></IconButton>;
   return <>
-    <button id={triggerId} type="button" className={variant === "row" ? "run-action-button" : uiStyles.roundIconButton} popoverTarget={moreId} title={label} aria-label={label}>
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-    </button>
+    {trigger}
     <div popover="auto" id={moreId} className="run-action-menu run-detail-menu" role="group" aria-label={label}
       onBeforeToggle={event => {
         const trigger = document.getElementById(triggerId);

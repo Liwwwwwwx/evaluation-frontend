@@ -1,20 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
-import { createRequire } from 'node:module';
+import { loadProxy, NextRequest } from './helpers/load-proxy.mjs';
 
-const require = createRequire(import.meta.url);
-const { NextRequest } = require('next/server');
-function load(path, aliases) {
-  const source = fs.readFileSync(new URL(path, import.meta.url), 'utf8');
-  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const mod = { exports: {} };
-  new Function('require', 'module', 'exports', output)(name => aliases[name] || require(name), mod, mod.exports);
-  return mod.exports;
-}
-const { proxyUnified } = load('../src/lib/unified-evaluation-proxy.ts', { '@/lib/evaluation-auth-proxy': { backendOrigin: () => 'http://127.0.0.1:7714' } });
-const { POST } = load('../src/app/api/evaluation/unified/runs/hide/route.ts', { '@/lib/unified-evaluation-proxy': { proxyUnified } });
+const { POST } = loadProxy('app/api/evaluation/unified/runs/hide/route');
 
 test('运行隐藏请求通过统一代理转发并保留鉴权与同源检查', async t => {
   const previousFetch = globalThis.fetch;

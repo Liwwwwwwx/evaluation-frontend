@@ -1,4 +1,4 @@
-.page { width: 100%; max-width: 832px; margin: 0 auto; padding: 48px 32px 64px; color: var(--color-fg); overflow-wrap: anywhere; }
+.page { width: 100%; max-width: 768px; margin: 0 auto; padding: 48px 32px 64px; color: var(--color-fg); overflow-wrap: anywhere; }
 .header { margin-bottom: 32px; }
 .brand, .meta, .notice { color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
 .brand { margin: 0 0 16px; }

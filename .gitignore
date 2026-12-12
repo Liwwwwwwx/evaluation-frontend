@@ -5,3 +5,7 @@ out/
 !.env.example
 *.tsbuildinfo
 .DS_Store
+
+/prototypes/human-review-redesign/
+/prototypes/human-review-redesign-v2/
+/prototypes/score-panel-redesign/

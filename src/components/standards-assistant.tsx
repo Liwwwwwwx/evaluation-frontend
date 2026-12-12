@@ -5,6 +5,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type 
 import { createRequestKey } from "@/lib/request-key";
 import { isMoeQuestion } from "@/lib/moe-question";
 import { assistantDraftKey, clearDraft, readDraft, writeDraft } from "@/lib/assistant-draft";
+import { canEvaluateQuestion } from "@/lib/evaluation-access";
 import { useAuth } from "@/components/auth-gate";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
 import { Button } from "@/components/ui";
@@ -69,13 +70,16 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
     setError("");
     setStep(2);
   }
-  async function generate(questionText: string) {
-    if (busy) return;
+  function canGenerateFor(target: Question | null) {
+    return user.permissions?.includes("team-services:write") && canEvaluateQuestion(user.evaluationAccess, target || {});
+  }
+  async function generate(questionText: string, target = selected) {
+    if (busy || !canGenerateFor(target)) return;
     const input = questionText.trim();
     if (input.length < 8 || input.length > 4000) { setError("请输入 8 至 4000 个字符的问题。"); return; }
     setBusy(true); setError(""); setResult(null); setCurrentId(null); setEditing(false); setNotice("");
     try {
-      const response = await fetch("/api/evaluation/standards", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: input }) });
+      const response = await fetch("/api/evaluation/standards", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: input, questionRef: target ? { questionId: target.id, datasetVersion: target.datasetVersion } : undefined }) });
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.error?.message || "生成失败，请稍后重试。");
       if (!Array.isArray(data.evaluationCriteria) || !Array.isArray(data.explicitRequirements) || !Array.isArray(data.missingInformation) || typeof data.verification?.message !== "string") throw new Error("返回结果格式异常，请稍后重试。");
@@ -97,7 +101,8 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
         : data.items.find((item: Saved) => item.state === "confirmed") || data.items.find((item: Saved) => item.state === "draft");
       if (standardId && !existing) throw new Error("这份细则已更新，请返回题目重新打开。");
       if (existing) { setResult({ ...existing.content, model: existing.model }); setCurrentId(existing.id); setStep(2); setNotice(existing.state === "confirmed" ? "已加载该题当前确认标准。" : "已加载该题最新草稿。"); }
-      else { setNotice("该题暂无保存的标准，正在生成。"); void generate(value.question); }
+      else if (canGenerateFor(value)) { setNotice("该题暂无保存的标准，正在生成。"); void generate(value.question, value); }
+      else setNotice("该题暂无保存的标准，当前账号无权生成。");
     } catch (reason) { if (request === requestRef.current) setError(describeError(reason, "标准读取失败")); }
     finally { if (request === requestRef.current) setStorageBusy(false); }
   }
@@ -162,7 +167,7 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
         <span className={styles.counter}>{question.length} / 4000</span>
         <div className={styles.footActions}>
           <Button type="button" variant="ghost" disabled={busy || storageBusy || (!question && !result && !error)} onClick={reset}>清空</Button>
-          <Button type="submit" variant="primary" loading={busy} disabled={storageBusy}>{busy ? "正在生成" : "生成标准"}</Button>
+          <Button type="submit" variant="primary" size="lg" loading={busy} disabled={storageBusy || !canGenerateFor(selected)}>{busy ? "正在生成" : "生成标准"}</Button>
         </div>
       </div>
     </form> : <div className={styles.stepShell}>
@@ -218,8 +223,8 @@ export function StandardsAssistant({ ref, onUseForScore }: { ref?: Ref<Standards
           <div className={styles.footActions}>
             <Button type="button" variant="secondary" disabled={busy || storageBusy} onClick={() => goStep(1)}>上一步</Button>
             {selected && <Button type="button" variant="ghost" disabled={storageBusy} onClick={() => { if (!editing) setCurrentId(null); setEditing(value => !value); }}>{editing ? "完成编辑" : "编辑标准"}</Button>}
-            {selected && <Button type="button" variant="ghost" disabled={storageBusy} onClick={save}>保存草稿</Button>}
-            {currentId && saved.find(item => item.id === currentId)?.state === "draft" && <Button type="button" variant="ghost" disabled={storageBusy || editing} onClick={confirm}>确认标准</Button>}
+            {user.canManageAccounts && selected && <Button type="button" variant="ghost" disabled={storageBusy} onClick={save}>保存草稿</Button>}
+            {user.canManageAccounts && currentId && saved.find(item => item.id === currentId)?.state === "draft" && <Button type="button" variant="ghost" disabled={storageBusy || editing} onClick={confirm}>确认标准</Button>}
             <Button type="button" variant="ghost" onClick={exportMarkdown}>导出 Markdown</Button>
             <Button type="button" variant="primary" disabled={busy || storageBusy || editing} onClick={() => { const problem = onUseForScore(question, result); setError(problem); }}>用此标准评分</Button>
           </div>

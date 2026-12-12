@@ -13,7 +13,7 @@ import { AnswerMarkdown } from "@/components/answer-markdown";
 import { ArtifactLinkContext, ArtifactPreviewContext, artifactStorageIdentity } from "@/components/artifact-link-context";
 import { ArtifactStlPreview } from "@/components/artifact-stl-preview";
 import { parsePreviewTable } from "@/lib/artifact-preview";
-import { Button, Dialog } from "@/components/ui";
+import { Button, Dialog, IconButton } from "@/components/ui";
 import { record, safeHttpUrl, text } from "@/lib/structured-results";
 import styles from "./result-artifact-list.module.css";
 
@@ -52,14 +52,14 @@ function ModelPreview({ src, title }: { src: string; title: string }) {
     element.addEventListener("load", onLoad); element.addEventListener("error", onError);
     return () => { element.removeEventListener("load", onLoad); element.removeEventListener("error", onError); };
   }, []);
-  if (!enabled) return <button type="button" className="secondary-button" onClick={() => setEnabled(true)}>查看三维模型</button>;
-  return <div className="result-model-preview">{error ? <div role="status"><p>{error}</p><button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新加载模型预览…"); setError(""); setLoaded(false); setAttempt(value => value + 1); }}>重试模型预览</button></div> : <>{!loaded && <p className="run-score-note" role="status">{ready ? "正在读取三维文件…" : "正在加载三维查看器…"}</p>}{ready && createElement("model-viewer", { key: attempt, ref: viewerRef, src: `${src}?previewAttempt=${attempt}`, alt: title, "camera-controls": true, "touch-action": "pan-y", "interaction-prompt": "none", "shadow-intensity": "0.5", class: "result-model-canvas" })}<p className="run-score-note">拖动旋转、滚轮缩放；模型内容以原服务文件为准。</p></>}</div>;
+  if (!enabled) return <Button type="button" variant="secondary" onClick={() => setEnabled(true)}>查看三维模型</Button>;
+  return <div className="result-model-preview">{error ? <div role="status"><p>{error}</p><Button type="button" variant="secondary" onClick={() => { showMessage("info", "正在重新加载模型预览…"); setError(""); setLoaded(false); setAttempt(value => value + 1); }}>重试模型预览</Button></div> : <>{!loaded && <p className="run-score-note" role="status">{ready ? "正在读取三维文件…" : "正在加载三维查看器…"}</p>}{ready && createElement("model-viewer", { key: attempt, ref: viewerRef, src: `${src}?previewAttempt=${attempt}`, alt: title, "camera-controls": true, "touch-action": "pan-y", "interaction-prompt": "none", "shadow-intensity": "0.5", class: "result-model-canvas" })}<p className="run-score-note">拖动旋转、滚轮缩放；模型内容以原服务文件为准。</p></>}</div>;
 }
 
 function ImagePreview({ src, title }: { src: string; title: string }) {
   const showMessage = useActionMessage();
   const [error, setError] = useState(false); const [attempt, setAttempt] = useState(0);
-  if (error) return <div role="status"><p className="run-score-note">图片预览失败，可重试或下载原文件。</p><button type="button" className="secondary-button" onClick={() => { showMessage("info", "正在重新加载图片…"); setError(false); setAttempt(value => value + 1); }}>重新加载图片</button></div>;
+  if (error) return <div role="status"><p className="run-score-note">图片预览失败，可重试或下载原文件。</p><Button type="button" variant="secondary" onClick={() => { showMessage("info", "正在重新加载图片…"); setError(false); setAttempt(value => value + 1); }}>重新加载图片</Button></div>;
   return <img className="result-preview-image" src={`${src}?previewAttempt=${attempt}`} alt={title} loading="lazy" onError={() => setError(true)} />;
 }
 
@@ -143,6 +143,8 @@ function fileEntries(values: unknown, prefix: string) {
     const file = record(value);
     const original = safeHttpUrl(file?.url);
     const localProofName = file?.source === "nexus_verified_source" ? text(file.name) : "";
+    const title = text(file?.name) || `文件 ${index + 1}`;
+    if (title.startsWith(".")) return [];
     if (!original && !/^[a-zA-Z_][a-zA-Z0-9_]{0,119}\.(lean|json)$/.test(localProofName)) return [];
     const source = original ? new URL(original) : null;
     const filename = source?.pathname.split("/").pop() || localProofName;
@@ -150,14 +152,14 @@ function fileEntries(values: unknown, prefix: string) {
     try { extension = decodeURIComponent(filename).split(".").pop()?.toLowerCase() || ""; } catch { /* 按未知格式展示。 */ }
     const storageIdentity = DOWNLOAD_EXTENSIONS.has(extension) ? artifactStorageIdentity(original) : "";
     return [{ src: `${prefix}/artifacts/${index}`, original, storageIdentity, extension, size: previewType(file),
-      title: text(file?.name) || `文件 ${index + 1}` }];
+      title }];
   });
 }
 
 export type SharedArtifact = { index: number; name: string; extension: string; size?: number };
 
 function sharedFileEntries(values: SharedArtifact[], prefix: string): ReturnType<typeof fileEntries> {
-  return values.filter(file => Number.isInteger(file?.index) && file.index >= 0 && file.index < 1000).map(file => {
+  return values.filter(file => Number.isInteger(file?.index) && file.index >= 0 && file.index < 1000 && !text(file.name).startsWith(".")).map(file => {
     const src = `${prefix}/artifacts/${file.index}`;
     const extension = DOWNLOAD_EXTENSIONS.has(file.extension) ? file.extension : "";
     return { src, original: "", storageIdentity: src, extension, size: previewType(file),
@@ -287,14 +289,14 @@ export function ResultArtifacts({ run, runId, turns, firstQuestion, headerHost, 
       className={`result-preview-dialog${expanded ? " is-expanded" : ""}`}
       contentClassName="result-preview-shell"
       headerActions={<div className="result-preview-actions">
-        {active && <a className="secondary-button" href={activeSrc} download={activeTitle}>下载</a>}
-        {activeOriginal && <a className="secondary-button" href={activeOriginal} target="_blank" rel="noopener noreferrer">原始地址</a>}
-        <button type="button" className="secondary-button" onClick={() => setExpanded(value => !value)}>{expanded ? "退出全屏" : "全屏"}</button>
+        {active && <IconButton size="sm" label="下载" href={activeSrc} download={activeTitle}><RunActionIcon action="export" /></IconButton>}
+        {activeOriginal && <IconButton size="sm" label="原始地址" href={activeOriginal} target="_blank" rel="noopener noreferrer"><RunActionIcon action="external" /></IconButton>}
+        <IconButton size="sm" label={expanded ? "退出全屏" : "全屏"} onClick={() => setExpanded(value => !value)}><RunActionIcon action={expanded ? "collapse" : "expand"} /></IconButton>
       </div>}
       footer={active ? <>
-        <button type="button" className="secondary-button" disabled={position <= 0} onClick={() => setActiveSrc(valid[position - 1].src)}>上一个</button>
+        <Button type="button" variant="secondary" disabled={position <= 0} onClick={() => setActiveSrc(valid[position - 1].src)}>上一个</Button>
         <span className="result-preview-counter" aria-live="polite">{position + 1} / {valid.length}</span>
-        <button type="button" className="secondary-button" disabled={position >= valid.length - 1} onClick={() => setActiveSrc(valid[position + 1].src)}>下一个</button>
+        <Button type="button" variant="secondary" disabled={position >= valid.length - 1} onClick={() => setActiveSrc(valid[position + 1].src)}>下一个</Button>
       </> : undefined}
     >
       {active && <div className="result-preview-content" key={activeSrc}>

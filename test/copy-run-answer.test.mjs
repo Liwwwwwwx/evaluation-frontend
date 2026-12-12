@@ -1,20 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 
-const cache = new Map();
-function source(path) {
-  if (cache.has(path)) return cache.get(path);
-  const compiled = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "([^\"]+)"/g, (_, specifier) => {
-    if (!specifier.startsWith('@/')) return `from "${import.meta.resolve(specifier)}"`;
-    return `from "${source('../src/' + specifier.slice(2) + '.ts')}"`;
-  });
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-  cache.set(path, url); return url;
-}
-const { copyableRunAnswer } = await import(source('../src/lib/copy-run-answer.ts'));
+const { copyableRunAnswer } = await importSource('../src/lib/copy-run-answer.ts');
 
 test('复制正文、团队输出和最终总结，按页面顺序保留 Markdown 并过滤过程与内部状态', () => {
   const content = '[start]开头\n\n结尾 $k=1$[end]';

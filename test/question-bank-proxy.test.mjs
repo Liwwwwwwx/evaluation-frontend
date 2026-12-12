@@ -1,17 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
-import { createRequire } from 'node:module';
+import { loadProxy, NextRequest } from './helpers/load-proxy.mjs';
 
-const require = createRequire(import.meta.url);
-const { NextRequest } = require('next/server');
-const source = fs.readFileSync(new URL('../src/app/api/question-bank/[action]/route.ts', import.meta.url), 'utf8');
-const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-const mod = { exports: {} };
-const requireWithAlias = name => name === '@/lib/evaluation-auth-proxy' ? { backendOrigin: () => 'http://127.0.0.1:7714' } : require(name);
-new Function('require', 'module', 'exports', output)(requireWithAlias, mod, mod.exports);
-const { GET } = mod.exports;
+const { GET } = loadProxy('app/api/question-bank/[action]/route');
 
 test('题库代理转发测试集列表与筛选参数', async t => {
   const previousFetch = globalThis.fetch;
@@ -33,4 +24,10 @@ test('题库代理转发测试集列表与筛选参数', async t => {
   assert.equal(requests[1].url.searchParams.get('testSet'), '材料研发测试案例集');
   assert.equal(requests[1].url.searchParams.get('source'), 'fixed');
   assert.equal(requests[1].url.searchParams.has('ignored'), false);
+  await GET(request('/api/question-bank/questions?catalog=all&categories=1&category=:advanced_research&search=abc&offset=20'), params('questions'));
+  assert.equal(requests[2].url.searchParams.get('catalog'), 'all');
+  assert.equal(requests[2].url.searchParams.get('categories'), '1');
+  assert.equal(requests[2].url.searchParams.get('category'), ':advanced_research');
+  assert.equal(requests[2].url.searchParams.get('search'), 'abc');
+  assert.equal(requests[2].url.searchParams.get('offset'), '20');
 });

@@ -3,9 +3,10 @@
 import { useActionMessage } from "@/components/ui/action-message";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { StandardsQuestionPicker, type Question } from "@/components/standards-question-picker";
-import { Button, InlineAlert, Select, Textarea } from "@/components/ui";
+import { Button, ConfirmDialog, InlineAlert, Select, Textarea } from "@/components/ui";
 import { createRequestKey } from "@/lib/request-key";
 import { assistantDraftKey, clearDraft, readDraft, writeDraft } from "@/lib/assistant-draft";
+import { canEvaluateQuestion } from "@/lib/evaluation-access";
 import { useAuth } from "@/components/auth-gate";
 import { describeError } from "@/lib/error-message";
 import styles from "./direct-score.module.css";
@@ -85,6 +86,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
   const [result, setResult] = useState<Result | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [hydrated, setHydrated] = useState(false);
+  const [pendingStandard, setPendingStandard] = useState<{ question: string; generated: string } | null>(null);
   const request = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = loadingStandards || generating || scoring;
@@ -119,16 +121,23 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
     setStep(next);
   }
 
+  function applyStandard(newQuestion: string, generated: string) {
+    request.current++;
+    setSelected(null); setQuestion(newQuestion); setStandards([]); setStandardId(""); setStandard(generated); setAnswer(""); setAttachments([]); setResult(null); setError(""); setStep(2);
+    setNotice("已带入题目和标准，请审阅后粘贴输出。此标准按自定义文本评分。");
+  }
+
   useImperativeHandle(ref, () => ({
     hasWork: () => Boolean(question || standard || answer || attachments.length || result || busy),
     useStandard: (newQuestion, content) => {
       if (busy) return "回答评分正在处理，请稍后再带入标准。";
       const generated = standardText(content);
       if (generated.length > 20000) return "标准超过 20000 字，请缩短后再用于评分。";
-      if ((question || standard || answer || attachments.length || result) && !window.confirm("带入后将替换回答评分中现有的题目、标准、输出和附件。继续？")) return "已取消带入，回答评分中的内容未更改。";
-      request.current++;
-      setSelected(null); setQuestion(newQuestion); setStandards([]); setStandardId(""); setStandard(generated); setAnswer(""); setAttachments([]); setResult(null); setError(""); setStep(2);
-      setNotice("已带入题目和标准，请审阅后粘贴输出。此标准按自定义文本评分。");
+      if (question || standard || answer || attachments.length || result) {
+        setPendingStandard({ question: newQuestion, generated });
+        return "";
+      }
+      applyStandard(newQuestion, generated);
       return "";
     },
   }));
@@ -175,12 +184,15 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
     finally { if (request.current === current) setLoadingStandards(false); }
   }
 
+  const canUseModel = user.permissions?.includes("team-services:write") && canEvaluateQuestion(user.evaluationAccess, selected || {});
+  const questionRef = selected ? { questionId: selected.id, datasetVersion: selected.datasetVersion } : undefined;
+
   async function generate() {
     if (busy) return;
     if (question.trim().length < 8 || question.trim().length > 4000) { setError("题目需要 8 至 4000 个字符。"); return; }
     setGenerating(true); setError(""); setNotice(""); setResult(null);
     try {
-      const data = await readResponse<StandardContent>(await fetch("/api/evaluation/standards", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.trim() }) }));
+      const data = await readResponse<StandardContent>(await fetch("/api/evaluation/standards", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.trim(), questionRef }) }));
       if (!Array.isArray(data.explicitRequirements) || !Array.isArray(data.evaluationCriteria) || !Array.isArray(data.missingInformation) || typeof data.domain !== "string" || typeof data.taskType !== "string") throw new Error("生成结果格式异常，请重试。");
       const generated = standardText(data);
       if (generated.length > 20000) throw new Error("生成的标准过长，请缩短后使用。");
@@ -196,7 +208,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
     try {
       const chosen = selected && standardId ? { type: "saved", id: standardId, questionId: selected.id, datasetVersion: selected.datasetVersion } : { type: "text", text: standard };
       const files = await Promise.all(attachments.map(async file => ({ filename: file.name, content: await fileBase64(file) })));
-      const data = await readResponse<Result>(await fetch("/api/evaluation/direct-score", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.trim(), standard: chosen, answer, attachments: files }) }));
+      const data = await readResponse<Result>(await fetch("/api/evaluation/direct-score", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": createRequestKey() }, body: JSON.stringify({ question: question.trim(), questionRef, standard: chosen, answer, attachments: files }) }));
       if (!data.scores?.deepSeekScore || !data.scores?.qwenScore) throw new Error("评分结果格式异常，请重试。");
       setResult(data);
       showMessage("success", "评分已完成");
@@ -223,7 +235,7 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
       <section className={styles.stepCard}>
         <div className={styles.stepHead}>
           {step === 1 && <><div><h2 id="direct-score-question-heading">题目</h2><p>要评分的题目原文</p></div><Button type="button" variant="secondary" disabled={busy} onClick={() => setPickerOpen(true)}>从题库选择</Button></>}
-          {step === 2 && <><div><h2 id="direct-score-standard-heading">评分标准</h2><p>用于逐条判断回答质量</p></div><Button type="button" variant="secondary" disabled={busy} loading={generating} onClick={() => void generate()}>{generating ? "正在生成" : "根据题目生成"}</Button></>}
+          {step === 2 && <><div><h2 id="direct-score-standard-heading">评分标准</h2><p>用于逐条判断回答质量</p></div><Button type="button" variant="secondary" disabled={busy || !canUseModel} loading={generating} onClick={() => void generate()}>{generating ? "正在生成" : "根据题目生成"}</Button></>}
           {step === 3 && <><div><h2 id="direct-score-answer-heading">待评分输出</h2><p>粘贴服务回答，附件会随答案一起交给评委</p></div><div className={styles.answerTools}>
             <span className={styles.counter}>{answer.length} / 60000</span>
             <Button type="button" variant="secondary" disabled={busy} onClick={() => fileInput.current?.click()}>添加附件</Button>
@@ -277,9 +289,25 @@ export function DirectScore({ ref }: { ref?: Ref<DirectScoreHandle> }) {
         {step > 1 && <Button type="button" variant="secondary" disabled={busy} onClick={() => goStep((step - 1) as 1 | 2 | 3)}>上一步</Button>}
         {step < 3
           ? <Button type="button" variant="primary" disabled={busy || !filled[step - 1]} onClick={() => goStep((step + 1) as 1 | 2 | 3)}>下一步</Button>
-          : <Button type="button" variant="primary" loading={scoring} disabled={!ready || busy} onClick={() => void score()}>{scoring ? "正在评分" : "开始评分"}</Button>}
+          : <Button type="button" variant="primary" size="lg" loading={scoring} disabled={!ready || busy || !canUseModel} onClick={() => void score()}>{scoring ? "正在评分" : "开始评分"}</Button>}
       </div>
     </div>
     <StandardsQuestionPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onSelect={selectQuestion} description="选择题目后可以查看关联标准。" />
+    <ConfirmDialog
+      open={Boolean(pendingStandard)}
+      onClose={() => {
+        setPendingStandard(null);
+        showMessage("info", "已取消带入，回答评分中的内容未更改。");
+      }}
+      onConfirm={() => {
+        const next = pendingStandard;
+        setPendingStandard(null);
+        if (next) applyStandard(next.question, next.generated);
+      }}
+      title="替换回答评分内容？"
+      description="带入后将替换回答评分中现有的题目、标准、输出和附件。"
+      confirmLabel="替换并带入"
+      danger
+    />
   </main>;
 }

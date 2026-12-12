@@ -67,12 +67,13 @@ export function Evaluate() {
   const mounted = useRef(false);
   const { user } = useAuth();
   const canWrite = user.permissions?.includes("team-services:write");
+  const restricted = Boolean(user.evaluationAccess);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<RunInputFile[]>([]);
   const [source, setSource] = useState<BankQuestion | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [service, setService] = useState("mission-material");
-  const [services, setServices] = useState(evaluationServiceCatalog);
+  const [services, setServices] = useState(() => restricted ? [] : evaluationServiceCatalog);
   const mode = evaluationMode(service);
   const modeServices = services.filter(item => evaluationMode(item.key) === mode);
   const lastSelection = useRef({ direct: "mission-material", alpha: "alpha-web-material" });
@@ -135,11 +136,20 @@ export function Evaluate() {
       const available = availableEvaluationServices(data.items);
       setServices(available);
       // 待确认请求必须保留原服务，避免在刷新后改投其他服务。
-      setService(current => sessionStorage.getItem("evaluation-unified-pending") ? current : preferredEvaluationService(available, current));
-      if (!available.some(item => item.enabled)) setSubmitError("测评执行尚未启用，当前可查看题库和运行记录。");
+      setService(current => {
+        if (sessionStorage.getItem("evaluation-unified-pending")) return current;
+        const preferred = preferredEvaluationService(available, current);
+        if (!restricted || available.some(item => item.key === preferred && item.enabled)) return preferred;
+        return available.find(item => item.enabled)?.key ?? preferred;
+      });
+      if (!available.some(item => item.enabled)) {
+        setSubmitError(restricted && canWrite ? "当前账号暂无可用的测评服务，请联系管理员。"
+          : restricted ? "当前账号仅查看，可浏览题库和运行记录。"
+            : "测评执行尚未启用，当前可查看题库和运行记录。");
+      }
     }).catch(error => { if (!controller.signal.aborted) setSubmitError(message(error)); });
     return () => controller.abort();
-  }, []);
+  }, [canWrite, restricted]);
 
   useEffect(() => {
     if (!user.id) return;
@@ -610,7 +620,7 @@ export function Evaluate() {
           </div>
         )}
 
-        {pages > 1 && <Pagination page={page + 1} pages={pages} total={total} pageSize={PAGE_SIZE} disabled={loading} onPageChange={(next) => setPage(next - 1)} />}
+        <Pagination page={page + 1} pages={Math.max(1, pages)} total={total} pageSize={PAGE_SIZE} disabled={loading} onPageChange={(next) => setPage(next - 1)} />
       </Dialog>
 
       <ConfirmDialog

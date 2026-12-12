@@ -226,7 +226,7 @@ function remarkCjkBoldFallback() {
 
 const sanitizeSchema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "div", "figure", "figcaption", "img", "table", "thead", "tbody", "tr", "th", "td"],
+  tagNames: [...(defaultSchema.tagNames ?? []), "div", "figure", "figcaption", "img", "table", "thead", "tbody", "tr", "th", "td", "mark"],
   attributes: {
     ...defaultSchema.attributes,
     a: [...(defaultSchema.attributes?.a ?? []), "target", "rel"],

@@ -1,24 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-const cache = new Map();
-function source(path) {
-  if (cache.has(path)) return cache.get(path);
-  const compiled = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
-    if (!specifier.startsWith('@/')) return `from "${import.meta.resolve(specifier)}"`;
-    const base = '../src/' + specifier.slice(2); const relative = fs.existsSync(new URL(base + '.tsx', import.meta.url)) ? base + '.tsx' : base + '.ts';
-    return `from "${source(relative)}"`;
-  });
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`; cache.set(path, url); return url;
-}
-const { ConversationAnswer } = await import(source('../src/components/conversation-answer.tsx'));
-const { UnifiedScores } = await import(source('../src/components/unified-scores.tsx'));
-const { buildRunRawAnswer } = await import(source('../src/lib/run-markdown.ts'));
+
+const { ConversationAnswer } = await importSource('../src/components/conversation-answer.tsx');
+const { UnifiedScores } = await importSource('../src/components/unified-scores.tsx');
+const { buildRunRawAnswer } = await importSource('../src/lib/run-markdown.ts');
 const render = (events, props = {}) => renderToStaticMarkup(React.createElement(ConversationAnswer, { content: '[start]独立正文[end]', run: { details: { displayEvents: events } }, ...props }));
+
+test('场景评分展示随题标准来源与未测轮次，不把首轮通过展示成整题完成', () => {
+  const quality = { version: 'evaluation-v1', total: 80, taskCompletion: { status: 'completed', requirements: [] } };
+  const html = renderToStaticMarkup(React.createElement(UnifiedScores, {
+    scores: { deepSeekScore: { status: 'ready', quality }, qwenScore: { status: 'ready', quality } },
+    run: { scoring: { version: 'evaluation-v1', rubric: { scenario: { version: 'scenario-acceptance-v1', totalRounds: 4, assessedRounds: [1] }, requirements: [] } } },
+  }));
+  assert.match(html, /采用随题验收标准/);
+  assert.match(html, /第 2、3、4 轮未测，整题未测完/);
+  assert.match(html, /本次范围完成度/);
+});
+
+test('已有场景运行的旧评分明确提示重评，不伪称已使用新标准', () => {
+  const html = renderToStaticMarkup(React.createElement(UnifiedScores, {
+    scores: { deepSeekScore: { status: 'ready', quality: { version: 'evaluation-v1', total: 80 } } },
+    run: { scenario: { plan: { version: 1 } }, scoring: { version: 'evaluation-v1' } },
+  }));
+  assert.match(html, /旧评分尚未采用随题验收标准，请重新评分/);
+});
 
 test('等待首段输出时显示三点，收到正文、过程或结束后移除', () => {
   const waiting = render([], { content: '', streaming: true });

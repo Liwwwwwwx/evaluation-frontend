@@ -1,9 +1,5 @@
+import { describeError } from "@/lib/error-message";
 import type { ScoringUsage } from "./scoring-usage";
-
-function describeError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message.trim() : "";
-  return /^(failed to fetch|load failed|networkerror|network error|fetch failed|network request failed)$/i.test(message) ? "无法连接服务，请检查网络后重试。" : message || fallback;
-}
 
 export type UnifiedRunSnapshot = {
   scoringUsage?: ScoringUsage | null;
@@ -12,9 +8,10 @@ export type UnifiedRunSnapshot = {
   run: unknown; scores: unknown; scoreError: string | null; error: string | null;
   firstRetry?: { status: "running" | "done" | "failed"; error?: string; pendingReview?: Record<string, unknown> };
   canRetryFirst?: boolean;
-  researchTurnsAvailable?: boolean; canFollowUp?: boolean; canStopGeneration?: boolean; canAttachFiles?: boolean;
+  researchTurnsAvailable?: boolean; canFollowUp?: boolean; followupAuthorized?: boolean; canStopGeneration?: boolean; canAttachFiles?: boolean;
   comparisonAvailable?: boolean; canCompareAnswers?: boolean;
-  recoveryState?: string; canReply?: boolean; canEnd?: boolean; canRescore?: boolean; canRerun?: boolean; canShare?: boolean; rerunPreservesOutput?: boolean; persistenceError?: boolean;
+  recoveryState?: string; canReply?: boolean; canEnd?: boolean; canRescore?: boolean; canScoreConversation?: boolean; canRerun?: boolean; canShare?: boolean; rerunPreservesOutput?: boolean; persistenceError?: boolean;
+  productActive?: boolean; productActiveTask?: string | null;
   origin: string; batchId?: string | null; questionId: string | null; datasetVersion: string | null; comparisonGroupId?: string | null;
   startedAt?: string | null; finishedAt?: string | null;
 };

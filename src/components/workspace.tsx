@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { Logo } from "@/components/logo";
 import { useAuth } from "@/components/auth-gate";
 
 import { PersonalSettingsDialog } from "./personal-settings-dialog";
@@ -68,14 +67,4 @@ export function AccountMenu({ showName = false, onNavigate }: { showName?: boole
         {error && <p className="account-menu-error" role="alert">{error}</p>}
     </div>}
   </div>{settingsOpen && <PersonalSettingsDialog onClose={() => setSettingsOpen(false)} />}</>;
-}
-
-export function WorkspaceHome() {
-  return <section className="center-stage" aria-labelledby="welcome-title">
-    <div className="stage-content"><Logo className="stage-mark" /><h1 id="welcome-title">今天想评测什么？</h1><p className="stage-subtitle">输入问题，开始一次科学服务评测。</p>
-      <div className="composer" aria-label="评测输入区"><textarea disabled placeholder="输入你想评测的问题" aria-label="评测问题" /><div className="composer-bottom"><span>＋ <span>选择题目</span></span><button disabled aria-label="发起评测"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6" /></svg></button></div></div>
-      <div className="suggestions"><span>1110 问答</span><span>Markdown 机检</span><span>双模型评分</span></div>
-      <p className="availability">评测功能正在接入，当前页面仅供预览。</p>
-    </div>
-  </section>;
 }

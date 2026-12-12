@@ -1,19 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 
-async function source(path) {
-  let code = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  if (code.includes('@/lib/request-key')) {
-    const keyCode = ts.transpileModule(fs.readFileSync(new URL('../src/lib/request-key.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-    code = code.replace('@/lib/request-key', `data:text/javascript;base64,${Buffer.from(keyCode).toString('base64')}`);
-  }
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-}
-const { createUnifiedRun } = await source('../src/lib/unified-run-request.ts');
-const { requestRerun } = await source('../src/lib/rerun-request.ts');
-const { watchUnifiedRun } = await source('../src/lib/unified-run-poll.ts');
+const { createUnifiedRun } = await importSource('../src/lib/unified-run-request.ts');
+const { requestRerun } = await importSource('../src/lib/rerun-request.ts');
+const { watchUnifiedRun } = await importSource('../src/lib/unified-run-poll.ts');
 const id = '11111111-1111-4111-8111-111111111111';
 const pendingKey = 'evaluation-unified-pending';
 const question = JSON.stringify({ serviceKey: 'literature', question: '检索芯片封装导热界面材料相关文献。' });

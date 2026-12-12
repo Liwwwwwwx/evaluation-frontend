@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { message } from "antd";
 import { Button, Dialog, InlineAlert } from "@/components/ui";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 import { copyText } from "@/lib/clipboard";
 import { createRequestKey } from "@/lib/request-key";
 import { describeError } from "@/lib/error-message";
@@ -22,7 +23,7 @@ export function RunShareButton({ runId, title, service, createdAt, onSelect }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const container = useRef<HTMLDivElement>(null);
-  const [messageApi, messageHolder] = message.useMessage({ getContainer: () => container.current || document.body, top: 24 });
+  const [messageApi, messageHolder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => container.current || document.body });
   const link = share ? new URL(share.path, window.location.origin).href : "";
 
   async function request(action?: "create" | "revoke") {
@@ -44,16 +45,16 @@ export function RunShareButton({ runId, title, service, createdAt, onSelect }: {
         || next.path !== `/shared/runs/${next.id}` || !Number.isFinite(Date.parse(next.expiresAt)))) throw new Error("分享链接格式异常，请重试。");
       setShare(next);
       setLoaded(true);
-      if (action === "revoke") messageApi.success(next ? "旧链接已失效，当前存在更新的分享链接。" : "分享链接已撤销。");
-      if (action === "create") messageApi.success("分享链接已生成。");
+      if (action === "revoke") messageApi.success({ content: next ? "旧链接已失效，当前存在更新的分享链接。" : "分享链接已撤销。", key: "share-status" });
+      if (action === "create") messageApi.success({ content: "分享链接已生成。", key: "share-status" });
     } catch (cause) {
       setError(cause instanceof Error && cause.name !== "TimeoutError" ? describeError(cause, "分享操作暂未确认，请重新打开弹窗核对。") : "分享操作暂未确认，请重新打开弹窗核对。");
     } finally { setBusy(false); }
   }
 
   async function copy() {
-    try { await copyText(link); messageApi.success("链接已复制。"); }
-    catch { messageApi.error("复制失败，可以手动选中链接复制。"); }
+    try { await copyText(link); messageApi.success({ content: "链接已复制。", key: "share-copy" }); }
+    catch { messageApi.error({ content: "复制失败，可以手动选中链接复制。", key: "share-copy" }); }
   }
 
   return <>

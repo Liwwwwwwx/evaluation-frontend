@@ -4,6 +4,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import { message } from "antd";
 import { Button, Dialog, InlineAlert, Input } from "@/components/ui";
 import { describeError } from "@/lib/error-message";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 
 const subscribeNoop = () => () => {};
 
@@ -16,15 +17,15 @@ export function CreateAccountDialog({ onClose, onCreated }: { onClose: () => voi
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const messageContainer = useRef<HTMLDivElement>(null);
-  const [messageApi, messageHolder] = message.useMessage({ getContainer: () => messageContainer.current || document.body, top: 24 });
+  const [messageApi, messageHolder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => messageContainer.current || document.body });
   const insecure = useSyncExternalStore(subscribeNoop, () => !window.isSecureContext, () => false);
 
   async function createAccount() {
     if (submitting.current) return;
     messageApi.destroy();
-    if (!/^[a-z0-9_]{3,32}$/i.test(username.trim())) { void messageApi.error("用户名需为 3–32 位英文字母、数字或下划线。"); return; }
-    if (password.length < 4 || password.length > 12 || !password.trim()) { void messageApi.error("初始密码需为 4–12 个字符。"); return; }
-    if (password !== confirmation) { void messageApi.error("两次输入的密码不一致。"); return; }
+    if (!/^[a-z0-9_]{3,32}$/i.test(username.trim())) { void messageApi.error({ content: "用户名需为 3–32 位英文字母、数字或下划线。", key: "create-account" }); return; }
+    if (password.length < 4 || password.length > 12 || !password.trim()) { void messageApi.error({ content: "初始密码需为 4–12 个字符。", key: "create-account" }); return; }
+    if (password !== confirmation) { void messageApi.error({ content: "两次输入的密码不一致。", key: "create-account" }); return; }
     submitting.current = true; setBusy(true);
     try {
       const response = await fetch("/api/evaluation/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, displayName, password }) });
@@ -33,7 +34,7 @@ export function CreateAccountDialog({ onClose, onCreated }: { onClose: () => voi
       if (!data.account?.id || typeof data.account.username !== "string") throw new Error("创建结果异常，请先刷新列表确认，避免重复创建。");
       setPassword(""); setConfirmation("");
       onCreated(data.account.username);
-    } catch (error) { void messageApi.error(`${describeError(error, "创建失败，请稍后重试。")} 如连接中断，请先查看账号列表确认结果。`); }
+    } catch (error) { void messageApi.error({ content: `${describeError(error, "创建失败，请稍后重试。")} 如连接中断，请先查看账号列表确认结果。`, key: "create-account" }); }
     finally { submitting.current = false; setBusy(false); }
   }
 

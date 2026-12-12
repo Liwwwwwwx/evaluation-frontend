@@ -89,14 +89,14 @@
 
 .schemeInfo span {
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 
 .schemeTotal {
   flex: none;
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
   font-variant-numeric: tabular-nums;
 }
@@ -110,7 +110,7 @@
   border-radius: var(--radius-md);
   background: var(--batch-tool);
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 
@@ -129,14 +129,14 @@
 .saveHint {
   margin: 6px 0 0;
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 
 .editorSummary {
   margin: 12px 0 0;
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 
@@ -162,14 +162,8 @@
 
 .sectionHead > span {
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
-}
-
-.pools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
 }
 
 .field {
@@ -180,14 +174,14 @@
 
 .fieldLabel {
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 
 .pairHint {
   margin: 0 0 8px;
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 
@@ -245,7 +239,7 @@
 .tableWrap thead th {
   background: color-mix(in srgb, var(--color-fg) 5%, transparent);
   color: var(--color-fg);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -283,14 +277,9 @@
   text-align: right;
 }
 
-.totalCell {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .footerNote {
   color: var(--color-fg-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
 }
 
@@ -303,9 +292,5 @@
     margin: 8px;
     border-radius: 18px;
     box-shadow: none;
-  }
-
-  .pools {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

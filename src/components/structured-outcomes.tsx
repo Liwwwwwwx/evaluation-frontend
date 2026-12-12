@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui";
 import { CandidateResults, ProcessStages } from "@/components/candidate-results";
 import { ChipletResults } from "@/components/chiplet-results";
 import { record, records, resultCandidates, scalar, text, type DataRecord } from "@/lib/structured-results";
@@ -10,7 +11,7 @@ function Requirements({ result }: { result: DataRecord | null }) {
   const assessment = record(result?.requirement_assessment); const rows = records(assessment?.requirements);
   if (!rows.length) return null;
   const labels: Record<string, string> = { compiled: "已纳入计划", adopted: "已采纳", compared: "已比较", unverified: "未验证", missing: "缺失", not_computed: "未计算", failed: "失败", partial: "部分", verified: "服务已核验" };
-  return <section className="run-service-section"><h3>要求落实情况 · {rows.length} 项</h3><p className="run-score-note">这是服务对要求的解释与核验记录；已纳入计划或已采纳不等于已执行或已实验验证。</p><div className="run-table-wrap"><table><thead><tr><th>原始要求</th><th>处理状态</th><th>核验状态</th><th>说明与答复</th></tr></thead><tbody>{rows.slice(0, limit).map((row, index) => <tr key={`${text(row.id)}-${index}`}><td>{text(row.quote) || text(row.name) || text(row.id) || "未提供"}</td><td>{labels[text(row.status)] || text(row.status) || "未提供"}</td><td>{labels[text(row.verification)] || text(row.verification) || "未提供"}</td><td>{text(row.answer) || "未提供"}</td></tr>)}</tbody></table></div>{rows.length > limit && <button type="button" className="secondary-button" onClick={() => setLimit(value => value + 24)}>显示更多要求</button>}</section>;
+  return <section className="run-service-section"><h3>要求落实情况 · {rows.length} 项</h3><p className="run-score-note">这是服务对要求的解释与核验记录；已纳入计划或已采纳不等于已执行或已实验验证。</p><div className="run-table-wrap"><table><thead><tr><th>原始要求</th><th>处理状态</th><th>核验状态</th><th>说明与答复</th></tr></thead><tbody>{rows.slice(0, limit).map((row, index) => <tr key={`${text(row.id)}-${index}`}><td>{text(row.quote) || text(row.name) || text(row.id) || "未提供"}</td><td>{labels[text(row.status)] || text(row.status) || "未提供"}</td><td>{labels[text(row.verification)] || text(row.verification) || "未提供"}</td><td>{text(row.answer) || "未提供"}</td></tr>)}</tbody></table></div>{rows.length > limit && <Button type="button" variant="secondary" onClick={() => setLimit(value => value + 24)}>显示更多要求</Button>}</section>;
 }
 
 export function StructuredOutcomes({ details }: { details: DataRecord }) {

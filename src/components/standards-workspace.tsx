@@ -1,14 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { StandardsAssistant, type StandardsAssistantHandle } from "@/components/standards-assistant";
 import { DirectScore, type DirectScoreHandle, type StandardContent } from "@/components/direct-score";
-import { BackLink, Tabs, tabButtonId, tabPanelId } from "@/components/ui";
+import { BackLink, ConfirmDialog, Tabs, tabButtonId, tabPanelId } from "@/components/ui";
 import styles from "./standards-workspace.module.css";
 
 const items = [{ value: "generate", label: "生成标准" }, { value: "direct", label: "回答评分" }];
 export function StandardsWorkspace({ returnTo }: { returnTo?: string }) {
+  const router = useRouter();
   const [tab, setTab] = useState<"generate" | "direct">("generate");
+  const [pendingLeave, setPendingLeave] = useState<string | null>(null);
   const assistant = useRef<StandardsAssistantHandle>(null);
   const direct = useRef<DirectScoreHandle>(null);
   function useForScore(question: string, standard: StandardContent) {
@@ -23,7 +26,9 @@ export function StandardsWorkspace({ returnTo }: { returnTo?: string }) {
         <div>
           <div className={styles.heading}>
             {returnTo && <BackLink href={returnTo} onClick={event => {
-              if ((assistant.current?.hasWork() || direct.current?.hasWork()) && !window.confirm("返回后，助手中未保存的内容和评分结果将丢失。确定返回？")) event.preventDefault();
+              if (!(assistant.current?.hasWork() || direct.current?.hasWork())) return;
+              event.preventDefault();
+              setPendingLeave(returnTo);
             }}>{returnTo.startsWith("/question-bank/") ? "返回题目详情" : "返回题库"}</BackLink>}
             <h1>测评助手</h1>
           </div>
@@ -40,5 +45,18 @@ export function StandardsWorkspace({ returnTo }: { returnTo?: string }) {
     <section id={tabPanelId("standards-workspace", "direct")} role="tabpanel" aria-labelledby={tabButtonId("standards-workspace", "direct")} hidden={tab !== "direct"} className={styles.panel}>
       <DirectScore ref={direct} />
     </section>
+    <ConfirmDialog
+      open={Boolean(pendingLeave)}
+      onClose={() => setPendingLeave(null)}
+      onConfirm={() => {
+        const href = pendingLeave;
+        setPendingLeave(null);
+        if (href) router.push(href);
+      }}
+      title="离开测评助手？"
+      description="返回后，助手中未保存的内容和评分结果将丢失。"
+      confirmLabel="离开"
+      danger
+    />
   </div>;
 }

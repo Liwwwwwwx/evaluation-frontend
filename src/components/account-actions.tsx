@@ -1,11 +1,13 @@
 "use client";
 
 import { describeError } from "@/lib/error-message";
+import type { EvaluationAccess } from "@/lib/evaluation-access";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { message } from "antd";
+import { dialogMessageConfig } from "@/components/ui/action-message";
 import { Button, ConfirmDialog, Dialog, InlineAlert, Input } from "@/components/ui";
 
-export type ManagedAccount = { id: string; username: string; displayName: string | null; createdAt: string; manageable: boolean };
+export type ManagedAccount = { id: string; username: string; displayName: string | null; createdAt: string; manageable: boolean; evaluationAccess?: EvaluationAccess };
 const subscribeNoop = () => () => {};
 
 export function AccountEditDialog({ account, mode, onClose, onSaved }: { account: ManagedAccount; mode: "edit" | "password"; onClose: () => void; onSaved: () => void }) {
@@ -16,15 +18,15 @@ export function AccountEditDialog({ account, mode, onClose, onSaved }: { account
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const container = useRef<HTMLDivElement>(null);
-  const [messageApi, holder] = message.useMessage({ getContainer: () => container.current || document.body, top: 24 });
+  const [messageApi, holder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => container.current || document.body });
   const insecure = useSyncExternalStore(subscribeNoop, () => !window.isSecureContext, () => false);
 
   async function save() {
     if (submitting.current) return;
     messageApi.destroy();
-    if (mode === "edit" && (!displayName.trim() || displayName.trim().length > 50)) { void messageApi.error("显示名称需为 1–50 个字符。"); return; }
-    if (mode === "password" && (password.length < 4 || password.length > 12 || !password.trim())) { void messageApi.error("密码需为 4–12 个字符。"); return; }
-    if (mode === "password" && password !== confirmation) { void messageApi.error("两次输入的密码不一致。"); return; }
+    if (mode === "edit" && (!displayName.trim() || displayName.trim().length > 50)) { void messageApi.error({ content: "显示名称需为 1–50 个字符。", key: "account-save" }); return; }
+    if (mode === "password" && (password.length < 4 || password.length > 12 || !password.trim())) { void messageApi.error({ content: "密码需为 4–12 个字符。", key: "account-save" }); return; }
+    if (mode === "password" && password !== confirmation) { void messageApi.error({ content: "两次输入的密码不一致。", key: "account-save" }); return; }
     submitting.current = true; setBusy(true);
     try {
       const path = `/api/evaluation/accounts/${encodeURIComponent(account.id)}${mode === "password" ? "/reset-password" : ""}`;
@@ -33,7 +35,7 @@ export function AccountEditDialog({ account, mode, onClose, onSaved }: { account
       if (!response.ok) throw new Error(data.error?.message || "保存失败，请稍后重试。");
       if ((mode === "password" && data.ok !== true) || (mode === "edit" && data.account?.id !== account.id)) throw new Error("返回结果异常，请刷新列表确认。");
       setPassword(""); setConfirmation(""); onSaved();
-    } catch (error) { void messageApi.error(`${describeError(error, "保存失败。")} 如连接中断，请核实结果后重试。`); }
+    } catch (error) { void messageApi.error({ content: `${describeError(error, "保存失败。")} 如连接中断，请核实结果后重试。`, key: "account-save" }); }
     finally { submitting.current = false; setBusy(false); }
   }
 
@@ -61,7 +63,7 @@ export function AccountDeleteDialog({ account, onClose, onDeleted }: { account: 
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const container = useRef<HTMLDivElement>(null);
-  const [messageApi, holder] = message.useMessage({ getContainer: () => container.current || document.body, top: 24 });
+  const [messageApi, holder] = message.useMessage({ ...dialogMessageConfig, getContainer: () => container.current || document.body });
   async function remove() {
     if (submitting.current) return;
     submitting.current = true; setBusy(true); messageApi.destroy();
@@ -71,7 +73,7 @@ export function AccountDeleteDialog({ account, onClose, onDeleted }: { account: 
       if (!response.ok) throw new Error(data.error?.message || "删除失败，请稍后重试。");
       if (data.ok !== true) throw new Error("返回结果异常，请刷新列表确认。");
       onDeleted();
-    } catch (error) { void messageApi.error(`${describeError(error, "删除失败。")} 如连接中断，请刷新列表核实结果。`); }
+    } catch (error) { void messageApi.error({ content: `${describeError(error, "删除失败。")} 如连接中断，请刷新列表核实结果。`, key: "account-delete" }); }
     finally { submitting.current = false; setBusy(false); }
   }
   return <ConfirmDialog open onClose={onClose} onConfirm={() => void remove()} title={`删除用户 ${account.username}？`} description="该用户将失去评测平台访问权限，已有登录会话失效。历史评测记录会保留，正在运行的评测可能继续执行；同名账号暂不可重新创建。" hint="此操作会移除访问权限" danger busy={busy} confirmLabel={busy ? "删除中…" : "删除用户"}>

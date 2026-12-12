@@ -10,7 +10,7 @@ const stub = code => `data:text/javascript;base64,${Buffer.from(code).toString('
 const react = import.meta.resolve('react');
 const link = stub(`import React from ${JSON.stringify(react)}; export default function Link({children,...props}) { return React.createElement('a',props,children); }`);
 const navigation = stub('export function usePathname() { return "/runs"; }');
-const components = stub('export function Logo() { return null; } export function AccountMenu() { return null; } export function WorkspaceManagementNav() { return null; } export function Button() { return null; } export function Dialog() { return null; } export function InlineAlert() { return null; } export function Input() { return null; }');
+const components = stub('export function Logo() { return null; } export function AccountMenu() { return null; } export function WorkspaceManagementNav() { return null; } export function IconButton() { return null; } export function Button() { return null; } export function Dialog() { return null; } export function InlineAlert() { return null; } export function Input() { return null; }');
 function source(path) {
   if (cache.has(path)) return cache.get(path);
   const file = new URL(path, import.meta.url);
@@ -37,4 +37,11 @@ test('近期对话显示服务、标题和活动状态，缺失服务不猜测',
   assert.match(html, /Mission 主服务/); assert.match(html, /材料配比 RSI/); assert.ok(!html.includes("ALPHA"));
   assert.match(html, /自定义标题/); assert.match(html, /运行中/); assert.match(html, /服务未知/); assert.match(html, /custom-service/);
   assert.match(html, /href="\/compare\/group/); assert.match(html, /管理对话/);
+});
+
+test('侧栏以一个入口进入题库', () => {
+  const html = renderToStaticMarkup(React.createElement(SidebarBody, { items: [], error: '', canManage: false, storageReady: true }));
+  assert.equal((html.match(/href="\/question-bank"/g) || []).length, 1);
+  assert.match(html, />题库<\/a>/);
+  assert.doesNotMatch(html, /href="\/(?:moe|open-tests)"/);
 });

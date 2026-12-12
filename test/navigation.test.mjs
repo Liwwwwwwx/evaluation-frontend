@@ -14,6 +14,17 @@ test('站内返回路径只允许同源路径', () => {
   }
 });
 
+test('旧对比创建页的返回地址直接落到运行记录，历史对比详情仍可打开', () => {
+  for (const from of ['/compare', '/compare/', '/compare?from=%2Fruns']) {
+    const href = safeInternalPath(from, '/');
+    assert.equal(href, '/runs');
+    assert.equal(backLabel(href), '返回运行记录');
+  }
+  const detail = '/compare/0123456789abcdef?from=%2Fruns';
+  assert.equal(safeInternalPath(detail), detail);
+  assert.equal(backLabel(detail), '返回对比测评');
+});
+
 test('from 参数保留已有查询字符串', () => {
   assert.equal(appendFrom('/compare/abc', '/batches/1?tab=problems'), '/compare/abc?from=%2Fbatches%2F1%3Ftab%3Dproblems');
   assert.equal(appendFrom('/compare/abc?x=1', '/runs'), '/compare/abc?x=1&from=%2Fruns');
@@ -38,7 +49,6 @@ test('返回文案按来源页面区分', () => {
   assert.equal(backLabel('/runs'), '返回运行记录');
   assert.equal(backLabel('/runs/r1?from=%2Fbatches'), '返回运行详情');
   assert.equal(backLabel('/daily-reports/2026-11-01'), '返回测评日报');
-  assert.equal(backLabel('/compare'), '返回对比创建');
   assert.equal(backLabel('/compare/g1'), '返回对比测评');
   assert.equal(backLabel('/evaluate'), '返回新建测评');
   assert.equal(backLabel('/unknown', '返回列表'), '返回列表');

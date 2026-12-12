@@ -19,9 +19,9 @@ export function Pagination({ page, pages, total, onPageChange, pageSize, disable
   return <nav className={[styles.pagination, className].filter(Boolean).join(" ")} aria-label="分页">
     <p className={styles.paginationSummary}>{summary}</p>
     <div className={styles.paginationControls}>
-      <Button variant="secondary" disabled={disabled || safePage <= 1} onClick={() => onPageChange(Math.max(1, safePage - 1))}>上一页</Button>
+      <Button variant="secondary" disabled={disabled || safePage <= 1} onClick={() => onPageChange(Math.max(1, safePage - 1))} aria-label="上一页">← 上一页</Button>
       <span className={styles.pageIndicator}>第 {safePage} / {safePages} 页</span>
-      <Button variant="secondary" disabled={disabled || safePage >= safePages} onClick={() => onPageChange(Math.min(safePages, safePage + 1))}>下一页</Button>
+      <Button variant="secondary" disabled={disabled || safePage >= safePages} onClick={() => onPageChange(Math.min(safePages, safePage + 1))} aria-label="下一页">下一页 →</Button>
     </div>
   </nav>;
 }
