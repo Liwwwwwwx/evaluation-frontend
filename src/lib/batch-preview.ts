@@ -335,8 +335,6 @@ type PreviewScheme = {
   updatedAt: string;
   config: {
     services: Record<string, number>;
-    compareAlloyAlpha?: boolean;
-    compareSynthesisAlpha?: boolean;
     concurrency?: Record<string, number>;
   };
 };
@@ -370,8 +368,6 @@ export const previewSchemeCatalog: {
       updatedAt: "2026-11-02T23:42:00+08:00",
       config: {
         services: { "mission-material": 4, "alpha-combined-rsi": 4, "alpha-rsi": 4 },
-        compareAlloyAlpha: false,
-        compareSynthesisAlpha: false,
         concurrency: { "mission-material": 2, literature: 5, "literature-aircraft": 1, "new-material": 5, "alpha-rsi": 3, "alpha-combined-rsi": 3 },
       },
     },
@@ -384,8 +380,6 @@ export const previewSchemeCatalog: {
       updatedAt: "2026-11-01T02:05:00+08:00",
       config: {
         services: { "mission-material": 10, literature: 10, "alpha-combined-rsi": 20, "alpha-rsi": 20 },
-        compareAlloyAlpha: false,
-        compareSynthesisAlpha: false,
       },
     },
     {
@@ -397,8 +391,6 @@ export const previewSchemeCatalog: {
       updatedAt: "2026-10-30T18:20:00+08:00",
       config: {
         services: { "alpha-rsi": 3, "alpha-combined-rsi": 5 },
-        compareAlloyAlpha: false,
-        compareSynthesisAlpha: false,
       },
     },
   ],

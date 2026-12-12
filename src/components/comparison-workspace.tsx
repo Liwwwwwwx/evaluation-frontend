@@ -85,21 +85,14 @@ export function ComparisonWorkspace({ groupId, backHref = "/runs", backLabel = "
   }, [runs, groupId]);
 
   if (loading && !runs) return <div className="chat-state">正在读取对比结果…</div>;
-  if (!comparison) {
+  if (!comparison || comparison.runs.length < 2) {
     return <div className="chat-state">
-      <p role={error ? "alert" : undefined}>{error || "对比组不存在或尚未创建。"}</p>
+      <p role={error ? "alert" : undefined}>
+        {error || (comparison ? "只找到一条运行记录，无法展示双服务对比。" : "未找到这组对比记录。")}
+      </p>
       <div className="run-review-actions">
         <RetryReadButton type="button" variant="secondary" onClick={retryLoad}>重试读取</RetryReadButton>
-        <Button href="/compare" variant="secondary">新建对比</Button>
-      </div>
-    </div>;
-  }
-  if (comparison.runs.length < 2) {
-    return <div className="chat-state">
-      <p>对比组只创建了一条运行，另一条可能创建失败。</p>
-      <div className="run-review-actions">
         <Button href="/runs" variant="secondary">查看运行记录</Button>
-        <RetryReadButton type="button" variant="secondary" onClick={retryLoad}>重试读取</RetryReadButton>
       </div>
     </div>;
   }

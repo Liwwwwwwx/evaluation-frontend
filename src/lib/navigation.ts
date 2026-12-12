@@ -9,6 +9,8 @@ export function safeInternalPath(value: string | null | undefined, fallback = "/
   try {
     const url = new URL(value, "https://local.invalid");
     if (url.origin !== "https://local.invalid" || url.pathname === "/login") return fallback;
+    // 旧对比详情的 from=/compare 指向已停用的创建页。
+    if (url.pathname === "/compare" || url.pathname === "/compare/") return "/runs";
     return `${url.pathname}${url.search}`;
   } catch {
     return fallback;
@@ -45,7 +47,6 @@ export function backLabel(href: string, fallback = "返回"): string {
   if (href === "/runs" || href.startsWith("/runs?")) return "返回运行记录";
   if (href.startsWith("/runs/")) return "返回运行详情";
   if (href.startsWith("/daily-reports")) return "返回测评日报";
-  if (href === "/compare" || href.startsWith("/compare?")) return "返回对比创建";
   if (href.startsWith("/compare/")) return "返回对比测评";
   if (href.startsWith("/evaluate")) return "返回新建测评";
   return fallback;

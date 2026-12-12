@@ -11,7 +11,7 @@ import { appendFrom } from "@/lib/navigation";
 import styles from "./batch-scheme-panel.module.css";
 
 type NumberInput = number | "";
-type Config = { services: Record<string, NumberInput>; rsiManufacturingCount?: NumberInput; compareAlloyAlpha: boolean; compareSynthesisAlpha?: boolean; includeNewMaterial?: boolean; concurrency?: Record<string, NumberInput> };
+type Config = { services: Record<string, NumberInput>; rsiManufacturingCount?: NumberInput; includeNewMaterial?: boolean; concurrency?: Record<string, NumberInput> };
 type Scheme = { id: string; name: string; version: number; isNightly: boolean; createdBy?: string | null; updatedBy?: string; updatedAt?: string; config: Config };
 type Catalog = { userId: string; storageReady: boolean; canManage: boolean; canSetNightly: boolean; canRun: boolean; defaultConfig: Config; enabledServices?: string[]; serviceLabels?: Record<string, string>; concurrencyCaps?: Record<string, number> | null; items: Scheme[] };
 type Pending = { key: string; config: Config; schemeId: string | null; schemeVersion: number | null };
@@ -33,7 +33,7 @@ function normalizeConfig(input: Config, defaults: Config): Config {
       ? countOf((value as { aviation?: NumberInput }).aviation) + countOf((value as { synthesis?: NumberInput }).synthesis)
       : typeof value === "number" || value === "" ? value : 0;
   }
-  return { services, rsiManufacturingCount: raw.rsiManufacturingCount ?? 0, compareAlloyAlpha: false, compareSynthesisAlpha: false, ...(raw.includeNewMaterial ? { includeNewMaterial: true } : {}), concurrency: raw.concurrency };
+  return { services, rsiManufacturingCount: raw.rsiManufacturingCount ?? 0, ...(raw.includeNewMaterial ? { includeNewMaterial: true } : {}), concurrency: raw.concurrency };
 }
 function effectiveConcurrency(config: Config, caps: Record<string, number>, key: string) {
   const cap = caps[key] ?? 5;
