@@ -12,6 +12,7 @@ import { fetchBatchList } from "@/lib/batch-api";
 import type { BatchSource, BatchState, BatchSummary } from "@/lib/batch-types";
 import { Button, EmptyState, Pagination, Tabs } from "@/components/ui";
 import { DailyReportList } from "@/components/daily-reports";
+import type { SchemeAction } from "@/lib/batch-scheme";
 import { BatchSchemePanel } from "@/components/batch-scheme-panel";
 import { BatchSchemesList } from "@/components/batch-schemes-list";
 import { BatchStatus, formatDate, formatDateTime, ScorePairSummary, PreviewNote, sourceLabel, stateLabel } from "@/components/batch-ui";
@@ -56,7 +57,7 @@ export function BatchListPage({ basePath, preview = false, initialTab = "configs
   const [retry, setRetry] = useState(0);
   const [showSchemes, setShowSchemes] = useState(false);
   const [schemeFilter, setSchemeFilter] = useState<{ id: string; name: string } | null>(initialSchemeId ? { id: initialSchemeId, name: initialSchemeName || "已保存配置" } : null);
-  const [schemeAction, setSchemeAction] = useState<"create" | "edit" | "editDefault" | "launch">("create");
+  const [schemeAction, setSchemeAction] = useState<SchemeAction>("create");
   const [schemeTarget, setSchemeTarget] = useState("");
   const [schemeRefresh, setSchemeRefresh] = useState(0);
   const [from, setFrom] = useState(initialFrom);
@@ -109,7 +110,7 @@ export function BatchListPage({ basePath, preview = false, initialTab = "configs
   function changeSource(value: "all" | "nightly" | BatchSource) { setSource(value); setPage(1); }
   function changeState(value: "all" | BatchState) { setState(value); setPage(1); }
   function reset() { setSource("all"); setState("all"); setSchemeFilter(null); setFrom(""); setTo(""); setPage(1); }
-  function openScheme(action: "create" | "edit" | "editDefault" | "launch", id = "") { setSchemeAction(action); setSchemeTarget(id); setShowSchemes(true); }
+  function openScheme(action: SchemeAction, id = "") { setSchemeAction(action); setSchemeTarget(id); setShowSchemes(true); }
 
   const pages = Math.max(1, Math.ceil((data?.total || 0) / PAGE_SIZE));
   const safePage = Math.min(page, pages);

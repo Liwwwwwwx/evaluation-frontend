@@ -1,3 +1,4 @@
+import type { SchemeList } from "./batch-scheme";
 import { SERVICE_LABELS, type BatchComparison, type BatchDetail, type BatchSummary, type BatchTotals, type JudgeKey, type JudgeSummary, type RunBrief, type ServiceDetail } from "./batch-types";
 
 const SERVICE_QUESTIONS: Record<string, string[]> = {
@@ -325,31 +326,7 @@ export function previewComparisonFor(batchId: string): BatchComparison {
   };
 }
 
-
-type PreviewScheme = {
-  id: string;
-  name: string;
-  version: number;
-  createdBy: string | null;
-  isNightly: boolean;
-  updatedAt: string;
-  config: {
-    services: Record<string, number>;
-    concurrency?: Record<string, number>;
-  };
-};
-
-export const previewSchemeCatalog: {
-  userId: string;
-  canManage: boolean;
-  canSetNightly: boolean;
-  canRun: boolean;
-  storageReady: boolean;
-  nightlyEnabled: boolean | null;
-  nightly: { name: string; version: number } | null;
-  concurrencyCaps: Record<string, number>;
-  items: PreviewScheme[];
-} = {
+export const previewSchemeCatalog: SchemeList = {
   userId: "preview-user",
   canManage: true,
   canSetNightly: true,
