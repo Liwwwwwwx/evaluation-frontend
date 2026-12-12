@@ -3,11 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "check:unused": "knip --include files,dependencies,devDependencies,unlisted,unresolved",
     "dev": "next dev -p 6714",
     "build": "next build",
     "start": "next start -p 6714",
     "lint": "eslint",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "test:markdown": "node --test test/answer-markdown.test.mjs",
     "test:navigation": "node --test test/navigation.test.mjs",
     "test:services": "node --test test/run-service-details.test.mjs test/unified-run-recovery.test.mjs test/evaluation-services.test.mjs test/unified-run-watch.test.mjs test/conversation-answer.test.mjs test/comparison-export.test.mjs",
@@ -38,6 +39,7 @@
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.4",
     "eslint-config-next": "16.3.0",
+    "knip": "5.88.1",
     "typescript": "5.9.3"
   },
   "engines": {

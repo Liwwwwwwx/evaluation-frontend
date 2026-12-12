@@ -25,6 +25,8 @@ jobs:
       - run: corepack enable
       - run: yarn install --frozen-lockfile
       - run: yarn lint
+      - run: yarn type-check
+      - run: yarn check:unused
       - run: node --test test/*.test.mjs
       - run: yarn build
       - name: Validate standalone and package source

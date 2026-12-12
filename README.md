@@ -34,3 +34,11 @@ corepack yarn dev
 服务器私有环境设置 `EVALUATION_ALLOW_HTTP=true` 以按当前要求支持 HTTP 登录；默认仍使用生产 Secure Cookie，HTTPS 请求始终保持 Secure。仅允许回环后端使用 HTTP，远程后端仍必须 HTTPS。
 
 GitHub `production` 环境配置 `DEPLOY_SSH_KEY`、`DEPLOY_KNOWN_HOSTS` secrets 及 `DEPLOY_HOST`、`DEPLOY_USER` variables；应用凭据不进入 CI。服务安装、发布锁、健康回滚及运维见后端仓库 `ops/README.md`。只部署新平台，不修改旧管理端。
+
+## 冗余代码检查
+
+前端运行 `yarn check:unused`。Knip 根据 Next.js 路由和组件的导入关系检查 `src` 下的 TypeScript 源文件、依赖声明和无法解析的导入。独立的设计原型使用自己的 HTML 或生成脚本，保留在检查范围之外。
+
+`yarn type-check` 同时检查未使用的局部变量和参数。
+
+CI 会执行上述检查。出现报告时，先核对真实入口、动态引用和历史兼容路径。已废弃的实现连同专属测试和依赖一起处理。静态分析无法识别的真实入口应在 `knip.json` 中精确声明，并在这里说明来源。
