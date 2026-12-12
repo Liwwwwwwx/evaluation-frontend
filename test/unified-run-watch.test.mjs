@@ -1,17 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 
-const cache = new Map();
-function source(path) {
-  if (cache.has(path)) return cache.get(path);
-  const compiled = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "(@\/[^" ]+)"/g, (_, specifier) => `from "${source('../src/' + specifier.slice(2) + '.ts')}"`);
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-  cache.set(path, url); return url;
-}
-const { watchLiveUnifiedRun } = await import(source('../src/lib/unified-run-watch.ts'));
+const { watchLiveUnifiedRun } = await importSource('../src/lib/unified-run-watch.ts');
 const id = '11111111-1111-4111-8111-111111111111';
 const base = `/api/evaluation/unified/runs/${id}`;
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -50,7 +41,7 @@ test('状态、评分与结束实时更新，结束后补读权限且停止继�
   t.mock.timers.tick(60000); await flush(); assert.equal(reads, 2);
 });
 
-test('已取消和失败记录重评时仍接收实时评分，并保留原执行状态', async t => {
+test('已取消和失败记录重评时仍接收实时评分，并保留原执行状态', async () => {
   for (const [status, executionStatus] of [['cancelled', 'cancelled'], ['error', 'failed']]) {
     const live = stream(); const states = []; const calls = [];
     const scoring = { attemptId: 'attempt', expiresAt: new Date(Date.now() + 60000).toISOString(), finishedAt: null };

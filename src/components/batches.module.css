@@ -201,10 +201,6 @@
 .detailBody { flex: 1; min-height: 0; overflow-y: auto; margin: 14px -24px 0; padding: 0 24px 12px; display: grid; gap: 22px; align-content: start; }
 .detailSection { display: grid; gap: 8px; min-width: 0; }
 .detailSection h3 { margin: 0; color: var(--color-fg-muted); font-size: 12px; line-height: 17px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
-.detailPools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.detailPool { display: grid; gap: 3px; padding: 13px 15px; border: 1px solid var(--batch-line); border-radius: var(--radius-md); background: var(--batch-tool); }
-.detailPool span { color: var(--color-fg-muted); font-size: 12px; line-height: 17px; }
-.detailPool b { font-size: 19px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .detailTable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .detailTable th { height: 40px; padding: 0 10px; background: color-mix(in srgb, var(--color-fg) 5%, transparent); color: var(--color-fg-muted); font-size: 12px; line-height: 17px; font-weight: 500; text-align: right; }
 .detailTable thead th:first-child { border-radius: var(--radius-sm) 0 0 0; text-align: left; }

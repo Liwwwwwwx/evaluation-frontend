@@ -45,7 +45,3 @@ export function Button(props: ButtonProps | LinkProps) {
   for (const key of sharedKeys) delete rest[key];
   return <button {...(rest as ButtonHTMLAttributes<HTMLButtonElement>)} data-variant={variant} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} className={classes} disabled={disabled || loading}>{content}</button>;
 }
-
-export function ButtonLink(props: Omit<LinkProps, "href"> & { href: string }) {
-  return <Button {...props} />;
-}

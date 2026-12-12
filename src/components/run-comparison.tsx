@@ -7,20 +7,15 @@ import { ConversationAnswer } from "@/components/conversation-answer";
 import { ResultArtifacts } from "@/components/result-artifacts";
 import { BackLink, StatusDot, Tabs, type StatusTone } from "@/components/ui";
 import type { Comparison, ComparisonJudge, ComparisonRun } from "@/lib/comparison-preview";
-import { comparisonRequirementRows, shortTopic } from "@/lib/comparison-api";
+import { judgeKeys, judgeLabels, taskLabels, qualificationLabels, requirementLabels, comparisonRequirementRows, commonGapLabels, comparisonVerdict, shortTopic } from "@/lib/comparison-summary";
 import { comparableJudge, totalOf, type JudgeKey } from "@/lib/comparison-validity";
 import { imageCoverageLabel } from "@/lib/score-image-coverage";
 import { buildComparisonMarkdown, buildServiceMarkdown, comparisonOverviewFilename, comparisonServiceFilename, downloadMarkdown, exportComparisonFiles } from "@/lib/comparison-export";
 import styles from "./run-comparison.module.css";
 
 type ViewTab = "matrix" | "answers";
-const judgeKeys: JudgeKey[] = ["deepSeekScore", "qwenScore"];
-const judgeLabels: Record<JudgeKey, string> = { deepSeekScore: "DeepSeek", qwenScore: "千问" };
 const executionLabels: Record<string, string> = { queued: "排队中", running: "运行中", succeeded: "已完成", failed: "执行失败", cancelled: "已取消" };
 const judgeStateLabels: Record<string, string> = { pending: "评分中", failed: "评分失败", unavailable: "未配置", absent: "无评分", skipped: "不适用", invalid: "评分无效", unknown: "状态未知", ready: "评分完成" };
-const taskLabels: Record<string, string> = { completed: "已完成", partial: "部分完成", clarification: "请求补充信息", failed: "未完成", unclear: "无法确认" };
-const qualificationLabels: Record<string, string> = { qualified: "合格", not_qualified: "未合格", unclear: "无法判断" };
-const requirementLabels: Record<string, string> = { met: "满足", partial: "部分", missing: "缺失", unclear: "无法确认" };
 
 function number(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -160,12 +155,8 @@ export function RunComparison({ comparison, preview = false, backHref = "/runs",
   const sameCount = rows.filter((row) => row.same).length;
   const leftGaps = left.scores[judgeKey].quality?.gaps || [];
   const rightGaps = right.scores[judgeKey].quality?.gaps || [];
-  const commonGaps = comparable ? rows.filter((row) => row.left && row.right && ["partial", "missing"].includes(row.left.status) && ["partial", "missing"].includes(row.right.status)).map((row) => row.label) : [];
-  const bothComparable = judgeKeys.every((key) => comparableJudge(left, right, key, preview));
-  const dsDelta = bothComparable ? (totalOf(right.scores.deepSeekScore) as number) - (totalOf(left.scores.deepSeekScore) as number) : null;
-  const qwDelta = bothComparable ? (totalOf(right.scores.qwenScore) as number) - (totalOf(left.scores.qwenScore) as number) : null;
-  const leader = dsDelta !== null && qwDelta !== null && dsDelta > 0 && qwDelta > 0 ? right : dsDelta !== null && qwDelta !== null && dsDelta < 0 && qwDelta < 0 ? left : null;
-  const bothFailed = bothComparable && [left, right].every((run) => judgeKeys.every((key) => run.scores[key].quality?.qualification?.status === "not_qualified"));
+  const commonGaps = commonGapLabels(rows, comparable);
+  const { title: verdictTitle, bothComparable, bothFailed } = comparisonVerdict(left, right, preview);
   const dimDeltas = ["readability", "professionalism"].map((id) => {
     const l = number(left.scores.deepSeekScore.quality?.dimensions?.[id]?.score);
     const r = number(right.scores.deepSeekScore.quality?.dimensions?.[id]?.score);
@@ -189,7 +180,6 @@ export function RunComparison({ comparison, preview = false, backHref = "/runs",
     commonGaps.length ? { label: "共同缺失", value: commonGaps.slice(0, 2).map(shortTopic).join(" · ") } : null,
     rightGaps.length ? { label: `${right.serviceLabel} 风险`, value: rightGaps.slice(0, 2).map(shortTopic).join(" · ") } : null,
   ].filter((item): item is { label: string; value: string } => Boolean(item));
-  const verdictTitle = !bothComparable ? "评分暂不可比较" : leader ? `${leader.serviceLabel} 总分领先${bothFailed ? "，但双方都未合格" : ""}` : dsDelta === 0 && qwDelta === 0 ? "两家评委总分持平" : "两家评委总分结论不一致";
   const verdictText = !bothComparable ? "双方需执行完成，且同一规则、同一评委模型与图片评分方式的评分均有效、未截断，才展示综合结论。" : `${bothFailed ? "两家评委都判定未达到合格线。" : ""}${commonGaps.length ? `双方共同缺少：${commonGaps.slice(0, 3).map(shortTopic).join("、")}。` : "双方未提取到明确的共同缺失项。"}${split ? `${split}。` : ""}`;
 
   function closeExport(event: React.MouseEvent<HTMLButtonElement>) {

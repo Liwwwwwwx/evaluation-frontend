@@ -1,25 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-const cache = new Map();
-function source(path) {
-  if (cache.has(path)) return cache.get(path);
-  const compiled = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
-    if (specifier === 'next/link') return `from "data:text/javascript,${encodeURIComponent('export default function Link(){return null}')}"`;
-    if (specifier.endsWith('.css')) return `from "data:text/javascript,${encodeURIComponent('export default {}')}"`;
-    if (!specifier.startsWith('@/')) return `from "${import.meta.resolve(specifier)}"`;
-    const base = '../src/' + specifier.slice(2); const relative = fs.existsSync(new URL(base + '.tsx', import.meta.url)) ? base + '.tsx' : base + '.ts';
-    return `from "${source(relative)}"`;
-  });
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`; cache.set(path, url); return url;
-}
-const { ConversationAnswer } = await import(source('../src/components/conversation-answer.tsx'));
-const { UnifiedScores } = await import(source('../src/components/unified-scores.tsx'));
-const { buildRunRawAnswer } = await import(source('../src/lib/run-markdown.ts'));
+
+const { ConversationAnswer } = await importSource('../src/components/conversation-answer.tsx');
+const { UnifiedScores } = await importSource('../src/components/unified-scores.tsx');
+const { buildRunRawAnswer } = await importSource('../src/lib/run-markdown.ts');
 const render = (events, props = {}) => renderToStaticMarkup(React.createElement(ConversationAnswer, { content: '[start]独立正文[end]', run: { details: { displayEvents: events } }, ...props }));
 
 test('场景评分展示随题标准来源与未测轮次，不把首轮通过展示成整题完成', () => {

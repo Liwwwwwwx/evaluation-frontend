@@ -3,24 +3,16 @@ import { adminOrigin, copySessionCookie, localCookie, upstreamCookie } from "@/l
 
 export const evaluationBase = "/api/admin/team-services/evaluations/alpha-rsi";
 
-export function isSameOrigin(request: NextRequest) {
-  const host = request.headers.get("host");
-  return Boolean(host) && request.headers.get("origin") === `${request.nextUrl.protocol}//${host}` && request.headers.get("sec-fetch-site") !== "cross-site";
-}
-
-export async function proxyEvaluation(request: NextRequest, path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}) {
+export async function proxyEvaluation(request: NextRequest, path: string) {
   const session = request.cookies.get(localCookie)?.value;
   if (!session) return NextResponse.json({ ok: false, error: "请先登录" }, { status: 401 });
 
   try {
     const origin = adminOrigin();
     const headers = new Headers({ Accept: "application/json", Origin: origin, Cookie: `${upstreamCookie}=${session}` });
-    const body = options.body === undefined ? undefined : JSON.stringify(options.body);
-    if (body) headers.set("Content-Type", "application/json");
     const upstream = await fetch(new URL(path, origin), {
-      method: options.method ?? "GET",
+      method: "GET",
       headers,
-      body,
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(30000),

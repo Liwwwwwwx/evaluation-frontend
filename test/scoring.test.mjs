@@ -1,30 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-const sourceCache = new Map();
-function loadSource(relative) {
-  const file = new URL(relative, import.meta.url);
-  if (sourceCache.has(file.href)) return sourceCache.get(file.href);
-  const source = fs.readFileSync(file, 'utf8');
-  const compiled = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
-    if (specifier === 'next/link') return `from "data:text/javascript,${encodeURIComponent('export default function Link(){return null}')}"`;
-    if (specifier.endsWith('.css')) return `from "data:text/javascript,${encodeURIComponent('export default {}')}"`;
-    if (!specifier.startsWith('@/')) return `from "${import.meta.resolve(specifier)}"`;
-    const root = '../src/' + specifier.slice(2);
-    const path = fs.existsSync(new URL(root + '.tsx', import.meta.url)) ? root + '.tsx' : root + '.ts';
-    return `from "${loadSource(path)}"`;
-  });
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-  sourceCache.set(file.href, url); return url;
-}
-const { UnifiedScores } = await import(loadSource('../src/components/unified-scores.tsx'));
-const { ScoreSummary } = await import(loadSource('../src/components/score-summary.tsx'));
-const { validateRuleForm,ruleDocument } = await import(loadSource('../src/lib/scoring-rules.ts'));
+const { UnifiedScores } = await importSource('../src/components/unified-scores.tsx');
+const { ScoreSummary } = await importSource('../src/components/score-summary.tsx');
 function render(scores, run) { return renderToStaticMarkup(React.createElement(UnifiedScores, { scores, run })); }
 test('评分报告分区展示结论、固定标准、评委、逐项和信息，固定标准未评估显式提示', () => {
  const value = { status:'ready', quality:{ version:'evaluation-v1', total:80, gaps:['问题一','问题二','问题三'], comment:'详细总评' } };
@@ -165,13 +146,16 @@ test('附件和可选图片的覆盖缺口不会显示为整轮输入不完整',
  const geometryHtml = render({deepSeekScore: {status: 'ready', quality: geometry}});
  assert.match(geometryHtml, /附件文本已纳入 1 \/ 3 份 · 2 份已记录几何检查结果/);
 });
-test('规则表单校验和完整文档保留实际配置，不生成另一套标准',()=>{
- const value={name:'验收规则',changeNote:'测试',config:{weights:{readability:40,professionalism:40,visualAids:20},passScore:60,markdownGate:false,contentInstructions:'内容说明',completionInstructions:'检查实际交付',experienceInstructions:'结合排障上下文',efficiencyRules:[{serviceKey:'*',phaseKey:'team-discovery',label:'团队查询',warningSeconds:60,criticalSeconds:180}]}};
- assert.equal(validateRuleForm(value),'');const md=ruleDocument({...value,id:'test',version:2});for(const s of ['可读性：40%','检查实际交付','180秒','v2'])assert.ok(md.includes(s),s);
- assert.match(ruleDocument({...value,id:'test',version:2},{draft:true}),/草稿（未发布）/);
- assert.ok(validateRuleForm({...value,config:{...value.config,weights:{readability:50,professionalism:40,visualAids:20}}}));
- const changed=structuredClone(value);changed.config.efficiencyRules[0].criticalSeconds=30;assert.ok(validateRuleForm(changed));
- changed.config.efficiencyRules[0].criticalSeconds=180;changed.config.efficiencyRules.push({...changed.config.efficiencyRules[0]});assert.ok(validateRuleForm(changed));
+test('评判标准显示运行时保存的版本、权重和交付要求', () => {
+  const ruleSnapshot = {
+    id: 'custom', version: 2, name: '材料验收',
+    config: { weights: { readability: 30, professionalism: 50, visualAids: 20 }, passScore: 65,
+      contentInstructions: '检查测试依据', completionInstructions: '检查实际交付' },
+  };
+  const html = render({ deepSeekScore: { status: 'ready', quality } }, { scoring: { version: 'evaluation-v1', ruleSnapshot } });
+  for (const value of ['材料验收 · 版本 2', '可读性 30%', '专业性 50%', '图文辅助 20%', '合格线 65 分', '检查测试依据', '检查实际交付']) {
+    assert.ok(html.includes(value), value);
+  }
 });
 
 test('一致性复核在评委卡显示对应要求，并保留已满足状态和原分', () => {

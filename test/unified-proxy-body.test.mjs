@@ -111,3 +111,34 @@ test('客户端断开时取消正文读取，不转发后端', async t => {
   assert.equal(cancelled, true);
   assert.equal(calls.length, 0);
 });
+
+test('运行操作保留原有方法、路径和错误结构，复核大正文只在 AI 复核放行', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([options.method, url.pathname]);
+    return Response.json({ ok: true });
+  });
+  const runId = '11111111-1111-4111-8111-111111111111';
+  const params = Promise.resolve({ runId });
+  const large = JSON.stringify({ note: 'a'.repeat(17000) });
+  for (const action of ['answer-comparison', 'conversation-score', 'end', 'reply', 'review', 'review-ai', 'score', 'turns']) {
+    const route = loadProxy(`app${path}/[runId]/${action}/route`);
+    const both = ['answer-comparison', 'turns'].includes(action);
+    assert.deepEqual(Object.keys(route).sort(), both ? ['GET', 'POST'] : ['POST']);
+    const before = calls.length;
+    const invalid = await route.POST(request('{}'), { params: Promise.resolve({ runId: 'bad' }) });
+    assert.equal(invalid.status, 400);
+    const message = '运行 ID 不正确';
+    assert.deepEqual(await invalid.json(), action.startsWith('review') ? { ok: false, error: { code: 'INVALID_RUN', message } } : { error: message });
+    assert.equal(calls.length, before);
+    const result = await route.POST(request(action === 'review-ai' ? large : '{}'), { params });
+    assert.equal(result.status, 200);
+    assert.deepEqual(calls.at(-1), ['POST', `${path}/${runId}/${action}`]);
+    if (action === 'review') assert.equal((await route.POST(request(large), { params })).status, 413);
+    if (both) {
+      const get = new NextRequest('http://localhost:6714', { headers: { authorization: 'Bearer fixture' } });
+      assert.equal((await route.GET(get, { params })).status, 200);
+      assert.deepEqual(calls.at(-1), ['GET', `${path}/${runId}/${action}`]);
+    }
+  }
+});

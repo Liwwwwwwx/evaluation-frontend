@@ -54,7 +54,6 @@
 .reportFoot { display: flex; align-items: center; justify-content: flex-end; min-height: 32px; margin-top: 8px; }
 .reportFoot > a, .reportFoot > button { position: relative; z-index: 2; pointer-events: auto; }
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
-.back { display: inline-block; min-height: 44px; color: var(--color-fg-muted); font-size: 13px; }
 .report { margin-top: 24px; }
 .report :global(table) { min-width: 560px; }
 .report :global(th) { white-space: nowrap; }

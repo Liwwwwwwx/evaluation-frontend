@@ -1,16 +1,8 @@
-import type { Comparison, ComparisonRequirement, ComparisonRun } from "./comparison-preview";
-import { comparableJudge, totalOf } from "@/lib/comparison-validity";
+import type { Comparison, ComparisonRun } from "./comparison-preview";
+import { judgeKeys, judgeLabels, taskLabels, qualificationLabels, requirementLabels, comparisonRequirementRows, commonGapLabels, comparisonVerdict, shortTopic } from "@/lib/comparison-summary";
+import { comparableJudge, totalOf, type JudgeKey } from "@/lib/comparison-validity";
 import { buildRunAnswerMarkdown } from "@/lib/run-markdown";
 import { imageCoverageLabel } from "@/lib/score-image-coverage";
-
-type JudgeKey = "deepSeekScore" | "qwenScore";
-type RequirementRow = { label: string; left?: ComparisonRequirement; right?: ComparisonRequirement; same: boolean; winner: string };
-
-const judgeKeys: JudgeKey[] = ["deepSeekScore", "qwenScore"];
-const judgeLabels: Record<JudgeKey, string> = { deepSeekScore: "DeepSeek", qwenScore: "千问" };
-const taskLabels: Record<string, string> = { completed: "已完成", partial: "部分完成", clarification: "请求补充信息", failed: "未完成", unclear: "无法确认" };
-const qualificationLabels: Record<string, string> = { qualified: "合格", not_qualified: "未合格", unclear: "无法判断" };
-const requirementLabels: Record<string, string> = { met: "满足", partial: "部分", missing: "缺失", unclear: "无法确认" };
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "未记录";
@@ -24,54 +16,6 @@ function formatElapsed(value: number | null) {
   if (value < 60000) return `${Math.max(1, Math.round(value / 1000))} 秒`;
   const minutes = value / 60000;
   return minutes >= 10 ? `${Math.round(minutes)} 分` : `${minutes.toFixed(1)} 分`;
-}
-
-function rank(status: string) {
-  return ({ met: 3, partial: 2, unclear: 1, missing: 0 } as Record<string, number>)[status] || 0;
-}
-
-function compareRequirement(left: string, right: string) {
-  const l = rank(left); const r = rank(right);
-  return r > l ? "右侧更好" : r < l ? "左侧更好" : "持平";
-}
-
-function normalize(value: string) {
-  return value.trim().toLowerCase().replace(/[\s，。；：、,.!?;:()[\]【】]/g, "");
-}
-
-function mergeRows(left: ComparisonRun, right: ComparisonRun, key: JudgeKey, comparable: boolean): RequirementRow[] {
-  const map = new Map<string, RequirementRow>();
-  const add = (item: ComparisonRequirement, side: "left" | "right") => {
-    const id = normalize(item.requirement) || item.id;
-    const row = map.get(id);
-    if (row) {
-      if (side === "left") row.left = item; else row.right = item;
-      return;
-    }
-    map.set(id, { label: item.requirement, ...(side === "left" ? { left: item } : { right: item }), same: false, winner: "仅一侧列出" });
-  };
-  for (const item of left.scores[key].quality?.taskCompletion?.requirements || []) add(item, "left");
-  for (const item of right.scores[key].quality?.taskCompletion?.requirements || []) add(item, "right");
-  const rows = [...map.values()];
-  for (const row of rows) {
-    if (!comparable) { row.winner = "不可比"; continue; }
-    if (!row.left || !row.right) continue;
-    row.same = rank(row.left.status) === rank(row.right.status);
-    row.winner = compareRequirement(row.left.status, row.right.status);
-  }
-  return rows;
-}
-
-function shortTopic(value: string) {
-  if (/成分优化|配比优化/.test(value)) return "成分优化";
-  if (/挤压/.test(value)) return "挤压路线";
-  if (/固溶|时效/.test(value)) return "固溶时效";
-  if (/未定参数|假设/.test(value)) return "参数假设";
-  if (/成分范围|余量|合计/.test(value)) return "成分范围";
-  if (/T6/i.test(value)) return "T6 状态";
-  if (/25/.test(value)) return "25℃ 强度";
-  if (/成分/.test(value)) return "成分方案";
-  return value.length > 16 ? `${value.slice(0, 16)}…` : value;
 }
 
 function judgeSection(run: ComparisonRun, key: JudgeKey) {
@@ -156,17 +100,10 @@ export function buildServiceMarkdown(comparison: Comparison, run: ComparisonRun)
 export function buildComparisonMarkdown(comparison: Comparison, { preview = false }: { preview?: boolean } = {}) {
   const [left, right] = comparison.runs;
   if (!left || !right) return `# 对比测评\n\n对比组数据不完整。\n`;
+  const { title, bothComparable } = comparisonVerdict(left, right, preview);
   const dsComparable = comparableJudge(left, right, "deepSeekScore", preview);
-  const qwComparable = comparableJudge(left, right, "qwenScore", preview);
-  const dsDelta = dsComparable && totalOf(left.scores.deepSeekScore) !== null && totalOf(right.scores.deepSeekScore) !== null
-    ? (totalOf(right.scores.deepSeekScore) as number) - (totalOf(left.scores.deepSeekScore) as number) : null;
-  const qwDelta = qwComparable && totalOf(left.scores.qwenScore) !== null && totalOf(right.scores.qwenScore) !== null
-    ? (totalOf(right.scores.qwenScore) as number) - (totalOf(left.scores.qwenScore) as number) : null;
-  const leader = dsDelta !== null && qwDelta !== null && dsDelta > 0 && qwDelta > 0 ? right : dsDelta !== null && qwDelta !== null && dsDelta < 0 && qwDelta < 0 ? left : null;
-  const bothFailed = dsComparable && qwComparable && [left, right].every((run) => judgeKeys.every((key) => run.scores[key].quality?.qualification?.status === "not_qualified"));
-  const dsRows = mergeRows(left, right, "deepSeekScore", dsComparable);
-  const commonGaps = (dsComparable ? dsRows : []).filter((row) => row.left && row.right && ["partial", "missing"].includes(row.left.status) && ["partial", "missing"].includes(row.right.status)).map((row) => row.label);
-  const title = !dsComparable || !qwComparable ? "评分暂不可比较" : leader ? `${leader.serviceLabel} 总分领先${bothFailed ? "，但双方都未合格" : ""}` : dsDelta === 0 && qwDelta === 0 ? "两家评委总分持平" : "两家评委总分结论不一致";
+  const dsRows = comparisonRequirementRows(left, right, "deepSeekScore", dsComparable);
+  const commonGaps = commonGapLabels(dsRows, dsComparable);
   const lines = [
     "# 对比测评 · 对比内容",
     "",
@@ -183,7 +120,7 @@ export function buildComparisonMarkdown(comparison: Comparison, { preview = fals
     title,
     "",
     ...(commonGaps.length ? [`双方共同缺少：${commonGaps.slice(0, 3).map(shortTopic).join("、")}。`] : []),
-    ...(!dsComparable || !qwComparable ? ["双方需执行完成，且同一规则、同一评委模型的有效评分才展示综合结论。"] : []),
+    ...(!bothComparable ? ["双方需执行完成，且同一规则、同一评委模型的有效评分才展示综合结论。"] : []),
     "",
     "## 服务概览",
     "",
@@ -197,7 +134,7 @@ export function buildComparisonMarkdown(comparison: Comparison, { preview = fals
   ];
   for (const key of judgeKeys) {
     const comparable = comparableJudge(left, right, key, preview);
-    const rows = mergeRows(left, right, key, comparable);
+    const rows = key === "deepSeekScore" ? dsRows : comparisonRequirementRows(left, right, key, comparable);
     lines.push(`### ${judgeLabels[key]}`, "");
     lines.push("| 要求 | " + left.serviceLabel + " | " + right.serviceLabel + " | 判断 |");
     lines.push("| --- | --- | --- | --- |");

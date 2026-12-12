@@ -181,7 +181,7 @@ window.ACU = (function () {
         throwOnError: false,
         ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
       });
-    } catch (e) {
+    } catch {
       /* 原型容错 */
     }
   }
@@ -201,7 +201,7 @@ window.ACU = (function () {
       '<div class="brand"><span class="brand-en">SCIENCE</span><span class="brand-cn">评测平台</span></div>' +
       '<nav>' +
       ["新建测评", "运行记录", "题库", "测评批次", "测评日报", "测评助手"]
-        .map((t, i) => '<a class="nav-i' + (t === active ? " active" : "") + '" href="#">' + t + "</a>")
+        .map((t) => '<a class="nav-i' + (t === active ? " active" : "") + '" href="#">' + t + "</a>")
         .join("") +
       "</nav>" +
       '<div class="nav-foot"><span class="avatar">A</span><span>admin</span></div>' +

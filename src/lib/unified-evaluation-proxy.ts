@@ -5,6 +5,24 @@ import { backendOrigin } from "@/lib/evaluation-auth-proxy";
 
 const COMPRESS_MIN_BYTES = 1024;
 
+type RunAction = "answer-comparison" | "conversation-score" | "end" | "reply" | "review" | "review-ai" | "score" | "turns";
+
+export function runAction(action: RunAction) {
+  return async (request: NextRequest, { params }: { params: Promise<{ runId: string }> }) => {
+    const { runId } = await params;
+    if (!/^[a-f0-9-]{36}$/i.test(runId)) {
+      // 人工与 AI 复核调用方读取结构化错误，其余入口读取字符串。
+      const message = "运行 ID 不正确";
+      const error = action === "review" || action === "review-ai"
+        ? { ok: false, error: { code: "INVALID_RUN", message } }
+        : { error: message };
+      return NextResponse.json(error, { status: 400 });
+    }
+    const path = `/api/evaluation/unified/runs/${encodeURIComponent(runId)}/${action}`;
+    return proxyUnified(request, path, action === "review-ai" ? { maxBodyBytes: 2 * 1024 * 1024 } : undefined);
+  };
+}
+
 export async function proxyUnified(request: NextRequest, path: string, options: {maxBodyBytes?: number} = {}) {
   // 受信服务端带 Authorization 调用时原样透传，由测评后端做最终鉴权；
   // 浏览器跨站请求无法自定义 Authorization 头（会先被预检拦下），跳过会话与同源校验不引入 CSRF 面。

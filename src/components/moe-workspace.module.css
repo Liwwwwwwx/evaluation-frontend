@@ -4,11 +4,6 @@
 .header, .toolbar { justify-content: space-between; }
 .header { gap: 16px; }
 .headingLinks { display: flex; align-items: center; flex-wrap: wrap; gap: 0 20px; }
-.approvalLink { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding-inline: 8px; border-radius: var(--radius-sm); color: var(--color-fg-muted); font-size: 13px; font-weight: 550; text-decoration: none; }
-.approvalLink svg { width: 14px; height: 14px; }
-.approvalLink:hover, .approvalLink:focus-visible { background: var(--color-bg-hover); color: var(--color-fg); text-decoration: none; }
-.approvalLink:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-@media (pointer: coarse), (max-width: 767px) { .approvalLink { min-height: 44px; } }
 .header h1 { font-size: 28px; font-weight: 600; line-height: 36px; margin: 0; }
 .header p, .muted { margin: 0; color: var(--color-fg-muted); font-size: 13px; line-height: 20px; }
 .header .byline { margin-top: 4px; overflow-wrap: anywhere; }
@@ -93,7 +88,6 @@
 .preview { max-height: 240px; overflow: auto; overflow-wrap: anywhere; }
 .preview ol { padding-inline-start: 24px; }
 .uploadRow { display: flex; flex-wrap: wrap; gap: 8px; }
-.documentPreview { display: grid; gap: 16px; max-height: 56vh; overflow: auto; padding-right: 4px; }
 .reviewCases { display: grid; gap: 16px; min-width: 0; }
 .reviewActions { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 0 8px; border-top: 1px solid var(--color-border); background: var(--color-bg); }
 .documentCase { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--color-border); border-radius: 12px; min-width: 0; }
@@ -110,22 +104,6 @@
 .metrics strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .metrics span, .reason { font-size: 13px; line-height: 20px; color: var(--color-fg-muted); }
 .reason { margin: 0; overflow-wrap: anywhere; }
-.signalHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; }
-.signalDialog.signalDialog { width: min(820px, calc(100% - 32px)); }
-.signalContent { display: grid; gap: 20px; }
-.signalSection { display: grid; gap: 10px; }
-.signalSectionHead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.signalSectionHead strong { font-size: 14px; }
-.mappingForm { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg-subtle); }
-.mappingHead, .mappingActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mappingHead { justify-content: space-between; }
-.mappingHead strong { font-size: 13px; }
-.mappingRow { display: flex; flex-wrap: wrap; gap: 8px; }
-.mappingRow > * { flex: 1 1 200px; min-width: 0; }
-.recordsList { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
-.recordRow { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; }
-.recordHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.recordHead strong { font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 @media (min-width: 768px) and (max-width: 1279px) {
   .workspace { padding: 24px; }
 }
@@ -140,5 +118,3 @@
 }
 
 .batchActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-
-.approvalText { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

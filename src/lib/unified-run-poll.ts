@@ -1,9 +1,5 @@
+import { describeError } from "@/lib/error-message";
 import type { ScoringUsage } from "./scoring-usage";
-
-function describeError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message.trim() : "";
-  return /^(failed to fetch|load failed|networkerror|network error|fetch failed|network request failed)$/i.test(message) ? "无法连接服务，请检查网络后重试。" : message || fallback;
-}
 
 export type UnifiedRunSnapshot = {
   scoringUsage?: ScoringUsage | null;

@@ -20,10 +20,6 @@ export function CloseIcon(props: SVGProps<SVGSVGElement>) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="m6 6 12 12M18 6 6 18" /></svg>;
 }
 
-export function CheckIcon(props: SVGProps<SVGSVGElement>) {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="m5 12 4 4L19 6" /></svg>;
-}
-
 export function AlertIcon(props: SVGProps<SVGSVGElement>) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M12 8v5" /><path d="M12 16.5h.01" /><circle cx="12" cy="12" r="8.5" /></svg>;
 }

@@ -166,12 +166,6 @@
   line-height: 17px;
 }
 
-.pools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
 .field {
   display: grid;
   gap: 5px;
@@ -283,11 +277,6 @@
   text-align: right;
 }
 
-.totalCell {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .footerNote {
   color: var(--color-fg-muted);
   font-size: 12px;
@@ -303,9 +292,5 @@
     margin: 8px;
     border-radius: 18px;
     box-shadow: none;
-  }
-
-  .pools {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

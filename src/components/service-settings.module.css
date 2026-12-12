@@ -287,13 +287,6 @@
   font-weight: 600;
 }
 
-.sectionHeading p {
-  margin: 4px 0 0;
-  color: var(--color-fg-muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-
 .fieldHint {
   margin: -8px 0 0;
   color: var(--color-fg-muted);

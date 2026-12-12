@@ -122,34 +122,10 @@ function sectionHtml(section) {
   return `<section class="answer-section"><h2>${esc(section.title)}</h2>${body}</section>`;
 }
 
-/* ---------- 2. 过程：步骤分组、团队输出 ---------- */
+/* ---------- 2. 过程：工具步骤、团队输出 ---------- */
 const steps = data.steps;
 
-function groupSteps(list) {
-  const groups = [];
-  for (const step of list) {
-    const last = groups.at(-1);
-    if (last && last.title === step.title) last.items.push(step);
-    else groups.push({ title: step.title, items: [step] });
-  }
-  return groups;
-}
-
 const displayTitle = (title) => title.replace(/^正在/, "");
-function stepsHtml(list) {
-  const groups = groupSteps(list);
-  return `<div class="steps">${groups.map((group) => {
-    const title = displayTitle(group.title);
-    if (group.items.length > 1) {
-      return `<details class="step-group"><summary><span class="step-title">${esc(title)}</span><span class="step-count">×${group.items.length}</span>${renderToStaticMarkup(chevron())}</summary><ul>${group.items.map((step) => `<li>${esc(step.detail || step.title)}</li>`).join("")}</ul></details>`;
-    }
-    const step = group.items[0];
-    const detail = step.detail.trim();
-    const show = detail && detail !== step.title;
-    const isFile = /(?:\.md|\.csv|\.py|\.png)$/i.test(detail);
-    return `<div class="step-row"><span class="step-main"><span class="step-title">${esc(title)}</span>${show ? `<span class="step-detail${isFile ? " is-file" : ""}" title="${esc(detail)}">${esc(detail)}</span>` : ""}</span></div>`;
-  }).join("")}</div>`;
-}
 
 function teamHtml({ index, name, elapsed, content, live }) {
   const body = figureHtml(renderMd(stripThink(content)));

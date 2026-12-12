@@ -1,21 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import ts from 'typescript';
+import { importSource } from './load-source.mjs';
 
-const cache = new Map();
-function source(path) {
-  if (cache.has(path)) return cache.get(path);
-  const compiled = ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const code = compiled.replace(/from "([^"]+)"/g, (_, specifier) => {
-    if (!specifier.startsWith('@/')) return `from "${import.meta.resolve(specifier)}"`;
-    const base = '../src/' + specifier.slice(2);
-    const relative = fs.existsSync(new URL(base + '.tsx', import.meta.url)) ? base + '.tsx' : base + '.ts';
-    return `from "${source(relative)}"`;
-  });
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`; cache.set(path, url); return url;
-}
-const { buildRunMarkdown, runMarkdownFilename } = await import(source('../src/lib/run-markdown.ts'));
+const { buildRunMarkdown, runMarkdownFilename } = await importSource('../src/lib/run-markdown.ts');
 
 test('场景报告只导出多轮结果，不把旧首轮分数当成新结果', () => {
   const scene = { runId: 'scene', question: '场景首问', answer: '首轮回答', questionSourceType: 'scenario',
@@ -69,4 +56,16 @@ test('旧评分按页面的规则换算，真实零分不视作缺失', () => {
 test('服务地址配置来源清楚标注且去除凭据和查询参数', () => {
   const md = buildRunMarkdown({ ...run, run: { serviceAddress: 'wss://user:password@example.com/start?token=secret', serviceAddressSource: 'configuration' }, scores: null });
   assert.match(md, /wss:\/\/example\.com\/start（当前配置）/); assert.doesNotMatch(md, /password|token=secret/); assert.match(md, /暂无评分/);
+});
+
+test('历史运行导出保留地址端口和来源，隐藏用户、密码、查询和片段，缺失时不猜测地址', () => {
+  const exported = native => buildRunMarkdown({ ...run, run: native });
+  const address = 'ws://user:password@example.com:1115/start?token=secret#key';
+  const md = exported({ serviceAddress: address, serviceAddressSource: 'configuration' });
+  assert.match(md, /# 服务地址\n\nws:\/\/example\.com:1115\/start（当前配置）/);
+  assert.doesNotMatch(md, /user:|password|secret|token=|#key/);
+  assert.doesNotMatch(exported({ serviceAddress: address, serviceAddressSource: 'run' }), /当前配置|token=|#key/);
+  for (const native of [null, { serviceAddress: 'file:///private' }, { serviceAddress: 'invalid' }]) {
+    assert.match(exported(native), /# 服务地址\n\n未记录。/);
+  }
 });
